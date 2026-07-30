@@ -1,5 +1,6 @@
 package com.astrag.mobile.web
 
+import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -197,7 +198,7 @@ fun App() {
                             when (activeTab) {
                                 ScreenTab.DASHBOARD -> DashboardScreen(user = currentUser!!)
                                 ScreenTab.LEAVES -> LeavesScreen(user = currentUser!!)
-                                ScreenTab.RECEIPTS -> PlaceholderView("Fiş Ödemeleri Sekmesi (Çok Yakında)")
+                                ScreenTab.RECEIPTS -> ReceiptsScreen(user = currentUser!!)
                                 ScreenTab.WORKERS -> PlaceholderView("Çalışan Listesi & Puantaj Sekmesi (Çok Yakında)")
                                 ScreenTab.FINANCES -> PlaceholderView("Kasa Sekmesi (Çok Yakında)")
                                 ScreenTab.SETTINGS -> PlaceholderView("Ayarlar Sekmesi (Çok Yakında)")

@@ -1,0 +1,113 @@
+package com.astrag.mobile.web.presentation.receipts
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun ReceiptsHeader(
+    selectedCategory: String, // "fuel" veya "meal"
+    onCategorySelected: (String) -> Unit,
+    onExcelClick: () -> Unit,
+    onScanClick: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        // Üst Başlık ve İhracat/Ekleme Butonları
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Fiş Yönetimi",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Excel İndirme Butonu
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(Color(0xFF262626), RoundedCornerShape(10.dp))
+                        .clickable { onExcelClick() }
+                        .border(1.dp, Color(0xFF333333), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Excel İndir",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // Fiş Tara Butonu
+                Button(
+                    onClick = onScanClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5)),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Icon(Icons.Default.ShoppingCart, contentDescription = "Scan", modifier = Modifier.size(16.dp), tint = Color.White)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Fiş Tara", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        }
+
+        // KATEGORİ TAB'LERİ (YAKIT / YEMEK)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF262626), RoundedCornerShape(8.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            val categories = listOf("fuel" to "Yakıt Fişleri", "meal" to "Yemek Fişleri")
+            categories.forEach { (catId, catLabel) ->
+                val isSelected = selectedCategory == catId
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(
+                            color = if (isSelected) Color(0xFF1E1E1E) else Color.Transparent,
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .border(
+                            width = if (isSelected) 1.dp else 0.dp,
+                            color = if (isSelected) Color(0xFF333333) else Color.Transparent,
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .clickable { onCategorySelected(catId) }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = catLabel,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) Color.White else Color.Gray
+                    )
+                }
+            }
+        }
+    }
+}
