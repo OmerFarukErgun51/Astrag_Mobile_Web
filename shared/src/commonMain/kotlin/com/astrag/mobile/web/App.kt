@@ -22,6 +22,7 @@ import com.astrag.mobile.web.presentation.login.LoginScreen
 import com.astrag.mobile.web.presentation.dashboard.DashboardScreen
 import com.astrag.mobile.web.presentation.workspace.WorkspaceSetupScreen
 import com.astrag.mobile.web.presentation.standby.StandbyScreen
+import com.astrag.mobile.web.presentation.leaves.LeavesScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -195,7 +196,7 @@ fun App() {
                         ) {
                             when (activeTab) {
                                 ScreenTab.DASHBOARD -> DashboardScreen(user = currentUser!!)
-                                ScreenTab.LEAVES -> PlaceholderView("İzinler Sekmesi (Çok Yakında)")
+                                ScreenTab.LEAVES -> LeavesScreen(user = currentUser!!)
                                 ScreenTab.RECEIPTS -> PlaceholderView("Fiş Ödemeleri Sekmesi (Çok Yakında)")
                                 ScreenTab.WORKERS -> PlaceholderView("Çalışan Listesi & Puantaj Sekmesi (Çok Yakında)")
                                 ScreenTab.FINANCES -> PlaceholderView("Kasa Sekmesi (Çok Yakında)")
