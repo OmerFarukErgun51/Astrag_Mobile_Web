@@ -20,6 +20,8 @@ import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.presentation.navigation.ScreenTab
 import com.astrag.mobile.web.presentation.login.LoginScreen
 import com.astrag.mobile.web.presentation.dashboard.DashboardScreen
+import com.astrag.mobile.web.presentation.workspace.WorkspaceSetupScreen
+import com.astrag.mobile.web.presentation.standby.StandbyScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,7 +29,9 @@ fun App() {
     var currentUser by remember { mutableStateOf<User?>(null) }
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
 
-    // Yan menüyü (Drawer) kontrol etmek için durumlar
+    var createdWorkspaceName by remember { mutableStateOf<String?>(null) }
+    var createdWorkspaceCode by remember { mutableStateOf<String?>(null) }
+
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
 
@@ -47,12 +51,38 @@ fun App() {
             color = MaterialTheme.colorScheme.background
         ) {
             if (currentUser == null) {
-                // Giriş Ekranı
                 LoginScreen(onLoginSuccess = { user ->
-                    currentUser = user
+                    // Şimdilik davet kodu kapısını kapatıp herkesi doğrudan onaylı olarak içeri alıyoruz
+                    currentUser = user.copy(workspaceId = "w_astrag", workspaceStatus = "approved")
                 })
+            } else if (currentUser!!.workspaceId == null) {
+                WorkspaceSetupScreen(
+                    user = currentUser!!,
+                    workspaceCode = createdWorkspaceCode,
+                    onWorkspaceCreated = { name, code ->
+                        createdWorkspaceName = name
+                        createdWorkspaceCode = code
+                        currentUser = currentUser!!.copy(workspaceId = "w_astrag", workspaceStatus = "approved")
+                    },
+                    onJoinRequest = { code ->
+                        if (code == "CNST-100G" || code == createdWorkspaceCode) {
+                            currentUser = currentUser!!.copy(workspaceId = "w_astrag", workspaceStatus = "pending")
+                        }
+                    },
+                    onLogout = { currentUser = null }
+                )
+            } else if (currentUser!!.workspaceStatus == "pending") {
+                StandbyScreen(
+                    workspaceName = createdWorkspaceName ?: "AstraG Şantiyesi",
+                    onCancelRequest = {
+                        currentUser = currentUser!!.copy(workspaceId = null, workspaceStatus = null)
+                    },
+                    onSimulateApproval = {
+                        currentUser = currentUser!!.copy(workspaceStatus = "approved")
+                    },
+                    onLogout = { currentUser = null }
+                )
             } else {
-                // Rol Bazlı Yetkili Menü Filtreleme
                 val visibleTabs = ScreenTab.entries.filter { tab ->
                     when (tab) {
                         ScreenTab.WORKERS -> currentUser!!.role == "manager" || currentUser!!.role == "hr"
@@ -61,7 +91,6 @@ fun App() {
                     }
                 }
 
-                // SOLDAN AÇILIR YAN MENÜ (ModalNavigationDrawer)
                 ModalNavigationDrawer(
                     drawerState = drawerState,
                     drawerContent = {
@@ -69,12 +98,7 @@ fun App() {
                             drawerContainerColor = Color(0xFF1A1A1A),
                             modifier = Modifier.width(300.dp)
                         ) {
-                            // Şirket Başlığı ve Profil Kısmı
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp)
-                            ) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
                                 Text(
                                     text = "AstraG Şirketi",
                                     fontSize = 24.sp,
@@ -96,14 +120,12 @@ fun App() {
                                 Divider(modifier = Modifier.padding(top = 16.dp), color = Color.DarkGray)
                             }
 
-                            // Yan Menü Seçenekleri
                             visibleTabs.forEach { tab ->
                                 NavigationDrawerItem(
                                     label = { Text(tab.title, fontWeight = FontWeight.Medium) },
                                     selected = activeTab == tab,
                                     onClick = {
                                         activeTab = tab
-                                        // Tıklanınca menüyü otomatik kapat
                                         coroutineScope.launch { drawerState.close() }
                                     },
                                     icon = { Icon(tab.icon, contentDescription = tab.title) },
@@ -121,7 +143,6 @@ fun App() {
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            // Çıkış Yap Butonu (Menünün En Altında)
                             Button(
                                 onClick = {
                                     currentUser = null
@@ -129,9 +150,7 @@ fun App() {
                                     coroutineScope.launch { drawerState.close() }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text("Oturumu Kapat", fontWeight = FontWeight.Bold)
@@ -139,20 +158,18 @@ fun App() {
                         }
                     }
                 ) {
-                    // ÜST BAR VE EKRAN İÇERİĞİ
                     Scaffold(
                         topBar = {
                             TopAppBar(
                                 title = {
                                     Text(
-                                        text = activeTab.title, // Seçili sekmenin başlığı üst barda yazar
+                                        text = activeTab.title,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 18.sp,
                                         color = Color.White
                                     )
                                 },
                                 navigationIcon = {
-                                    // Sol Üst Hamburger Menü Butonu (Çekmeceyi açar)
                                     IconButton(onClick = {
                                         coroutineScope.launch { drawerState.open() }
                                     }) {
@@ -160,8 +177,7 @@ fun App() {
                                     }
                                 },
                                 actions = {
-                                    // Sağ Üst Bildirim Çanı
-                                    IconButton(onClick = { /* Bildirimler tetiklenecek */ }) {
+                                    IconButton(onClick = { /* Bildirimler */ }) {
                                         Icon(Icons.Default.Notifications, contentDescription = "Bildirimler", tint = Color.White)
                                     }
                                 },
