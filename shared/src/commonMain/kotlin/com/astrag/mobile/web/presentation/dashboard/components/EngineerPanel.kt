@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 
 @Composable
-fun ForemanPanel(user: User) {
+fun EngineerPanel(user: User) {
     Column {
         // İşe Giriş ve İzin Durumu
         Row(
@@ -39,20 +39,25 @@ fun ForemanPanel(user: User) {
             }
         }
 
-        // Formen Şantiye/Ekip Takip Alanı
+        // Mühendis Teknik Proje Takip Alanı
         Card(
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF2E2E2E))
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Formen Ekip Raporu", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Mühendis Proje Takip Raporu", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("Yönetilen Ekip Mevcudu: 5 İşçi", fontSize = 13.sp, color = Color.LightGray)
-                Text("Bugünkü Puantaj Girişi: TAMAMLANDI", fontSize = 13.sp, color = Color.Green)
+                Text("Şantiye Beton İlerlemesi: %68", fontSize = 13.sp, color = Color.LightGray)
+                Text("İnceleme Bekleyen Hakediş: 2 Adet", fontSize = 13.sp, color = Color.Yellow)
             }
         }
 
-        // Formen Kendi Hak Edişi
+        // Çalışma Takvimi Bileşeni
+        AttendanceCalendar()
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Mühendis Kendi Hak Edişi
         val dummyWorkedDays = 15
         val calculatedSalary = dummyWorkedDays * user.dailyWage
 

@@ -38,6 +38,11 @@ fun WorkerPanel(user: User) {
             }
         }
 
+        // Çalışma Takvimi Bileşeni
+        AttendanceCalendar()
+
+        Spacer(modifier = Modifier.height(12.dp))
+
         val dummyWorkedDays = 12
         val calculatedSalary = dummyWorkedDays * user.dailyWage
 
