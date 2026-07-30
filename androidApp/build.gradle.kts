@@ -20,11 +20,11 @@ dependencies {
 }
 
 android {
-    namespace = "com.astrag.uygulama"
+    namespace = "com.astrag.mobile.web"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "com.astrag.uygulama"
+        applicationId = "com.astrag.mobile.web"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1

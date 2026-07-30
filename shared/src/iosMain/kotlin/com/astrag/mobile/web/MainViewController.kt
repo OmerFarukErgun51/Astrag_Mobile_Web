@@ -1,4 +1,4 @@
-package com.astrag.uygulama
+package com.astrag.mobile.web
 
 import androidx.compose.ui.window.ComposeUIViewController
 
