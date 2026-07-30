@@ -8,16 +8,18 @@ plugins {
 }
 
 kotlin {
-    listOf(
-        iosArm64(),
-        iosSimulatorArm64()
-    ).forEach { iosTarget ->
-        iosTarget.binaries.framework {
-            baseName = "Shared"
-            isStatic = true
-        }
-    }
-    
+    // iOS hedefleri şimdilik kapalı — Windows'ta iOS build/test yapılamaz (macOS + Xcode gerekir).
+    // Mac'e geçince veya iOS'a başlayınca aşağıdaki bloğun yorumunu kaldırman yeterli.
+    // listOf(
+    //     iosArm64(),
+    //     iosSimulatorArm64()
+    // ).forEach { iosTarget ->
+    //     iosTarget.binaries.framework {
+    //         baseName = "Shared"
+    //         isStatic = true
+    //     }
+    // }
+
     android {
        namespace = "com.astrag.mobile.web.shared"
        compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -49,6 +51,7 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.material)
+            implementation(libs.compose.material.icons.core)
             implementation(libs.compose.ui)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.uiToolingPreview)
