@@ -5,14 +5,17 @@ data class User(
     val email: String,
     val name: String,
     val role: String, // "manager", "hr", "foreman", "engineer", "worker"
-    val hireDate: String, // Uygulama üzerinden girilecek dinamik tarih (YYYY-MM-DD)
+    val hireDate: String, // İşe giriş tarihi
     val totalLeaveDays: Int = 14,
     val usedLeaveDays: Int = 0,
-    val dailyWage: Double, // Uygulama üzerinden girilecek dinamik yevmiye ücreti
+    val dailyWage: Double, // Günlük yevmiye ücreti
     val profilePictureUrl: String = "",
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+
+    // YENİ GÜVENLİK ALANLARI:
+    val workspaceId: String? = null, // Şantiye ID'si
+    val workspaceStatus: String? = null // Katılım Durumu: null (girmemiş), "pending" (beklemede), "approved" (onaylı)
 ) {
-    // Kalan izin gününü otomatik hesaplayan yardımcı değişken
     val remainingLeaveDays: Int
         get() = totalLeaveDays - usedLeaveDays
 }
