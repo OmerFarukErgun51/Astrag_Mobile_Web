@@ -1,4 +1,4 @@
-package com.astrag.mobile.web
+package com.astrag.uygulama
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
