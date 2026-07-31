@@ -20,6 +20,8 @@ actual fun rememberReceiptScanner(
     val context = LocalContext.current
     // Çekilecek fotoğrafın yazılacağı geçici dosyanın URI'si (launch'tan önce üretilir)
     val photoUri = remember { mutableStateOf<Uri?>(null) }
+    // Çekilen ham dosya (OCR sonrası kalıcı klasöre kopyalanır)
+    val photoFile = remember { mutableStateOf<File?>(null) }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
@@ -35,7 +37,18 @@ actual fun rememberReceiptScanner(
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
-                    onResult(parseReceiptText(visionText.text))
+                    // Fotoğrafı cache'ten kalıcı filesDir'e taşı ki uygulama boyunca gösterilebilsin
+                    val savedPath = photoFile.value?.let { src ->
+                        try {
+                            val receiptsDir = File(context.filesDir, "receipts").apply { mkdirs() }
+                            val dst = File(receiptsDir, "receipt_${System.currentTimeMillis()}.jpg")
+                            src.copyTo(dst, overwrite = true)
+                            dst.absolutePath
+                        } catch (e: Exception) {
+                            src.absolutePath // kopyalanamazsa cache yolunu kullan
+                        }
+                    }
+                    onResult(parseReceiptText(visionText.text).copy(imagePath = savedPath))
                 }
                 .addOnFailureListener {
                     onResult(null)
@@ -48,6 +61,7 @@ actual fun rememberReceiptScanner(
     // ReceiptScanDialog'un tetikleyeceği lambda: kamerayı açar
     return {
         val imageFile = File.createTempFile("receipt_", ".jpg", context.cacheDir)
+        photoFile.value = imageFile
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",

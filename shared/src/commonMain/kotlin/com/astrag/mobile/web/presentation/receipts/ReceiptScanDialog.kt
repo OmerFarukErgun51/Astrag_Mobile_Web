@@ -31,6 +31,7 @@ fun ReceiptScanDialog(
     var vendor by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
+    var photoPath by remember { mutableStateOf("") }
 
     // Platforma özel gerçek kamera + ML Kit OCR tarayıcısı
     val startScan = rememberReceiptScanner { result ->
@@ -38,6 +39,7 @@ fun ReceiptScanDialog(
             vendor = result.vendor ?: ""
             date = result.date ?: ""
             amount = result.amount?.let { formatAmount(it) } ?: ""
+            photoPath = result.imagePath ?: ""
             errorMsg = ""
             scanStep = 3
         } else {
@@ -160,7 +162,8 @@ fun ReceiptScanDialog(
                                 date = date.ifBlank { "-" },
                                 amount = amount.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 uploadedBy = uploadedBy,
-                                vendor = vendor.ifBlank { "-" }
+                                vendor = vendor.ifBlank { "-" },
+                                photoPath = photoPath
                             )
                         )
                     }
