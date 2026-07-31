@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.astrag.mobile.web.presentation.dashboard.components.AttendanceCalendar
 
 @Composable
 fun ManagerPanel() {
@@ -22,15 +23,17 @@ fun ManagerPanel() {
         )
 
         Card(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
             border = BorderStroke(1.dp, Color(0xFF333333))
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Aktif Çalışan Personel: 5 Kişi", fontSize = 14.sp, color = Color.White)
                 Text("Onay Bekleyen Gider Fişi: 3 Fiş", fontSize = 14.sp, color = Color(0xFFFFA726))
-                Text("Kasa Nakit Durumu: 154,300 TL", fontSize = 14.sp, color = Color(0xFF81C784))
             }
         }
+
+        // Yöneticinin de artık kendi not alabileceği premium takvim
+        AttendanceCalendar()
     }
 }
