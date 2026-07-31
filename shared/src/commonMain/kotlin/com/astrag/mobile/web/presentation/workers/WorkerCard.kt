@@ -18,8 +18,7 @@ import com.astrag.mobile.web.domain.model.Worker
 @Composable
 fun WorkerCard(
     worker: Worker,
-    onAddYevmiye: () -> Unit,
-    onPaySalary: () -> Unit
+    onAddYevmiye: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -27,7 +26,7 @@ fun WorkerCard(
         border = BorderStroke(1.dp, Color(0xFF333333))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // 1. Üst Kısım: İsim, Rol ve Yevmiye Ücreti
+            // Üst Kısım: İsim, Rol ve Yevmiye Ücreti
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -48,7 +47,6 @@ fun WorkerCard(
                     )
                 }
 
-                // Günlük Yevmiye Ücreti Bilgisi
                 Text(
                     text = "${worker.dailyWage} TL / Gün",
                     fontSize = 13.sp,
@@ -59,7 +57,7 @@ fun WorkerCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 2. Orta Kısım: Yevmiye Günü ve Biriken Toplam Maaş (Hak Ediş)
+            // Orta Kısım: Sadece Puantaj Durumu (Çalışılan Gün Sayısı)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -78,46 +76,19 @@ fun WorkerCard(
                         color = Color.White
                     )
                 }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Toplam Hak Ediş", fontSize = 11.sp, color = Color.Gray)
-                    Text(
-                        text = "${worker.outstandingBalance} TL",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF81C784) // Yeşil Premium Para Rengi
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3. Alt Kısım: +1 Yevmiye Ekleme ve Maaşı Sıfırlama Butonları
-            Row(
+            // Alt Kısım: Yalnızca Yevmiye Yaz Butonu (+1 Gün)
+            Button(
+                onClick = onAddYevmiye,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFA726)),
+                shape = RoundedCornerShape(6.dp),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(vertical = 10.dp)
             ) {
-                // Maaş Öde (Sıfırla) Butonu
-                Button(
-                    onClick = onPaySalary,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)), // Kırmızı
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 10.dp)
-                ) {
-                    Text("Maaş Öde", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                }
-
-                // Yevmiye Ekle (+1 Gün) Butonu
-                Button(
-                    onClick = onAddYevmiye,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFA726)), // Turuncu/Sarı
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.weight(1.2f),
-                    contentPadding = PaddingValues(vertical = 10.dp)
-                ) {
-                    Text("+1 Yevmiye Yaz", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                }
+                Text("+1 Yevmiye Yaz", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             }
         }
     }

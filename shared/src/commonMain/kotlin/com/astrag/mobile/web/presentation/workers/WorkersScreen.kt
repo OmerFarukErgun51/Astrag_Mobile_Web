@@ -15,7 +15,6 @@ import com.astrag.mobile.web.domain.model.Worker
 
 @Composable
 fun WorkersScreen(user: User) {
-    // Şantiye Personeli Puantaj Veritabanı
     var workersList by remember { mutableStateOf(mutableListOf(
         Worker("wk_1", "Veli Demir", "İşçi", 1200.0, 18),
         Worker("wk_2", "Mehmet Kaya", "Formen", 1600.0, 20),
@@ -27,7 +26,6 @@ fun WorkersScreen(user: User) {
     var showAddDialog by remember { mutableStateOf(false) }
     var showExcelDialog by remember { mutableStateOf(false) }
 
-    // Çalışan Arama / Filtreleme
     val filteredWorkers = workersList.filter { worker ->
         worker.name.contains(searchQuery, ignoreCase = true) ||
                 worker.role.contains(searchQuery, ignoreCase = true)
@@ -38,20 +36,16 @@ fun WorkersScreen(user: User) {
             .fillMaxSize()
             .padding(16.dp)
     ) {
-
-        // 1. ÜST PANEL
         WorkersHeader(
             onExcelClick = { showExcelDialog = true },
             onAddWorkerClick = { showAddDialog = true }
         )
 
-        // 2. ARAMA ÇUBUĞU
         WorkersSearchBar(
             query = searchQuery,
             onQueryChange = { searchQuery = it }
         )
 
-        // 3. ÇALIŞAN LİSTESİ
         if (filteredWorkers.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -68,15 +62,8 @@ fun WorkersScreen(user: User) {
                     WorkerCard(
                         worker = worker,
                         onAddYevmiye = {
-                            // Yevmiye ekle (+1 Gün)
                             workersList = workersList.map {
                                 if (it.id == worker.id) it.copy(workDaysCount = it.workDaysCount + 1) else it
-                            }.toMutableList()
-                        },
-                        onPaySalary = {
-                            // Maaş öde (Puantajı ve hak edişi sıfırla)
-                            workersList = workersList.map {
-                                if (it.id == worker.id) it.copy(workDaysCount = 0) else it
                             }.toMutableList()
                         }
                     )
@@ -85,7 +72,6 @@ fun WorkersScreen(user: User) {
         }
     }
 
-    // 4. PERSONEL EKLEME PENCERESİ
     if (showAddDialog) {
         AddWorkerDialog(
             onDismiss = { showAddDialog = false },
@@ -96,7 +82,6 @@ fun WorkersScreen(user: User) {
         )
     }
 
-    // 5. EXCEL BİLDİRİMİ
     if (showExcelDialog) {
         WorkersExcelDialog(
             recordCount = filteredWorkers.size,
