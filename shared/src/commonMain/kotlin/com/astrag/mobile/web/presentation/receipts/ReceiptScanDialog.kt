@@ -41,8 +41,8 @@ fun ReceiptScanDialog(
             date = result.date ?: ""
             amount = result.amount?.let { formatAmount(it) } ?: ""
             photoPath = result.imagePath ?: ""
-            if (result.date != null && result.amount != null) {
-                // Tarih ve tutar başarıyla okundu → onay ekranı olmadan doğrudan kaydet
+            if (result.date != null && result.amount != null && !result.vendor.isNullOrBlank()) {
+                // Çok net foto: isim, tarih ve toplam okundu → doğrudan kaydet
                 onSave(
                     Receipt(
                         id = nextReceiptId(),
@@ -50,12 +50,15 @@ fun ReceiptScanDialog(
                         date = result.date,
                         amount = result.amount,
                         uploadedBy = uploadedBy,
-                        vendor = result.vendor?.ifBlank { "-" } ?: "-",
+                        vendor = result.vendor,
                         photoPath = result.imagePath ?: ""
                     )
                 )
+            } else if (result.date != null && result.amount != null) {
+                // Tarih+tutar okundu ama isim okunamadı → isim elle girilsin
+                scanStep = 3
             } else {
-                // Tarih/tutar tam okunamadı → elle tamamlama uyarısı
+                // Tarih/tutar okunamadı → uyarı (elle gir / tekrar çek)
                 scanStep = 4
             }
         }

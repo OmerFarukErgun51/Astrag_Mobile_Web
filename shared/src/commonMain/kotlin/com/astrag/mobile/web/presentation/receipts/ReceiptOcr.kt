@@ -37,18 +37,21 @@ expect fun rememberReceiptScanner(
 fun parseReceiptText(raw: String): ReceiptOcrResult {
     val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
-    // --- TUTAR ---
+    // --- TUTAR (GENEL TOPLAM) ---
     // Para gibi görünen sayı: 1.850,00 / 1850,00 / 1850.00
     val amountRegex = Regex("""\d{1,3}(?:[.\s]\d{3})*[.,]\d{2}""")
-    val keywords = listOf("GENEL TOPLAM", "TOPLAM", "TUTAR", "ÖDENECEK", "ODENECEK", "TOTAL")
+    // "İşlem bedeli / KDV / ara toplam" gibi ara satırları toplam sanmayı önle
+    val excludeWords = listOf("ARA TOPLAM", "İŞLEM", "IŞLEM", "ISLEM", "BEDEL", "KDV")
+    val totalKeywords = listOf("GENEL TOPLAM", "TOPLAM", "ÖDENECEK", "ODENECEK", "TOTAL")
 
     var amount: Double? = null
-    // Önce "TOPLAM/TUTAR" gibi bir anahtar kelime içeren satırdaki tutarı dene
-    for (kw in keywords) {
-        val line = lines.lastOrNull { it.uppercase().contains(kw) }
+    for (kw in totalKeywords) {
+        val line = lines.lastOrNull { l ->
+            val u = l.uppercase()
+            u.contains(kw) && excludeWords.none { u.contains(it) }
+        }
         if (line != null) {
-            val m = amountRegex.findAll(line).lastOrNull()
-            val v = m?.value?.let { normalizeAmount(it) }
+            val v = amountRegex.findAll(line).lastOrNull()?.value?.let { normalizeAmount(it) }
             if (v != null) { amount = v; break }
         }
     }
@@ -64,8 +67,12 @@ fun parseReceiptText(raw: String): ReceiptOcrResult {
     val dateLine = lines.firstOrNull { l -> dateKeywords.any { l.uppercase().contains(it) } }
     val date = extractDate(dateLine ?: "") ?: extractDate(raw)
 
-    // --- İŞLETME --- fişin en üstündeki ilk anlamlı (harf içeren) satır
-    val vendor = lines.firstOrNull { l -> l.length in 3..40 && l.any { it.isLetter() } }
+    // --- İŞLETME (İSİM) --- Yalnızca net okunan, RAKAM İÇERMEYEN bir isim satırı doldurulur
+    // (fişin üstündeki ilk temiz satır). Okunamıyorsa null döner ve isim elle girilir.
+    // Böylece hem net fotoğraflarda isim yazılır hem de sayı asla isim alanına düşmez.
+    val vendor = lines.firstOrNull { l ->
+        l.length in 3..40 && l.none { it.isDigit() } && l.count { it.isLetter() } >= 3
+    }
 
     return ReceiptOcrResult(vendor = vendor, date = date, amount = amount, rawText = raw)
 }
