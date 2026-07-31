@@ -1,5 +1,6 @@
 package com.astrag.mobile.web
 
+import com.astrag.mobile.web.presentation.workers.WorkersScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -199,7 +200,7 @@ fun App() {
                                 ScreenTab.DASHBOARD -> DashboardScreen(user = currentUser!!)
                                 ScreenTab.LEAVES -> LeavesScreen(user = currentUser!!)
                                 ScreenTab.RECEIPTS -> ReceiptsScreen(user = currentUser!!)
-                                ScreenTab.WORKERS -> PlaceholderView("Çalışan Listesi & Puantaj Sekmesi (Çok Yakında)")
+                                ScreenTab.WORKERS -> WorkersScreen(user = currentUser!!)
                                 ScreenTab.FINANCES -> PlaceholderView("Kasa Sekmesi (Çok Yakında)")
                                 ScreenTab.SETTINGS -> PlaceholderView("Ayarlar Sekmesi (Çok Yakında)")
                             }
