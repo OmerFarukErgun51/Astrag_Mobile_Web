@@ -42,31 +42,7 @@ fun WorkerPanel(user: User) {
             }
         }
 
-        // Çalışma Takvimi Bileşeni
+        // Çalışma Takvimi
         AttendanceCalendar()
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        val dummyWorkedDays = 12
-        val calculatedSalary = dummyWorkedDays * user.dailyWage
-
-        // Maaş Hak Ediş Kartı (Koyu tema + Yeşil Para Rengi)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-            border = BorderStroke(1.dp, Color(0xFF333333))
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(text = "Ödenmemiş Hak Ediş (Maaş)", fontSize = 14.sp, color = Color.LightGray)
-                Text(
-                    text = "${calculatedSalary} TL",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF81C784),
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-                Text(text = "Detay: $dummyWorkedDays Gün x ${user.dailyWage} TL Yevmiye", fontSize = 12.sp, color = Color.Gray)
-            }
-        }
     }
 }
