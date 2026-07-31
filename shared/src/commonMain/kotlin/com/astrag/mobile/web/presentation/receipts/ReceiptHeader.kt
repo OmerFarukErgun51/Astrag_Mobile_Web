@@ -87,16 +87,17 @@ fun ReceiptsHeader(
             val categories = receiptCategories.map { it.id to Localization.t(it.label, lang) }
             categories.forEach { (catId, catLabel) ->
                 val isSelected = selectedCategory == catId
+                val catColor = receiptCategoryColor(catId)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .background(
-                            color = if (isSelected) Color(0xFF1E1E1E) else Color.Transparent,
+                            color = if (isSelected) catColor.copy(alpha = 0.22f) else Color.Transparent,
                             shape = RoundedCornerShape(6.dp)
                         )
                         .border(
                             width = if (isSelected) 1.dp else 0.dp,
-                            color = if (isSelected) Color(0xFF333333) else Color.Transparent,
+                            color = if (isSelected) catColor else Color.Transparent,
                             shape = RoundedCornerShape(6.dp)
                         )
                         .clickable { onCategorySelected(catId) }
@@ -108,7 +109,8 @@ fun ReceiptsHeader(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        color = if (isSelected) Color.White else Color.Gray
+                        // Her kategori her zaman kendi rengini alır (boş olsa da)
+                        color = catColor
                     )
                 }
             }
