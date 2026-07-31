@@ -122,6 +122,7 @@ fun ReceiptScanDialog(
                             onValueChange = { vendor = it },
                             label = { Text(Localization.t("İşletme / Bayi", lang)) },
                             singleLine = true,
+                            colors = receiptFieldColors(),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -130,6 +131,7 @@ fun ReceiptScanDialog(
                             onValueChange = { date = it },
                             label = { Text(Localization.t("Fiş Tarihi (yyyy-AA-gg)", lang)) },
                             singleLine = true,
+                            colors = receiptFieldColors(),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -139,6 +141,7 @@ fun ReceiptScanDialog(
                             label = { Text(Localization.t("Tutar (TL)", lang)) },
                             singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = receiptFieldColors(),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

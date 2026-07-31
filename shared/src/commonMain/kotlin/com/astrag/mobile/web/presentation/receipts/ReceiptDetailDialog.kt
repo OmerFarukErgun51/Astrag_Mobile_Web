@@ -83,6 +83,7 @@ fun ReceiptDetailDialog(
                     onValueChange = { vendor = it },
                     label = { Text(Localization.t("İşletme / Bayi", lang)) },
                     singleLine = true,
+                    colors = receiptFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -91,6 +92,7 @@ fun ReceiptDetailDialog(
                     onValueChange = { date = it },
                     label = { Text(Localization.t("Fiş Tarihi (yyyy-AA-gg)", lang)) },
                     singleLine = true,
+                    colors = receiptFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -100,6 +102,7 @@ fun ReceiptDetailDialog(
                     label = { Text(Localization.t("Tutar (TL)", lang)) },
                     singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = receiptFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(4.dp))
