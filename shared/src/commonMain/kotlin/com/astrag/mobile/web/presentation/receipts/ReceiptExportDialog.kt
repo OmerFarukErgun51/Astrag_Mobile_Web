@@ -12,10 +12,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.presentation.navigation.Localization
 
-/** İndirme butonuna basınca açılır: altta Excel ve PDF için iki buton. */
+/**
+ * İndirme butonuna basınca açılır: kapsam (sadece kategori / genel) seçimi + altta Excel ve PDF.
+ */
 @Composable
 fun ReceiptExportDialog(
     lang: String,
+    categoryName: String,
+    general: Boolean,
+    onGeneralChange: (Boolean) -> Unit,
     onExcel: () -> Unit,
     onPdf: () -> Unit,
     onDismiss: () -> Unit
@@ -31,14 +36,28 @@ fun ReceiptExportDialog(
             )
         },
         text = {
-            Text(
-                text = Localization.t("Fiş listesini hangi biçimde indirmek istersiniz?", lang),
-                fontSize = 13.sp,
-                color = Color.DarkGray
-            )
+            Column {
+                Text(
+                    text = Localization.t("Fiş listesini hangi biçimde indirmek istersiniz?", lang),
+                    fontSize = 13.sp,
+                    color = Color.DarkGray
+                )
+                Spacer(Modifier.height(12.dp))
+                // Kapsam anahtarı: sadece seçili kategori ↔ genel (tüm kategoriler)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = general, onCheckedChange = onGeneralChange)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (general) Localization.t("Genel (tüm kategoriler)", lang)
+                        else "${Localization.t("Sadece", lang)} $categoryName",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.Black
+                    )
+                }
+            }
         },
         confirmButton = {
-            // İki biçim butonu alt alta
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)

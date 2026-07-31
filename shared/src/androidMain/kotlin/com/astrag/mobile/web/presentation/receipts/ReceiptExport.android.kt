@@ -173,14 +173,15 @@ private fun uniqueFile(dir: File, baseName: String, ext: String): File {
  * Sütunlar: ID, İsim, Tarih, Tutar. Sütun genişlikleri içeriğe göre otomatik ayarlanır.
  */
 private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
-    val headers = listOf("ID", "İsim", "Tarih", "Tutar (TL)")
+    val headers = listOf("ID", "İsim", "Kategori", "Tarih", "Tutar (TL)")
 
     val colChars = IntArray(headers.size) { headers[it].length }
     receipts.forEach { r ->
         colChars[0] = maxOf(colChars[0], r.id.length)
         colChars[1] = maxOf(colChars[1], r.vendor.length)
-        colChars[2] = maxOf(colChars[2], r.date.length)
-        colChars[3] = maxOf(colChars[3], r.amount.toString().length)
+        colChars[2] = maxOf(colChars[2], receiptCategoryName(r.category).length)
+        colChars[3] = maxOf(colChars[3], r.date.length)
+        colChars[4] = maxOf(colChars[4], r.amount.toString().length)
     }
     val cols = StringBuilder("<cols>")
     colChars.forEachIndexed { i, len ->
@@ -200,8 +201,9 @@ private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
         data.append("<row r=\"$row\">")
         data.append("<c r=\"A$row\" t=\"inlineStr\"><is><t>${xmlEscape(r.id)}</t></is></c>")
         data.append("<c r=\"B$row\" t=\"inlineStr\"><is><t>${xmlEscape(r.vendor)}</t></is></c>")
-        data.append("<c r=\"C$row\" t=\"inlineStr\"><is><t>${xmlEscape(r.date)}</t></is></c>")
-        data.append("<c r=\"D$row\"><v>${r.amount}</v></c>")
+        data.append("<c r=\"C$row\" t=\"inlineStr\"><is><t>${xmlEscape(receiptCategoryName(r.category))}</t></is></c>")
+        data.append("<c r=\"D$row\" t=\"inlineStr\"><is><t>${xmlEscape(r.date)}</t></is></c>")
+        data.append("<c r=\"E$row\"><v>${r.amount}</v></c>")
         data.append("</row>")
     }
     data.append("</sheetData>")
@@ -289,7 +291,7 @@ private fun writeReceiptsPdf(out: File, receipts: List<Receipt>, categoryLabel: 
         }
 
         canvas.drawText("${i + 1}. ${r.vendor}", margin, y + 14, namePaint)
-        canvas.drawText("ID: ${r.id}", margin, y + 32, idPaint)
+        canvas.drawText("ID: ${r.id}   ·   ${receiptCategoryName(r.category)}", margin, y + 32, idPaint)
         canvas.drawText("Tarih: ${r.date}", margin, y + 50, bodyPaint)
         canvas.drawText("Tutar: ${r.amount} TL", margin, y + 68, bodyPaint)
         canvas.drawText("Yükleyen: ${r.uploadedBy}", margin, y + 86, bodyPaint)

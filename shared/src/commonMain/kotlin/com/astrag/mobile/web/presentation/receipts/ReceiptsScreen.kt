@@ -24,6 +24,7 @@ fun ReceiptsScreen(user: User, lang: String) {
     var showScanDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var exportFormat by remember { mutableStateOf<String?>(null) } // seçilen biçim → Aç/İndir adımı
+    var exportGeneral by remember { mutableStateOf(false) } // Genel (tüm kategoriler) mı?
     var selectedReceipt by remember { mutableStateOf<Receipt?>(null) } // Karta basınca detay/foto
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") } // İsim veya ID ile arama
@@ -55,7 +56,7 @@ fun ReceiptsScreen(user: User, lang: String) {
             lang = lang,
             canExport = canExport,
             onCategorySelected = { selectedCategory = it },
-            onExcelClick = { showExportDialog = true },
+            onExcelClick = { exportGeneral = false; showExportDialog = true },
             onScanClick = { showScanDialog = true }
         )
 
@@ -117,14 +118,19 @@ fun ReceiptsScreen(user: User, lang: String) {
         )
     }
 
-    val exportCatLabel = receiptCategoryExportLabel(selectedCategory)
-    // İlk yüklenen fiş en üstte olacak şekilde yükleme sırasına göre (ID artan) sırala
-    val orderedForExport = filteredReceipts.sortedBy { it.id }
+    // Dışa aktarma verisi: Genel ise tüm kategoriler, değilse seçili kategori (arama filtresiz),
+    // ilk yüklenen en üstte (ID artan).
+    val exportData = if (exportGeneral) receiptsList.sortedBy { it.id }
+        else receiptsList.filter { it.category == selectedCategory }.sortedBy { it.id }
+    val exportLbl = if (exportGeneral) "Genel" else receiptCategoryExportLabel(selectedCategory)
 
-    // 5a. DIŞA AKTARMA BİÇİMİ SEÇİMİ (Excel / PDF)
+    // 5a. DIŞA AKTARMA: kapsam (kategori/genel) + biçim (Excel / PDF)
     if (showExportDialog) {
         ReceiptExportDialog(
             lang = lang,
+            categoryName = receiptCategoryName(selectedCategory),
+            general = exportGeneral,
+            onGeneralChange = { exportGeneral = it },
             onExcel = { showExportDialog = false; exportFormat = "excel" },
             onPdf = { showExportDialog = false; exportFormat = "pdf" },
             onDismiss = { showExportDialog = false }
@@ -136,8 +142,8 @@ fun ReceiptsScreen(user: User, lang: String) {
         ReceiptExportActionDialog(
             format = fmt,
             lang = lang,
-            onOpen = { exporter.open(orderedForExport, exportCatLabel, fmt); exportFormat = null },
-            onDownload = { exporter.download(orderedForExport, exportCatLabel, fmt); exportFormat = null },
+            onOpen = { exporter.open(exportData, exportLbl, fmt); exportFormat = null },
+            onDownload = { exporter.download(exportData, exportLbl, fmt); exportFormat = null },
             onDismiss = { exportFormat = null }
         )
     }
