@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Receipt
@@ -35,7 +36,11 @@ fun ReceiptCard(receipt: Receipt, lang: String, onClick: () -> Unit = {}) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // İsim uzunsa esner ve … ile kısalır; fiyatın üstüne taşmaz
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
                         imageVector = Icons.Default.ShoppingCart,
                         contentDescription = "İşletme",
@@ -47,15 +52,20 @@ fun ReceiptCard(receipt: Receipt, lang: String, onClick: () -> Unit = {}) {
                         text = receipt.vendor,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                // Fiyat Göstergesi
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Fiyat Göstergesi (sabit, her zaman görünür)
                 Text(
                     text = "${receipt.amount} TL",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
                     color = if (receipt.category == "fuel") Color(0xFFFFB74D) else Color(0xFF81C784)
                 )
             }
