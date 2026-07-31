@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -64,23 +63,15 @@ fun ReceiptsHeader(
                     }
                 }
 
-                // Fiş Tara Butonu
-                Button(
-                    onClick = onScanClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5)),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.height(44.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp)
+                // Fotoğraf butonu — basınca doğrudan kamera açılır
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(Color(0xFF1E88E5), RoundedCornerShape(10.dp))
+                        .clickable { onScanClick() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.ShoppingCart, contentDescription = "Scan", modifier = Modifier.size(16.dp), tint = Color.White)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = Localization.t("Fiş Tara", lang),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1
-                    )
+                    Text("📷", fontSize = 22.sp)
                 }
             }
         }

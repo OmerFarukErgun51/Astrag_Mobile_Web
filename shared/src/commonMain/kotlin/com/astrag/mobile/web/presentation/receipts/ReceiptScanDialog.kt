@@ -22,8 +22,8 @@ fun ReceiptScanDialog(
     onDismiss: () -> Unit,
     onSave: (Receipt) -> Unit
 ) {
-    // 1: Kamera giriş, 2: OCR çalışıyor, 3: Elle giriş/düzeltme, 4: Okunamadı uyarısı
-    var scanStep by remember { mutableStateOf(1) }
+    // 2: Kamera/OCR çalışıyor, 3: Elle giriş/düzeltme, 4: Okunamadı uyarısı
+    var scanStep by remember { mutableStateOf(2) }
 
     var vendor by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
@@ -61,6 +61,9 @@ fun ReceiptScanDialog(
         }
     }
 
+    // Dialog açılır açılmaz doğrudan kamerayı aç (ara "fotoğraf çek" ekranı yok)
+    LaunchedEffect(Unit) { startScan() }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -80,24 +83,6 @@ fun ReceiptScanDialog(
                 verticalArrangement = Arrangement.Center
             ) {
                 when (scanStep) {
-                    1 -> {
-                        Text(
-                            text = Localization.t("Fişinizi düz bir zemine koyup kamerayı yaklaştırın. Sistem fişi otomatik analiz edecektir.", lang),
-                            fontSize = 13.sp,
-                            color = Color.DarkGray,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Button(
-                            onClick = {
-                                scanStep = 2
-                                startScan()
-                            },
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(Localization.t("Fotoğraf Çek ve Tara", lang))
-                        }
-                    }
                     2 -> {
                         CircularProgressIndicator(color = Color(0xFF1E88E5))
                         Spacer(modifier = Modifier.height(16.dp))
