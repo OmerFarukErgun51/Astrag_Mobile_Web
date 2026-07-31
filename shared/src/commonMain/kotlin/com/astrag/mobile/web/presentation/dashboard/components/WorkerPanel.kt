@@ -1,5 +1,6 @@
 package com.astrag.mobile.web.presentation.dashboard.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -9,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.presentation.dashboard.components.AttendanceCalendar
 
 @Composable
 fun WorkerPanel(user: User) {
@@ -19,7 +21,8 @@ fun WorkerPanel(user: User) {
         ) {
             Card(
                 modifier = Modifier.weight(1f),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF2E2E2E))
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
+                border = BorderStroke(1.dp, Color(0xFF333333))
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text("Giriş Tarihi", fontSize = 12.sp, color = Color.Gray)
@@ -29,7 +32,8 @@ fun WorkerPanel(user: User) {
 
             Card(
                 modifier = Modifier.weight(1f),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF2E2E2E))
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
+                border = BorderStroke(1.dp, Color(0xFF333333))
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text("Kalan Yıllık İzin", fontSize = 12.sp, color = Color.Gray)
@@ -46,9 +50,11 @@ fun WorkerPanel(user: User) {
         val dummyWorkedDays = 12
         val calculatedSalary = dummyWorkedDays * user.dailyWage
 
+        // Maaş Hak Ediş Kartı (Koyu tema + Yeşil Para Rengi)
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E3A1E))
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
+            border = BorderStroke(1.dp, Color(0xFF333333))
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(text = "Ödenmemiş Hak Ediş (Maaş)", fontSize = 14.sp, color = Color.LightGray)
@@ -56,7 +62,7 @@ fun WorkerPanel(user: User) {
                     text = "${calculatedSalary} TL",
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF4CAF50),
+                    color = Color(0xFF81C784),
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
                 Text(text = "Detay: $dummyWorkedDays Gün x ${user.dailyWage} TL Yevmiye", fontSize = 12.sp, color = Color.Gray)
