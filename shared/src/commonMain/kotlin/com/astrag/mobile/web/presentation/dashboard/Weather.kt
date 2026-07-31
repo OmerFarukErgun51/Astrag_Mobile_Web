@@ -16,3 +16,11 @@ data class WeatherInfo(
  */
 @Composable
 expect fun rememberWeatherFetcher(onResult: (WeatherInfo?) -> Unit): () -> Unit
+
+/**
+ * Cihazın konum servisinin (ana konum anahtarı) açık olup olmadığını reaktif döner.
+ * Uygulama öne geldiğinde (ON_RESUME) yeniden kontrol edilir; kullanıcı ayarlardan
+ * konumu kapatıp dönerse değer güncellenir.
+ */
+@Composable
+expect fun rememberDeviceLocationOn(): Boolean

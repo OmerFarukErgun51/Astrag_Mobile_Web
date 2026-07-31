@@ -6,16 +6,31 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -48,10 +63,38 @@ private fun hasLocationPermission(context: Context): Boolean {
     return fine || coarse
 }
 
+/** Cihazın ana konum anahtarı açık mı? */
+private fun isLocationEnabled(context: Context): Boolean {
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        lm.isLocationEnabled
+    } else {
+        @Suppress("DEPRECATION")
+        lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    }
+}
+
+@Composable
+actual fun rememberDeviceLocationOn(): Boolean {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var enabled by remember { mutableStateOf(isLocationEnabled(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) enabled = isLocationEnabled(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return enabled
+}
+
 private suspend fun fetchWeather(context: Context, onResult: (WeatherInfo?) -> Unit) {
     val info = withContext(Dispatchers.IO) {
         try {
-            val loc = getLastKnownLocation(context) ?: return@withContext null
+            // Konum servisi kapalıysa (kullanıcı konumu kapatmışsa) hava durumu getirme
+            if (!isLocationEnabled(context)) return@withContext null
+            val loc = awaitCurrentLocation(context) ?: return@withContext null
             val lat = loc.latitude
             val lon = loc.longitude
             val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code"
@@ -69,6 +112,38 @@ private suspend fun fetchWeather(context: Context, onResult: (WeatherInfo?) -> U
         }
     }
     withContext(Dispatchers.Main) { onResult(info) }
+}
+
+/**
+ * Konumu getirir: önce son bilinen konum; yoksa aktif olarak taze bir konum ister
+ * (zaman aşımı 8 sn). Böylece "konum bulunamadı" hatası son bilinen konum boş olsa da azalır.
+ */
+@SuppressLint("MissingPermission")
+private suspend fun awaitCurrentLocation(context: Context): Location? {
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    getLastKnownLocation(context)?.let { return it }
+
+    val provider = when {
+        lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+        lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+        else -> return null
+    }
+
+    return withTimeoutOrNull(8000) {
+        suspendCancellableCoroutine { cont ->
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    lm.removeUpdates(this)
+                    if (cont.isActive) cont.resume(location)
+                }
+                override fun onProviderDisabled(provider: String) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onStatusChanged(p: String?, status: Int, extras: Bundle?) {}
+            }
+            lm.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+            cont.invokeOnCancellation { lm.removeUpdates(listener) }
+        }
+    }
 }
 
 @SuppressLint("MissingPermission")

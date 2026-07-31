@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,16 @@ private fun WeatherWidget(lang: String) {
         }
     }
 
+    val locationOn = rememberDeviceLocationOn()
+    // Konum kapanınca hava durumu gösterimini temizle
+    LaunchedEffect(locationOn) {
+        if (!locationOn) {
+            weather = null
+            loading = false
+            failed = false
+        }
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -125,6 +136,11 @@ private fun WeatherWidget(lang: String) {
 
             Column(modifier = Modifier.weight(1f)) {
                 when {
+                    !locationOn -> Text(
+                        text = Localization.t("Konum kapalı. Hava durumu için telefonun konumunu açın.", lang),
+                        fontSize = 13.sp,
+                        color = Color(0xFFEF9A9A)
+                    )
                     loading -> Text(
                         text = Localization.t("Konum ve hava durumu alınıyor…", lang),
                         fontSize = 13.sp,
@@ -156,7 +172,7 @@ private fun WeatherWidget(lang: String) {
                 }
             }
 
-            if (!loading) {
+            if (locationOn && !loading) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
