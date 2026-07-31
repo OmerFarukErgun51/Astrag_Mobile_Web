@@ -19,8 +19,8 @@ import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 /**
- * Fiş kartına basınca açılır: fişin fotoğrafını gösterir ve tarih/tutar/işletme
- * bilgilerinin elle düzeltilmesine izin verir (OCR hatalı okuduysa).
+ * Fiş kartına basınca açılır: fişin fotoğrafını gösterir; tarih/tutar/işletme elle
+ * düzeltilebilir. Altta eşit genişlikte "Fişi Sil" ve "Kaydet" butonları yer alır.
  */
 @Composable
 fun ReceiptDetailDialog(
@@ -35,6 +35,8 @@ fun ReceiptDetailDialog(
     var vendor by remember(receipt.id) { mutableStateOf(receipt.vendor) }
     var date by remember(receipt.id) { mutableStateOf(receipt.date) }
     var amount by remember(receipt.id) { mutableStateOf(receipt.amount.toString()) }
+
+    val amountValid = amount.replace(',', '.').toDoubleOrNull() != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -114,35 +116,42 @@ fun ReceiptDetailDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Yanlış girilen fişi silme
-                Button(
-                    onClick = onDelete,
+                // Eşit genişlikte yan yana: Fişi Sil | Kaydet
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(Localization.t("Fişi Sil", lang), fontWeight = FontWeight.Bold, color = Color.White)
+                    Button(
+                        onClick = onDelete,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                    ) {
+                        Text(Localization.t("Fişi Sil", lang), fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                    Button(
+                        onClick = {
+                            onUpdate(
+                                receipt.copy(
+                                    vendor = vendor.ifBlank { "-" },
+                                    date = date.ifBlank { "-" },
+                                    amount = amount.replace(',', '.').toDoubleOrNull() ?: receipt.amount
+                                )
+                            )
+                        },
+                        enabled = amountValid,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                    ) {
+                        Text(Localization.t("Kaydet", lang), fontWeight = FontWeight.Bold, color = Color.White)
+                    }
                 }
             }
         },
-        confirmButton = {
-            Button(
-                enabled = amount.replace(',', '.').toDoubleOrNull() != null,
-                onClick = {
-                    onUpdate(
-                        receipt.copy(
-                            vendor = vendor.ifBlank { "-" },
-                            date = date.ifBlank { "-" },
-                            amount = amount.replace(',', '.').toDoubleOrNull() ?: receipt.amount
-                        )
-                    )
-                }
-            ) {
-                Text(Localization.t("Kaydet", lang))
-            }
-        },
+        confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(Localization.t("Kapat", lang), color = Color.Gray)
