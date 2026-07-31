@@ -1,5 +1,6 @@
 package com.astrag.mobile.web.presentation.dashboard.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -22,12 +23,13 @@ fun ManagerPanel() {
 
         Card(
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF2E2E2E))
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
+            border = BorderStroke(1.dp, Color(0xFF333333))
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Aktif Çalışan Personel: 5 Kişi", fontSize = 14.sp, color = Color.White)
-                Text("Onay Bekleyen Gider Fişi: 3 Fiş", fontSize = 14.sp, color = Color.Yellow)
-                Text("Kasa Nakit Durumu: 154,300 TL", fontSize = 14.sp, color = Color.Green)
+                Text("Onay Bekleyen Gider Fişi: 3 Fiş", fontSize = 14.sp, color = Color(0xFFFFA726))
+                Text("Kasa Nakit Durumu: 154,300 TL", fontSize = 14.sp, color = Color(0xFF81C784))
             }
         }
     }
