@@ -15,13 +15,7 @@ import com.astrag.mobile.web.domain.model.LeaveRequest
 
 @Composable
 fun LeavesScreen(user: User) {
-    var leaveRequests by remember { mutableStateOf(mutableListOf(
-        LeaveRequest("lv_1", user.name, user.role, "2026-07-30", "2026-07-31", "izin", "pending"),
-        LeaveRequest("lv_2", user.name, user.role, "2026-08-30", "2026-08-31", "iş", "approved"),
-        LeaveRequest("lv_3", user.name, user.role, "2026-07-28", "2026-07-29", "tatil", "approved"),
-        LeaveRequest("lv_4", user.name, user.role, "2026-07-28", "2026-07-30", "Hasta", "approved"),
-        LeaveRequest("lv_5", user.name, user.role, "2026-08-01", "2026-08-05", "Ailevi", "approved")
-    )) }
+    var leaveRequests by remember { mutableStateOf(mutableListOf<LeaveRequest>()) }
 
     var searchQuery by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }

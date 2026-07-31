@@ -17,12 +17,7 @@ import com.astrag.mobile.web.domain.model.Receipt
 @Composable
 fun ReceiptsScreen(user: User) {
     // Örnek Fiş Kayıtları Veritabanı
-    var receiptsList by remember { mutableStateOf(mutableListOf(
-        Receipt("rc_1", "fuel", "2026-07-28", 1250.00, "Veli Demir", "Shell Petrol A.Ş."),
-        Receipt("rc_2", "meal", "2026-07-29", 420.00, "Mehmet Kaya", "Köfteci Yusuf Izgara"),
-        Receipt("rc_3", "fuel", "2026-07-30", 2100.00, user.name, "Opet Akaryakıt"),
-        Receipt("rc_4", "meal", "2026-07-30", 350.00, user.name, "Mado Kafe Restaurant")
-    )) }
+    var receiptsList by remember { mutableStateOf(mutableListOf<Receipt>()) }
 
     var selectedCategory by remember { mutableStateOf("fuel") } // "fuel" veya "meal"
     var showScanDialog by remember { mutableStateOf(false) }
