@@ -45,6 +45,10 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
+            // Fiş tarama: kamera launcher + cihaz üzerinde OCR
+            // (FileProvider androidx.core'dan geliyor; ekstra core-ktx gerekmiyor)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.mlkit.textRecognition)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
