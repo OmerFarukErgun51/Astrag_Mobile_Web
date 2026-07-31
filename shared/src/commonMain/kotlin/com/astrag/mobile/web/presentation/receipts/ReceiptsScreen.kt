@@ -104,6 +104,8 @@ fun ReceiptsScreen(user: User, lang: String) {
     }
 
     val exportCatLabel = if (selectedCategory == "fuel") "Yakit" else "Yemek"
+    // İlk yüklenen fiş en üstte olacak şekilde yükleme sırasına göre (ID artan) sırala
+    val orderedForExport = filteredReceipts.sortedBy { it.id }
 
     // 5a. DIŞA AKTARMA BİÇİMİ SEÇİMİ (Excel / PDF)
     if (showExportDialog) {
@@ -120,8 +122,8 @@ fun ReceiptsScreen(user: User, lang: String) {
         ReceiptExportActionDialog(
             format = fmt,
             lang = lang,
-            onOpen = { exporter.open(filteredReceipts, exportCatLabel, fmt); exportFormat = null },
-            onDownload = { exporter.download(filteredReceipts, exportCatLabel, fmt); exportFormat = null },
+            onOpen = { exporter.open(orderedForExport, exportCatLabel, fmt); exportFormat = null },
+            onDownload = { exporter.download(orderedForExport, exportCatLabel, fmt); exportFormat = null },
             onDismiss = { exportFormat = null }
         )
     }
