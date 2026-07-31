@@ -17,15 +17,23 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
 fun ReceiptsScreen(user: User, lang: String) {
-    // Örnek Fiş Kayıtları Veritabanı
+    // Örnek Fiş Kayıtları Veritabanı (bellek içi)
     var receiptsList by remember { mutableStateOf(mutableListOf<Receipt>()) }
 
     var selectedCategory by remember { mutableStateOf("fuel") } // "fuel" veya "meal"
     var showScanDialog by remember { mutableStateOf(false) }
-    var showExcelDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var selectedReceipt by remember { mutableStateOf<Receipt?>(null) } // Karta basınca detay/foto
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+
+    // Dışa aktarma yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
+    val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
 
     // Seçilen kategoriye göre fişleri filtrele
     val filteredReceipts = receiptsList.filter { it.category == selectedCategory }
+
+    // Platforma özel dışa aktarıcı (Excel CSV / fotoğraflı PDF + paylaşım menüsü)
+    val exportReceipts = rememberReceiptExporter { _, message -> exportMessage = message }
 
     Column(
         modifier = Modifier
@@ -37,8 +45,9 @@ fun ReceiptsScreen(user: User, lang: String) {
         ReceiptsHeader(
             selectedCategory = selectedCategory,
             lang = lang,
+            canExport = canExport,
             onCategorySelected = { selectedCategory = it },
-            onExcelClick = { showExcelDialog = true },
+            onExcelClick = { showExportDialog = true },
             onScanClick = { showScanDialog = true }
         )
 
@@ -56,7 +65,11 @@ fun ReceiptsScreen(user: User, lang: String) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filteredReceipts) { receipt ->
-                    ReceiptCard(receipt = receipt, lang = lang)
+                    ReceiptCard(
+                        receipt = receipt,
+                        lang = lang,
+                        onClick = { selectedReceipt = receipt }
+                    )
                 }
             }
         }
@@ -76,28 +89,42 @@ fun ReceiptsScreen(user: User, lang: String) {
         )
     }
 
-    // 4. EXCEL İNDİRME BİLDİRİMİ
-    if (showExcelDialog) {
-        val catName = if (selectedCategory == "fuel") "Yakit_Fisleri" else "Yemek_Fisleri"
+    // 4. FİŞ DETAY / FOTOĞRAF DİALOGU (karta basınca)
+    selectedReceipt?.let { receipt ->
+        ReceiptDetailDialog(
+            receipt = receipt,
+            lang = lang,
+            onDismiss = { selectedReceipt = null }
+        )
+    }
+
+    // 5. DIŞA AKTARMA BİÇİMİ SEÇİMİ (Excel / PDF)
+    if (showExportDialog) {
+        val catLabel = if (selectedCategory == "fuel") "Yakit" else "Yemek"
+        ReceiptExportDialog(
+            lang = lang,
+            onExcel = {
+                showExportDialog = false
+                exportReceipts(filteredReceipts, catLabel, "excel")
+            },
+            onPdf = {
+                showExportDialog = false
+                exportReceipts(filteredReceipts, catLabel, "pdf")
+            },
+            onDismiss = { showExportDialog = false }
+        )
+    }
+
+    // 6. DIŞA AKTARMA SONUCU BİLDİRİMİ
+    exportMessage?.let { msg ->
         AlertDialog(
-            onDismissRequest = { showExcelDialog = false },
+            onDismissRequest = { exportMessage = null },
             title = {
-                Text(Localization.t("Excel Raporu Hazır", lang), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text(Localization.t("Dışa Aktar", lang), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             },
-            text = {
-                val desc = if (lang == "en") {
-                    "AstraG Construction Site Group '${catName}' sheet (${filteredReceipts.size} records) was successfully exported as Excel and downloaded to your device."
-                } else {
-                    "AstraG Şantiye Grubu '${catName}' tablosu (${filteredReceipts.size} kayıt) başarıyla dışa aktarıldı ve cihazınıza indirildi."
-                }
-                Text(
-                    text = desc,
-                    fontSize = 13.sp,
-                    color = Color.DarkGray
-                )
-            },
+            text = { Text(msg, fontSize = 13.sp, color = Color.DarkGray) },
             confirmButton = {
-                Button(onClick = { showExcelDialog = false }) {
+                Button(onClick = { exportMessage = null }) {
                     Text(Localization.t("Tamam", lang))
                 }
             },

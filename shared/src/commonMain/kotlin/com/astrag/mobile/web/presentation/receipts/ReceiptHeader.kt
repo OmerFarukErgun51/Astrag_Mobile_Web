@@ -6,7 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -22,6 +22,7 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 fun ReceiptsHeader(
     selectedCategory: String, // "fuel" veya "meal"
     lang: String,
+    canExport: Boolean, // İndirme butonu sadece yönetici/İK/mühendiste görünür
     onCategorySelected: (String) -> Unit,
     onExcelClick: () -> Unit,
     onScanClick: () -> Unit
@@ -44,21 +45,23 @@ fun ReceiptsHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Excel İndirme Butonu
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(Color(0xFF262626), RoundedCornerShape(10.dp))
-                        .clickable { onExcelClick() }
-                        .border(1.dp, Color(0xFF333333), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Excel İndir",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
+                // İndirme (Dışa Aktar) Butonu — sadece yönetici / İK / mühendiste görünür
+                if (canExport) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(Color(0xFF262626), RoundedCornerShape(10.dp))
+                            .clickable { onExcelClick() }
+                            .border(1.dp, Color(0xFF333333), RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "İndir",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
 
                 // Fiş Tara Butonu
