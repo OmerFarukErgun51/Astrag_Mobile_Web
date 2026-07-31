@@ -7,7 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -23,11 +22,9 @@ fun ReceiptScanDialog(
     onDismiss: () -> Unit,
     onSave: (Receipt) -> Unit
 ) {
-    // 1: Kamera giriş, 2: OCR çalışıyor, 3: Sonucu doğrula/düzelt
+    // 1: Kamera giriş, 2: OCR çalışıyor, 3: Elle giriş/düzeltme, 4: Okunamadı uyarısı
     var scanStep by remember { mutableStateOf(1) }
-    var errorMsg by remember { mutableStateOf("") }
 
-    // OCR'dan gelen ve kullanıcının düzeltebileceği alanlar
     var vendor by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
@@ -35,20 +32,32 @@ fun ReceiptScanDialog(
 
     // Platforma özel gerçek kamera + ML Kit OCR tarayıcısı
     val startScan = rememberReceiptScanner { result ->
-        if (result != null) {
+        if (result == null) {
+            // Fotoğraf işlenemedi / okunamadı → uyarı ekranı
+            photoPath = ""
+            scanStep = 4
+        } else {
             vendor = result.vendor ?: ""
             date = result.date ?: ""
             amount = result.amount?.let { formatAmount(it) } ?: ""
             photoPath = result.imagePath ?: ""
-            errorMsg = ""
-            scanStep = 3
-        } else {
-            // İptal veya OCR başarısız → giriş adımına dön
-            scanStep = 1
-            errorMsg = if (lang == "en")
-                "Photo could not be read. Please try again in good light."
-            else
-                "Fotoğraf okunamadı. Lütfen iyi ışıkta tekrar deneyin."
+            if (result.date != null && result.amount != null) {
+                // Tarih ve tutar başarıyla okundu → onay ekranı olmadan doğrudan kaydet
+                onSave(
+                    Receipt(
+                        id = nextReceiptId(),
+                        category = category,
+                        date = result.date,
+                        amount = result.amount,
+                        uploadedBy = uploadedBy,
+                        vendor = result.vendor?.ifBlank { "-" } ?: "-",
+                        photoPath = result.imagePath ?: ""
+                    )
+                )
+            } else {
+                // Tarih/tutar tam okunamadı → elle tamamlama uyarısı
+                scanStep = 4
+            }
         }
     }
 
@@ -58,7 +67,7 @@ fun ReceiptScanDialog(
             Text(
                 text = if (category == "fuel") Localization.t("Yakıt Fişi Tara (OCR)", lang) else Localization.t("Yemek Fişi Tara (OCR)", lang),
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 color = Color.Black,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
@@ -72,23 +81,17 @@ fun ReceiptScanDialog(
             ) {
                 when (scanStep) {
                     1 -> {
-                        // Kamera açma ekranı
                         Text(
                             text = Localization.t("Fişinizi düz bir zemine koyup kamerayı yaklaştırın. Sistem fişi otomatik analiz edecektir.", lang),
                             fontSize = 13.sp,
                             color = Color.DarkGray,
                             textAlign = TextAlign.Center
                         )
-                        if (errorMsg.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(errorMsg, fontSize = 12.sp, color = Color.Red, textAlign = TextAlign.Center)
-                        }
                         Spacer(modifier = Modifier.height(24.dp))
                         Button(
                             onClick = {
-                                errorMsg = ""
                                 scanStep = 2
-                                startScan() // Gerçek kamerayı açar
+                                startScan()
                             },
                             shape = RoundedCornerShape(8.dp)
                         ) {
@@ -96,26 +99,24 @@ fun ReceiptScanDialog(
                         }
                     }
                     2 -> {
-                        // OCR işleniyor
                         CircularProgressIndicator(color = Color(0xFF1E88E5))
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = if (lang == "en") "Processing image, performing OCR..." else "Görüntü işleniyor, OCR okuması yapılıyor...",
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                             color = Color(0xFF1E88E5),
                             textAlign = TextAlign.Center
                         )
                     }
                     3 -> {
-                        // Sonuçları doğrula / düzelt
+                        // Elle giriş / düzeltme
                         Text(
-                            text = if (lang == "en") "OCR completed. Please check and correct if needed:" else "OCR tamamlandı. Lütfen bilgileri kontrol edin ve gerekirse düzeltin:",
+                            text = if (lang == "en") "Enter the receipt details:" else "Fiş bilgilerini girin:",
                             fontSize = 12.sp,
                             color = Color.Gray,
                             modifier = Modifier.padding(bottom = 12.dp)
                         )
-
                         OutlinedTextField(
                             value = vendor,
                             onValueChange = { vendor = it },
@@ -140,11 +141,38 @@ fun ReceiptScanDialog(
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth()
                         )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(Localization.t("Yükleyen:", lang), fontSize = 12.sp, color = Color.Gray)
-                            Text(uploadedBy, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
+                    }
+                    4 -> {
+                        // Okunamadı / eksik okundu uyarısı — elle gir ya da tekrar çek
+                        Text(
+                            text = if (lang == "en")
+                                "The receipt could not be read fully. Enter the details manually, or retake the photo in better light."
+                            else
+                                "Fiş tam okunamadı. Bilgileri elle girebilir ya da daha iyi ışıkta fotoğrafı yeniden çekebilirsiniz.",
+                            fontSize = 13.sp,
+                            color = Color(0xFFD32F2F),
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
+                        Button(
+                            onClick = { scanStep = 3 },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))
+                        ) {
+                            Text(Localization.t("Elle Gir", lang), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                scanStep = 2
+                                startScan()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                        ) {
+                            Text(Localization.t("Fotoğrafı Tekrar Çek", lang), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
                     }
                 }
