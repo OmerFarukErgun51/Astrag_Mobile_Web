@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 /**
- * Biçim (Excel/PDF) seçildikten sonra açılır: dosyayı indirmeden önce "Aç" ile
- * görüntüle, ya da "Telefona İndir" ile istediğin konuma kaydet.
+ * Biçim (Excel/PDF) seçildikten sonra açılır. "Aç" dosyayı görüntüler (indirmez, klon üretmez);
+ * "Telefona İndir" İndirilenler klasörüne kaydeder (aynı gün tekrarında klonlar).
  */
 @Composable
 fun ReceiptExportActionDialog(

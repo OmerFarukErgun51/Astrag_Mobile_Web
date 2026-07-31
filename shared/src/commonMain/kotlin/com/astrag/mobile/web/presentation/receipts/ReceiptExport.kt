@@ -12,9 +12,8 @@ expect fun loadReceiptImage(path: String): ImageBitmap?
 
 /**
  * Fiş dışa aktarma denetleyicisi.
- * - [open]: dosyayı üretip görüntüleyici uygulamada açar (indirmeden önizleme).
- * - [download]: sistem "Farklı Kaydet" penceresini açar; kullanıcı telefon hafızasında
- *   konumu kendi seçer.
+ * - [open]: o tarihin AYNI isimli dosyasını (güncel içerikle) görüntüleyicide açar; klon üretmez.
+ * - [download]: telefonun İndirilenler klasörüne indirir; aynı gün tekrar indirilirse (1),(2) klonlar.
  * format: "excel" (gerçek .xlsx) veya "pdf" (fotoğraflı rapor).
  */
 class ReceiptExporter(

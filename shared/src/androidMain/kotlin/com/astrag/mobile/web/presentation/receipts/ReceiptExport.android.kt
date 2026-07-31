@@ -1,6 +1,8 @@
 package com.astrag.mobile.web.presentation.receipts
 
 import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -10,11 +12,11 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.media.ExifInterface
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -22,11 +24,14 @@ import androidx.core.content.FileProvider
 import com.astrag.mobile.web.domain.model.Receipt
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+
+private const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 actual fun loadReceiptImage(path: String): ImageBitmap? {
     if (path.isBlank()) return null
@@ -35,7 +40,6 @@ actual fun loadReceiptImage(path: String): ImageBitmap? {
 
 /**
  * Fotoğrafı EXIF yön bilgisine göre dik (doğru) çevirerek çözer.
- * Kamera fotoğrafları sensör yönünde kaydedildiğinden EXIF uygulanmazsa yatık görünür.
  */
 private fun decodeUprightBitmap(path: String, sample: Int): Bitmap? {
     if (path.isBlank()) return null
@@ -65,76 +69,103 @@ actual fun rememberReceiptExporter(
     onResult: (Boolean, String) -> Unit
 ): ReceiptExporter {
     val context = LocalContext.current
-    // "İndir" akışında üretilip kullanıcının seçtiği konuma yazılacak dosya
-    val pendingFile = remember { mutableStateOf<File?>(null) }
-
-    // Sistem "Farklı Kaydet" penceresi: kullanıcı telefon hafızasında konumu kendi seçer
-    val saveLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("*/*")
-    ) { uri ->
-        val f = pendingFile.value
-        if (uri != null && f != null) {
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    f.inputStream().use { it.copyTo(out) }
-                }
-                onResult(true, "Dosya seçtiğin konuma kaydedildi.")
-            } catch (e: Exception) {
-                onResult(false, e.message ?: "Kaydetme sırasında hata oluştu.")
-            }
-        }
-        // uri == null → kullanıcı iptal etti, sessiz geç
-    }
-
-    // Fişleri istenen biçimde cache'e üretir (dosya + mime). Liste boşsa null.
-    fun generate(receipts: List<Receipt>, categoryLabel: String, format: String): Pair<File, String>? {
-        if (receipts.isEmpty()) {
-            onResult(false, "Dışa aktarılacak fiş bulunmuyor.")
-            return null
-        }
-        val dir = File(context.cacheDir, "export").apply { mkdirs() }
-        // Dosya adı: bugünün tarihi + kategori, ör. 31.07.2026_Astrag_Yemek
-        val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-        val baseName = "${today}_Astrag_$categoryLabel"
-        return if (format == "pdf") {
-            val out = uniqueFile(dir, baseName, ".pdf")
-            writeReceiptsPdf(out, receipts, categoryLabel) to "application/pdf"
-        } else {
-            val out = uniqueFile(dir, baseName, ".xlsx")
-            writeReceiptsXlsx(out, receipts) to
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        }
-    }
 
     return ReceiptExporter(
-        // AÇ: dosyayı üret ve görüntüleyici uygulamada aç (indirmeden önizleme)
+        // AÇ: o tarihin AYNI isimli dosyasını güncel içerikle üzerine yazıp görüntüleyicide açar (klon yok)
         open = open@{ receipts, categoryLabel, format ->
-            val (file, mime) = generate(receipts, categoryLabel, format) ?: return@open
+            if (receipts.isEmpty()) { onResult(false, "Dışa aktarılacak fiş bulunmuyor."); return@open }
             try {
+                val dir = File(context.cacheDir, "export").apply { mkdirs() }
+                val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
+                val ext = if (format == "pdf") ".pdf" else ".xlsx"
+                val mime = if (format == "pdf") "application/pdf" else XLSX_MIME
+                val file = File(dir, "${today}_Astrag_$categoryLabel$ext") // sabit ad → üzerine yazılır, klon yok
+                if (format == "pdf") writeReceiptsPdf(file, receipts, categoryLabel) else writeReceiptsXlsx(file, receipts)
+
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                val intent = Intent(Intent.ACTION_VIEW).apply {
+                context.startActivity(Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, mime)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(intent)
-                onResult(true, "") // görüntüleyici açıldı — ekranda bildirim gösterme
+                })
+                onResult(true, "") // görüntüleyici açıldı — bildirim gösterme
             } catch (e: ActivityNotFoundException) {
-                onResult(
-                    false,
-                    if (format == "pdf") "PDF açacak bir uygulama bulunamadı."
-                    else "Excel (.xlsx) açacak bir uygulama bulunamadı. Bir tablo uygulaması (ör. Google E-Tablolar) yükleyin."
-                )
+                onResult(false, if (format == "pdf") "PDF açacak bir uygulama bulunamadı."
+                    else "Excel (.xlsx) açacak bir uygulama bulunamadı. Google E-Tablolar gibi bir uygulama yükleyin.")
             } catch (e: Exception) {
                 onResult(false, e.message ?: "Dosya açılamadı.")
             }
         },
-        // İNDİR: dosyayı üret ve sistem kaydetme penceresini aç (kullanıcı konumu seçer)
+        // İNDİR: telefonun İndirilenler klasörüne kaydeder; aynı gün tekrarında (1),(2) klonlar
         download = download@{ receipts, categoryLabel, format ->
-            val (file, _) = generate(receipts, categoryLabel, format) ?: return@download
-            pendingFile.value = file
-            saveLauncher.launch(file.name) // önerilen dosya adı .xlsx / .pdf uzantılı
+            if (receipts.isEmpty()) { onResult(false, "Dışa aktarılacak fiş bulunmuyor."); return@download }
+            try {
+                val dir = File(context.cacheDir, "export").apply { mkdirs() }
+                val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
+                val ext = if (format == "pdf") ".pdf" else ".xlsx"
+                val mime = if (format == "pdf") "application/pdf" else XLSX_MIME
+                val displayName = "${today}_Astrag_$categoryLabel$ext"
+                val tmp = File(dir, displayName)
+                if (format == "pdf") writeReceiptsPdf(tmp, receipts, categoryLabel) else writeReceiptsXlsx(tmp, receipts)
+
+                val saved = saveToDownloads(context, tmp, displayName, mime)
+                tmp.delete() // geçici cache dosyasını temizle
+
+                onResult(true, if (format == "pdf") "PDF İndirilenler klasörüne indirildi → $saved"
+                    else "Excel İndirilenler klasörüne indirildi → $saved")
+            } catch (e: Exception) {
+                onResult(false, e.message ?: "İndirme sırasında hata oluştu.")
+            }
         }
     )
+}
+
+/** Dosyayı İndirilenler klasörüne yazar; aynı isim varsa numaralanır. Gerçek adı döner. */
+private fun saveToDownloads(context: Context, file: File, displayName: String, mime: String): String {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, displayName) // aynı isim varsa MediaStore (1) ekler
+            put(MediaStore.Downloads.MIME_TYPE, mime)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = resolver.insert(collection, values) ?: throw IOException("Kayıt konumu oluşturulamadı")
+        resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        "İndirilenler/${queryDisplayName(resolver, uri) ?: displayName}"
+    } else {
+        // Eski Android: uygulamaya özel İndirilenler klasörü; aynı gün klon için numaralama
+        val dl = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        val base = displayName.substringBeforeLast('.')
+        val ext = "." + displayName.substringAfterLast('.')
+        val dst = uniqueFile(dl, base, ext)
+        file.copyTo(dst, overwrite = true)
+        "İndirilenler/${dst.name}"
+    }
+}
+
+/** MediaStore'un klon eklemiş olabileceği gerçek dosya adını sorgular. */
+private fun queryDisplayName(resolver: android.content.ContentResolver, uri: Uri): String? {
+    return try {
+        resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    } catch (e: Exception) {
+        null
+    }
+}
+
+// Aynı gün cache içinde çakışmayı önler (İndirilenler'de olası klonu MediaStore adlandırır).
+private fun uniqueFile(dir: File, baseName: String, ext: String): File {
+    var candidate = File(dir, "$baseName$ext")
+    var n = 1
+    while (candidate.exists()) {
+        candidate = File(dir, "$baseName($n)$ext")
+        n++
+    }
+    return candidate
 }
 
 /**
@@ -144,7 +175,6 @@ actual fun rememberReceiptExporter(
 private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
     val headers = listOf("ID", "İsim", "Tarih", "Tutar (TL)")
 
-    // İçeriğe göre sütun genişliği (karakter sayısı bazlı)
     val colChars = IntArray(headers.size) { headers[it].length }
     receipts.forEach { r ->
         colChars[0] = maxOf(colChars[0], r.id.length)
@@ -159,7 +189,6 @@ private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
     }
     cols.append("</cols>")
 
-    // Sayfa verisi
     val data = StringBuilder("<sheetData>")
     data.append("<row r=\"1\">")
     headers.forEachIndexed { i, h ->
@@ -172,7 +201,7 @@ private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
         data.append("<c r=\"A$row\" t=\"inlineStr\"><is><t>${xmlEscape(r.id)}</t></is></c>")
         data.append("<c r=\"B$row\" t=\"inlineStr\"><is><t>${xmlEscape(r.vendor)}</t></is></c>")
         data.append("<c r=\"C$row\" t=\"inlineStr\"><is><t>${xmlEscape(r.date)}</t></is></c>")
-        data.append("<c r=\"D$row\"><v>${r.amount}</v></c>") // tutar sayısal
+        data.append("<c r=\"D$row\"><v>${r.amount}</v></c>")
         data.append("</row>")
     }
     data.append("</sheetData>")
@@ -215,19 +244,7 @@ private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
     return out
 }
 
-// Aynı gün tekrar üretilirse çakışmayı önler: base.ext, base(1).ext, base(2).ext ...
-// Her seferinde yeni ad = görüntüleyicinin/indirenin güncel içeriği alması garanti.
-private fun uniqueFile(dir: File, baseName: String, ext: String): File {
-    var candidate = File(dir, "$baseName$ext")
-    var n = 1
-    while (candidate.exists()) {
-        candidate = File(dir, "$baseName($n)$ext")
-        n++
-    }
-    return candidate
-}
-
-private fun colLetter(index: Int): String = ('A' + index).toString() // 0->A, 1->B ...
+private fun colLetter(index: Int): String = ('A' + index).toString()
 
 private fun xmlEscape(s: String): String = s
     .replace("&", "&amp;")
@@ -263,7 +280,6 @@ private fun writeReceiptsPdf(out: File, receipts: List<Receipt>, categoryLabel: 
         val photoH = if (photo != null && photo.width > 0) photoW * photo.height / photo.width else 0f
         val blockH = maxOf(96f, photoH) + 16f
 
-        // Sayfaya sığmıyorsa yeni sayfa
         if (y + blockH > pageH - margin) {
             pdf.finishPage(page)
             pageNo++

@@ -121,7 +121,7 @@ fun ReceiptsScreen(user: User, lang: String) {
         )
     }
 
-    // 5b. AÇ / İNDİR SEÇİMİ
+    // 5b. AÇ (görüntüle, klon yok) / İNDİR (klonlu)
     exportFormat?.let { fmt ->
         ReceiptExportActionDialog(
             format = fmt,
