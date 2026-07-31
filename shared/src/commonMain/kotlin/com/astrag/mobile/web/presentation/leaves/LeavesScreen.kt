@@ -12,9 +12,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun LeavesScreen(user: User) {
+fun LeavesScreen(user: User, lang: String) {
     var leaveRequests by remember { mutableStateOf(mutableListOf<LeaveRequest>()) }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -39,6 +40,7 @@ fun LeavesScreen(user: User) {
         // 1. ÜST BAŞLIK ALANI (Excel İndirme ve Ekleme Tuşları)
         LeavesHeader(
             isAdmin = isAdmin,
+            lang = lang,
             onExcelClick = { showExcelDialog = true },
             onAddRequestClick = { showAddDialog = true }
         )
@@ -46,6 +48,7 @@ fun LeavesScreen(user: User) {
         // 2. ARAMA / FİLTRELEME ÇUBUĞU
         LeavesSearchBar(
             query = searchQuery,
+            lang = lang,
             onQueryChange = { searchQuery = it }
         )
 
@@ -55,7 +58,7 @@ fun LeavesScreen(user: User) {
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Herhangi bir kayıt bulunamadı.", color = Color.Gray, fontSize = 14.sp)
+                Text(Localization.t("leaves_no_record", lang), color = Color.Gray, fontSize = 14.sp)
             }
         } else {
             LazyColumn(
@@ -66,6 +69,7 @@ fun LeavesScreen(user: User) {
                     LeaveHistoryCard(
                         request = request,
                         isAdmin = isAdmin,
+                        lang = lang,
                         onApprove = {
                             request.status = "approved"
                             leaveRequests = leaveRequests.toMutableList()
@@ -84,6 +88,7 @@ fun LeavesScreen(user: User) {
     if (showAddDialog) {
         LeaveRequestDialog(
             user = user,
+            lang = lang,
             onDismiss = { showAddDialog = false },
             onSend = { newRequest ->
                 leaveRequests.add(0, newRequest)
@@ -96,6 +101,7 @@ fun LeavesScreen(user: User) {
     if (showExcelDialog) {
         ExcelExportDialog(
             recordCount = filteredList.size,
+            lang = lang,
             onDismiss = { showExcelDialog = false }
         )
     }

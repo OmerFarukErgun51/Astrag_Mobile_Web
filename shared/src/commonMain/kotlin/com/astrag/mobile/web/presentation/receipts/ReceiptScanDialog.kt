@@ -13,6 +13,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.presentation.navigation.Localization
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 fun ReceiptScanDialog(
     category: String, // "fuel" veya "meal"
     uploadedBy: String,
+    lang: String,
     onDismiss: () -> Unit,
     onSave: (Receipt) -> Unit
 ) {
@@ -35,7 +37,7 @@ fun ReceiptScanDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (category == "fuel") "Yakıt Fişi Tara (OCR)" else "Yemek Fişi Tara (OCR)",
+                text = if (category == "fuel") Localization.t("Yakıt Fişi Tara (OCR)", lang) else Localization.t("Yemek Fişi Tara (OCR)", lang),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black,
@@ -53,7 +55,7 @@ fun ReceiptScanDialog(
                     1 -> {
                         // Kamera Açma Ekranı
                         Text(
-                            text = "Fişinizi düz bir zemine koyup kamerayı yaklaştırın. Sistem fişi otomatik analiz edecektir.",
+                            text = Localization.t("Fişinizi düz bir zemine koyup kamerayı yaklaştırın. Sistem fişi otomatik analiz edecektir.", lang),
                             fontSize = 13.sp,
                             color = Color.DarkGray,
                             textAlign = TextAlign.Center
@@ -69,7 +71,7 @@ fun ReceiptScanDialog(
                             },
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Fotoğraf Çek ve Tara")
+                            Text(Localization.t("Fotoğraf Çek ve Tara", lang))
                         }
                     }
                     2 -> {
@@ -77,7 +79,7 @@ fun ReceiptScanDialog(
                         CircularProgressIndicator(color = Color(0xFF1E88E5))
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Görüntü işleniyor, OCR okuması yapılıyor...",
+                            text = if (lang == "en") "Processing image, performing OCR..." else "Görüntü işleniyor, OCR okuması yapılıyor...",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF1E88E5),
@@ -87,7 +89,7 @@ fun ReceiptScanDialog(
                     3 -> {
                         // Tarama Sonuçlarının Doğrulanması (Klavyesiz)
                         Text(
-                            text = "OCR Başarıyla Tamamlandı! Lütfen bilgileri kontrol edin:",
+                            text = if (lang == "en") "OCR Completed! Please check details:" else "OCR Başarıyla Tamamlandı! Lütfen bilgileri kontrol edin:",
                             fontSize = 12.sp,
                             color = Color.Gray,
                             modifier = Modifier.padding(bottom = 12.dp)
@@ -101,19 +103,19 @@ fun ReceiptScanDialog(
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("İşletme / Bayi:", fontSize = 12.sp, color = Color.Gray)
+                                    Text(Localization.t("İşletme / Bayi:", lang), fontSize = 12.sp, color = Color.Gray)
                                     Text(parsedVendor, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                                 }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Fiş Tarihi:", fontSize = 12.sp, color = Color.Gray)
+                                    Text(Localization.t("Fiş Tarihi:", lang), fontSize = 12.sp, color = Color.Gray)
                                     Text(parsedDate, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                                 }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Miktar (KDV Dahil):", fontSize = 12.sp, color = Color.Gray)
+                                    Text(Localization.t("Miktar (KDV Dahil):", lang), fontSize = 12.sp, color = Color.Gray)
                                     Text("$parsedAmount TL", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2E7D32))
                                 }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Yükleyen:", fontSize = 12.sp, color = Color.Gray)
+                                    Text(Localization.t("Yükleyen:", lang), fontSize = 12.sp, color = Color.Gray)
                                     Text(uploadedBy, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
                                 }
                             }
@@ -138,14 +140,14 @@ fun ReceiptScanDialog(
                         )
                     }
                 ) {
-                    Text("Kaydet ve Onayla")
+                    Text(Localization.t("Kaydet ve Onayla", lang))
                 }
             }
         },
         dismissButton = {
             if (scanStep != 2) {
                 TextButton(onClick = onDismiss) {
-                    Text("Vazgeç", color = Color.Red)
+                    Text(Localization.t("Vazgeç", lang), color = Color.Red)
                 }
             }
         },

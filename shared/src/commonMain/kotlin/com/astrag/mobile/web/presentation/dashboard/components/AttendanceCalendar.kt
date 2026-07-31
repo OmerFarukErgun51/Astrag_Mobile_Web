@@ -24,6 +24,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import com.astrag.mobile.web.presentation.navigation.Localization
+import com.astrag.mobile.web.presentation.navigation.translateText
 
 fun getDaysInMonth(month: Int, year: Int): Int {
     return when (month) {
@@ -55,14 +57,21 @@ fun getFirstDayOfWeek(month: Int, year: Int): Int {
     }
 }
 
-val monthNames = listOf(
-    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
-    "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AttendanceCalendar() {
+fun AttendanceCalendar(lang: String) {
+    val monthNames = if (lang == "en") {
+        listOf(
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        )
+    } else {
+        listOf(
+            "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+            "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
+        )
+    }
+
     var currentMonth by remember { mutableStateOf(7) } // Temmuz
     var currentYear by remember { mutableStateOf(2026) }
 
@@ -96,6 +105,26 @@ fun AttendanceCalendar() {
     val selectedDateKey = "$currentYear-${if(currentMonth < 10) "0$currentMonth" else currentMonth}-${if(selectedDay < 10) "0$selectedDay" else selectedDay}"
     val activeNoteForSelectedDay = notesMap[selectedDateKey]
 
+    // Seçili günün notu (İngilizce ise önbellekten getir, yoksa direkt göster)
+    val translatedNote = if (lang == "en" && activeNoteForSelectedDay != null) {
+        Localization.t(activeNoteForSelectedDay, "en")
+    } else {
+        activeNoteForSelectedDay ?: ""
+    }
+
+    // Google Translate sadece Dil Değişince veya Yeni Not Eklenince arka planda çalışır
+    LaunchedEffect(lang, notesMap) {
+        if (lang == "en") {
+            notesMap.values.forEach { note ->
+                val cached = Localization.t(note, "en")
+                if (cached == note) { // Henüz çevrilmemişse
+                    val translated = translateText(note, "en")
+                    Localization.cacheTranslation(note, translated)
+                }
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
 
         // 1. ÜST KART: SEÇİLİ GÜN VE DURUMU (Izgarayı açan tetikleyici)
@@ -123,13 +152,13 @@ fun AttendanceCalendar() {
                     // Durum Metni
                     val statusText = if (currentMonth == 7 && currentYear == 2026) {
                         when {
-                            workedDays.contains(selectedDay) -> "● Bugün Çalıştı"
-                            leaveDays.contains(selectedDay) -> "● Bugün İzinli"
-                            weekendDays.contains(selectedDay) -> "● Hafta Sonu / Tatil"
-                            else -> "● Belirsiz / Gelecek Gün"
+                            workedDays.contains(selectedDay) -> if (lang == "en") "● Worked Today" else "● Bugün Çalıştı"
+                            leaveDays.contains(selectedDay) -> if (lang == "en") "● On Leave Today" else "● Bugün İzinli"
+                            weekendDays.contains(selectedDay) -> if (lang == "en") "● Weekend / Holiday" else "● Hafta Sonu / Tatil"
+                            else -> if (lang == "en") "● Future Day / Pending" else "● Belirsiz / Gelecek Gün"
                         }
                     } else {
-                        "● Belirsiz / Gelecek Gün"
+                        if (lang == "en") "● Future Day / Pending" else "● Belirsiz / Gelecek Gün"
                     }
 
                     val statusColor = if (currentMonth == 7 && currentYear == 2026) {
@@ -154,7 +183,11 @@ fun AttendanceCalendar() {
 
                 // Kullanıcıya rehberlik eden ipucu
                 Text(
-                    text = if (isGridVisible) "Takvimi Kapat ▲" else "Takvimi Göster ▼",
+                    text = if (isGridVisible) {
+                        if (lang == "en") "Hide Calendar ▲" else "Takvimi Kapat ▲"
+                    } else {
+                        if (lang == "en") "Show Calendar ▼" else "Takvimi Göster ▼"
+                    },
                     fontSize = 11.sp,
                     color = Color.Gray,
                     fontWeight = FontWeight.SemiBold
@@ -225,7 +258,11 @@ fun AttendanceCalendar() {
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        val weekdays = listOf("Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz")
+                        val weekdays = if (lang == "en") {
+                            listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
+                        } else {
+                            listOf("Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz")
+                        }
                         weekdays.forEach { day ->
                             Text(
                                 text = day,
@@ -318,9 +355,9 @@ fun AttendanceCalendar() {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceAround
                     ) {
-                        LegendItem("Çalıştı", Color(0xFF2E7D32))
-                        LegendItem("İzinli", Color(0xFFE65100))
-                        LegendItem("Tatil", Color(0xFF1565C0))
+                        LegendItem(if (lang == "en") "Worked" else "Çalıştı", Color(0xFF2E7D32))
+                        LegendItem(if (lang == "en") "Leave" else "İzinli", Color(0xFFE65100))
+                        LegendItem(if (lang == "en") "Holiday" else "Tatil", Color(0xFF1565C0))
                     }
                 }
             }
@@ -341,7 +378,7 @@ fun AttendanceCalendar() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "$selectedDay ${monthNames[currentMonth - 1]} Notu",
+                        text = if (lang == "en") "Note for $selectedDay ${monthNames[currentMonth - 1]}" else "$selectedDay ${monthNames[currentMonth - 1]} Notu",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -360,15 +397,15 @@ fun AttendanceCalendar() {
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                if (activeNoteForSelectedDay != null) {
+                if (translatedNote.isNotEmpty()) {
                     Text(
-                        text = activeNoteForSelectedDay,
+                        text = translatedNote,
                         fontSize = 13.sp,
                         color = Color.LightGray
                     )
                 } else {
                     Text(
-                        text = "Bu tarihe ait planlanmış bir not bulunmuyor.",
+                        text = if (lang == "en") "No planned note for this date." else "Bu tarihe ait planlanmış bir not bulunmuyor.",
                         fontSize = 12.sp,
                         color = Color.Gray
                     )
@@ -383,7 +420,7 @@ fun AttendanceCalendar() {
             onDismissRequest = { showNoteDialog = false },
             title = {
                 Text(
-                    text = "Planı Düzenle ($selectedDay ${monthNames[currentMonth - 1]})",
+                    text = if (lang == "en") "Edit Plan ($selectedDay ${monthNames[currentMonth - 1]})" else "Planı Düzenle ($selectedDay ${monthNames[currentMonth - 1]})",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
@@ -392,7 +429,7 @@ fun AttendanceCalendar() {
             text = {
                 Column {
                     Text(
-                        text = "Belirlediğiniz not o gün geldiğinde ana ekranda üst bildirim olarak uyaracaktır.",
+                        text = if (lang == "en") "The note you set will notify you on the home screen when that day arrives." else "Belirlediğiniz not o gün geldiğinde ana ekranda üst bildirim olarak uyaracaktır.",
                         fontSize = 11.sp,
                         color = Color.Gray,
                         modifier = Modifier.padding(bottom = 8.dp)
@@ -400,7 +437,7 @@ fun AttendanceCalendar() {
                     OutlinedTextField(
                         value = noteInputText,
                         onValueChange = { noteInputText = it },
-                        label = { Text("Not / Hatırlatıcı") },
+                        label = { Text(if (lang == "en") "Note / Reminder" else "Not / Hatırlatıcı") },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.Black,
                             unfocusedTextColor = Color.Black,
@@ -426,12 +463,12 @@ fun AttendanceCalendar() {
                         showNoteDialog = false
                     }
                 ) {
-                    Text("Kaydet")
+                    Text(Localization.t("Kaydet", lang))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showNoteDialog = false }) {
-                    Text("Vazgeç", color = Color.Red)
+                    Text(Localization.t("Vazgeç", lang), color = Color.Red)
                 }
             },
             containerColor = Color.White
@@ -454,7 +491,7 @@ fun AttendanceCalendar() {
             onDismissRequest = { showJumpDialog = false },
             title = {
                 Text(
-                    text = "Tarihe Git",
+                    text = if (lang == "en") "Go to Date" else "Tarihe Git",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black,
@@ -486,7 +523,7 @@ fun AttendanceCalendar() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         ) {
-                            Text("Ay", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray, modifier = Modifier.padding(bottom = 4.dp))
+                            Text(if (lang == "en") "Month" else "Ay", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray, modifier = Modifier.padding(bottom = 4.dp))
                             LazyColumn(
                                 state = monthListState,
                                 modifier = Modifier.fillMaxSize(),
@@ -518,7 +555,7 @@ fun AttendanceCalendar() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         ) {
-                            Text("Yıl", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray, modifier = Modifier.padding(bottom = 4.dp))
+                            Text(if (lang == "en") "Year" else "Yıl", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray, modifier = Modifier.padding(bottom = 4.dp))
                             LazyColumn(
                                 state = yearListState,
                                 modifier = Modifier.fillMaxSize(),
@@ -556,12 +593,12 @@ fun AttendanceCalendar() {
                         showJumpDialog = false
                     }
                 ) {
-                    Text("Tarihe Git")
+                    Text(if (lang == "en") "Go to Date" else "Tarihe Git")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showJumpDialog = false }) {
-                    Text("İptal", color = Color.Red)
+                    Text(Localization.t("Vazgeç", lang), color = Color.Red)
                 }
             },
             containerColor = Color.White

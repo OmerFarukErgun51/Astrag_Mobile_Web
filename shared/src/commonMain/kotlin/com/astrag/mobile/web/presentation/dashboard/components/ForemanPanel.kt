@@ -10,10 +10,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
-import com.astrag.mobile.web.presentation.dashboard.components.AttendanceCalendar
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun ForemanPanel(user: User) {
+fun ForemanPanel(user: User, lang: String) {
     Column {
         // İşe Giriş ve İzin Durumu
         Row(
@@ -26,7 +26,7 @@ fun ForemanPanel(user: User) {
                 border = BorderStroke(1.dp, Color(0xFF333333))
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text("Giriş Tarihi", fontSize = 12.sp, color = Color.Gray)
+                    Text(Localization.t("Giriş Tarihi", lang), fontSize = 12.sp, color = Color.Gray)
                     Text(user.hireDate, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
@@ -37,13 +37,13 @@ fun ForemanPanel(user: User) {
                 border = BorderStroke(1.dp, Color(0xFF333333))
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text("Kalan Yıllık İzin", fontSize = 12.sp, color = Color.Gray)
-                    Text("${user.remainingLeaveDays} Gün", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(Localization.t("Kalan Yıllık İzin", lang), fontSize = 12.sp, color = Color.Gray)
+                    Text("${user.remainingLeaveDays} ${Localization.t("Gün", lang)}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
 
         // Çalışma Takvimi Bileşeni
-        AttendanceCalendar()
+        AttendanceCalendar(lang = lang)
     }
 }

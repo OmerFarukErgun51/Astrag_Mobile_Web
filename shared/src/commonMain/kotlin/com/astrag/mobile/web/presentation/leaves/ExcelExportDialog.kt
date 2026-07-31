@@ -7,27 +7,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
 fun ExcelExportDialog(
     recordCount: Int,
+    lang: String,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("Excel Raporu Hazır", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            Text(Localization.t("Excel Raporu Hazır", lang), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
         },
         text = {
             Text(
-                text = "AstraG Şantiye Grubu İzin Kayıtları ($recordCount kayıt) başarıyla 'izinler_raporu.xlsx' formatında dışa aktarıldı ve cihazınıza indirildi.",
+                text = "${Localization.t("İzin kayıtları başarıyla dışa aktarıldı.", lang)} ($recordCount)",
                 fontSize = 13.sp,
                 color = Color.DarkGray
             )
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text("Tamam")
+                Text(Localization.t("Tamam", lang))
             }
         },
         containerColor = Color.White

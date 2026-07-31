@@ -17,21 +17,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Worker
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
 fun AddWorkerDialog(
+    lang: String,
     onDismiss: () -> Unit,
     onSave: (Worker) -> Unit
 ) {
     var nameInput by remember { mutableStateOf("") }
-    var roleInput by remember { mutableStateOf("İşçi") }
+    var roleInput by remember { mutableStateOf(if (lang == "en") "Worker" else "İşçi") }
     var wageInput by remember { mutableStateOf("1200") } // Varsayılan 1200 TL yevmiye
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Yeni Personel Kaydı",
+                text = Localization.t("Yeni Personel Kaydı", lang),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black,
@@ -44,7 +46,7 @@ fun AddWorkerDialog(
                 OutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    label = { Text("Personel Adı Soyadı") },
+                    label = { Text(Localization.t("Personel Adı Soyadı", lang)) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.Black,
                         unfocusedTextColor = Color.Black
@@ -55,8 +57,7 @@ fun AddWorkerDialog(
                 OutlinedTextField(
                     value = roleInput,
                     onValueChange = { roleInput = it },
-                    label = { Text("Görevi / Rolü") },
-                    placeholder = { Text("Örn: İşçi, Formen, Operatör") },
+                    label = { Text(Localization.t("Görevi / Rolü", lang)) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.Black,
                         unfocusedTextColor = Color.Black
@@ -67,7 +68,7 @@ fun AddWorkerDialog(
                 OutlinedTextField(
                     value = wageInput,
                     onValueChange = { wageInput = it },
-                    label = { Text("Günlük Yevmiye Ücreti (TL)") },
+                    label = { Text(Localization.t("Günlük Yevmiye Ücreti (TL)", lang)) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.Black,
                         unfocusedTextColor = Color.Black
@@ -93,12 +94,12 @@ fun AddWorkerDialog(
                     }
                 }
             ) {
-                Text("Kaydet")
+                Text(Localization.t("Kaydet", lang))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Vazgeç", color = Color.Red)
+                Text(Localization.t("Vazgeç", lang), color = Color.Red)
             }
         },
         containerColor = Color.White

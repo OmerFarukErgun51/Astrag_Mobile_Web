@@ -18,13 +18,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.dashboard.components.ManagerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.WorkerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.ForemanPanel
 import com.astrag.mobile.web.presentation.dashboard.components.EngineerPanel
 
 @Composable
-fun DashboardScreen(user: User) {
+fun DashboardScreen(user: User, lang: String) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -41,13 +42,13 @@ fun DashboardScreen(user: User) {
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Merhaba, ${user.name}",
+                    text = "${Localization.t("Merhaba", lang)}, ${user.name}",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
                 Text(
-                    text = "Giriş Yetkisi: ${user.role.uppercase()}",
+                    text = "${Localization.t("Giriş Yetkisi", lang)}: ${user.role.uppercase()}",
                     fontSize = 12.sp,
                     color = Color(0xFFFFA726), // Premium Turuncu Vurgu
                     fontWeight = FontWeight.ExtraBold,
@@ -88,13 +89,13 @@ fun DashboardScreen(user: User) {
 
                 Column {
                     Text(
-                        text = "İstanbul Şantiye Bölgesi",
+                        text = Localization.t("İstanbul Şantiye Bölgesi", lang),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         fontSize = 15.sp
                     )
                     Text(
-                        text = "26°C - Güneşli", // Detaysız, sadeleştirilmiş bilgi
+                        text = Localization.t("26°C - Güneşli", lang),
                         fontSize = 13.sp,
                         color = Color.LightGray
                     )
@@ -104,10 +105,10 @@ fun DashboardScreen(user: User) {
 
         // 3. Modüler Rol Yönlendirmesi
         when (user.role) {
-            "manager" -> ManagerPanel()
-            "foreman" -> ForemanPanel(user)
-            "engineer" -> EngineerPanel(user)
-            else -> WorkerPanel(user)
+            "manager" -> ManagerPanel(lang = lang)
+            "foreman" -> ForemanPanel(user = user, lang = lang)
+            "engineer" -> EngineerPanel(user = user, lang = lang)
+            else -> WorkerPanel(user = user, lang = lang)
         }
     }
 }

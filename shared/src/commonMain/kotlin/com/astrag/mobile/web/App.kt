@@ -1,6 +1,7 @@
 package com.astrag.mobile.web
 
 import com.astrag.mobile.web.presentation.workers.WorkersScreen
+import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.presentation.navigation.ScreenTab
+import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.login.LoginScreen
 import com.astrag.mobile.web.presentation.dashboard.DashboardScreen
 import com.astrag.mobile.web.presentation.workspace.WorkspaceSetupScreen
@@ -31,6 +33,7 @@ import com.astrag.mobile.web.presentation.leaves.LeavesScreen
 fun App() {
     var currentUser by remember { mutableStateOf<User?>(null) }
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
+    var currentLanguage by remember { mutableStateOf("tr") }
 
     var createdWorkspaceName by remember { mutableStateOf<String?>(null) }
     var createdWorkspaceCode by remember { mutableStateOf<String?>(null) }
@@ -89,7 +92,6 @@ fun App() {
                 val visibleTabs = ScreenTab.entries.filter { tab ->
                     when (tab) {
                         ScreenTab.WORKERS -> currentUser!!.role == "manager" || currentUser!!.role == "hr"
-                        ScreenTab.FINANCES -> currentUser!!.role == "manager"
                         else -> true
                     }
                 }
@@ -103,7 +105,7 @@ fun App() {
                         ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
                                 Text(
-                                    text = "AstraG Şirketi",
+                                    text = Localization.t("AstraG Şirketi", currentLanguage),
                                     fontSize = 24.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -125,7 +127,16 @@ fun App() {
 
                             visibleTabs.forEach { tab ->
                                 NavigationDrawerItem(
-                                    label = { Text(tab.title, fontWeight = FontWeight.Medium) },
+                                    label = {
+                                        val tabTitle = when (tab) {
+                                            ScreenTab.DASHBOARD -> Localization.t("Ana Menü", currentLanguage)
+                                            ScreenTab.LEAVES -> Localization.t("İzinler", currentLanguage)
+                                            ScreenTab.RECEIPTS -> Localization.t("Fişler", currentLanguage)
+                                            ScreenTab.WORKERS -> Localization.t("Çalışanlar", currentLanguage)
+                                            ScreenTab.SETTINGS -> Localization.t("Ayarlar", currentLanguage)
+                                        }
+                                        Text(tabTitle, fontWeight = FontWeight.Medium)
+                                    },
                                     selected = activeTab == tab,
                                     onClick = {
                                         activeTab = tab
@@ -156,7 +167,7 @@ fun App() {
                                 modifier = Modifier.fillMaxWidth().padding(24.dp),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
-                                Text("Oturumu Kapat", fontWeight = FontWeight.Bold)
+                                Text(Localization.t("Oturumu Kapat", currentLanguage), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -165,8 +176,15 @@ fun App() {
                         topBar = {
                             TopAppBar(
                                 title = {
+                                    val tabTitle = when (activeTab) {
+                                        ScreenTab.DASHBOARD -> Localization.t("Ana Menü", currentLanguage)
+                                        ScreenTab.LEAVES -> Localization.t("İzinler", currentLanguage)
+                                        ScreenTab.RECEIPTS -> Localization.t("Fişler", currentLanguage)
+                                        ScreenTab.WORKERS -> Localization.t("Çalışanlar", currentLanguage)
+                                        ScreenTab.SETTINGS -> Localization.t("Ayarlar", currentLanguage)
+                                    }
                                     Text(
-                                        text = activeTab.title,
+                                        text = tabTitle,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 18.sp,
                                         color = Color.White
@@ -197,12 +215,15 @@ fun App() {
                                 .background(MaterialTheme.colorScheme.background)
                         ) {
                             when (activeTab) {
-                                ScreenTab.DASHBOARD -> DashboardScreen(user = currentUser!!)
-                                ScreenTab.LEAVES -> LeavesScreen(user = currentUser!!)
-                                ScreenTab.RECEIPTS -> ReceiptsScreen(user = currentUser!!)
-                                ScreenTab.WORKERS -> WorkersScreen(user = currentUser!!)
-                                ScreenTab.FINANCES -> PlaceholderView("Kasa Sekmesi (Çok Yakında)")
-                                ScreenTab.SETTINGS -> PlaceholderView("Ayarlar Sekmesi (Çok Yakında)")
+                                ScreenTab.DASHBOARD -> DashboardScreen(user = currentUser!!, lang = currentLanguage)
+                                ScreenTab.LEAVES -> LeavesScreen(user = currentUser!!, lang = currentLanguage)
+                                ScreenTab.RECEIPTS -> ReceiptsScreen(user = currentUser!!, lang = currentLanguage)
+                                ScreenTab.WORKERS -> WorkersScreen(user = currentUser!!, lang = currentLanguage)
+                                ScreenTab.SETTINGS -> SettingsScreen(
+                                    user = currentUser!!,
+                                    currentLanguage = currentLanguage,
+                                    onLanguageChange = { currentLanguage = it }
+                                )
                             }
                         }
                     }

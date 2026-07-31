@@ -14,10 +14,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Worker
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
 fun WorkerCard(
     worker: Worker,
+    lang: String,
     onAddYevmiye: () -> Unit
 ) {
     Card(
@@ -40,7 +42,7 @@ fun WorkerCard(
                         color = Color.White
                     )
                     Text(
-                        text = "Rol: ${worker.role.uppercase()}",
+                        text = "${Localization.t("Görevi / Rolü", lang)}: ${worker.role.uppercase()}",
                         fontSize = 11.sp,
                         color = Color.Gray,
                         fontWeight = FontWeight.SemiBold
@@ -48,7 +50,7 @@ fun WorkerCard(
                 }
 
                 Text(
-                    text = "${worker.dailyWage} TL / Gün",
+                    text = "${worker.dailyWage} TL / ${Localization.t("Gün", lang)}",
                     fontSize = 13.sp,
                     color = Color.LightGray,
                     fontWeight = FontWeight.Medium
@@ -68,9 +70,10 @@ fun WorkerCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Puantaj Durumu", fontSize = 11.sp, color = Color.Gray)
+                    Text(Localization.t("Puantaj Durumu", lang), fontSize = 11.sp, color = Color.Gray)
+                    val daysText = if (lang == "en") "${worker.workDaysCount} Days Worked" else "${worker.workDaysCount} Gün Çalıştı"
                     Text(
-                        text = "${worker.workDaysCount} Gün Çalıştı",
+                        text = daysText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -88,7 +91,7 @@ fun WorkerCard(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 10.dp)
             ) {
-                Text("+1 Yevmiye Yaz", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text(Localization.t("+1 Yevmiye Yaz", lang), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             }
         }
     }

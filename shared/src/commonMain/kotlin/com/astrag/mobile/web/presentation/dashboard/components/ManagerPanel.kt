@@ -9,13 +9,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.astrag.mobile.web.presentation.dashboard.components.AttendanceCalendar
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun ManagerPanel() {
+fun ManagerPanel(lang: String) {
     Column {
         Text(
-            text = "Yönetici Özet Raporu",
+            text = Localization.t("Yönetici Özet Raporu", lang),
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = Color.LightGray,
@@ -28,12 +28,12 @@ fun ManagerPanel() {
             border = BorderStroke(1.dp, Color(0xFF333333))
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Aktif Çalışan Personel: 5 Kişi", fontSize = 14.sp, color = Color.White)
-                Text("Onay Bekleyen Gider Fişi: 3 Fiş", fontSize = 14.sp, color = Color(0xFFFFA726))
+                Text(Localization.t("Aktif Çalışan Personel: 5 Kişi", lang), fontSize = 14.sp, color = Color.White)
+                Text(Localization.t("Onay Bekleyen Gider Fişi: 3 Fiş", lang), fontSize = 14.sp, color = Color(0xFFFFA726))
             }
         }
 
         // Yöneticinin de artık kendi not alabileceği premium takvim
-        AttendanceCalendar()
+        AttendanceCalendar(lang = lang)
     }
 }

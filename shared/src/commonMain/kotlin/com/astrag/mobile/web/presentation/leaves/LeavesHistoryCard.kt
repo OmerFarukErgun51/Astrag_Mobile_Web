@@ -20,12 +20,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.astrag.mobile.web.domain.model.LeaveRequest // YENİ IMPORT
+import com.astrag.mobile.web.domain.model.LeaveRequest
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
 fun LeaveHistoryCard(
     request: LeaveRequest,
     isAdmin: Boolean,
+    lang: String,
     onApprove: () -> Unit,
     onReject: () -> Unit
 ) {
@@ -57,9 +59,9 @@ fun LeaveHistoryCard(
                 }
 
                 val (statusText, statusBg, statusTextCol) = when (request.status) {
-                    "approved" -> Triple("ONAYLANDI", Color(0xFFE8F5E9).copy(alpha = 0.1f), Color(0xFF2E7D32))
-                    "rejected" -> Triple("REDDEDİLDİ", Color(0xFFFFEBEE).copy(alpha = 0.1f), Color(0xFFC62828))
-                    else -> Triple("BEKLİYOR", Color(0xFFFFF9C4).copy(alpha = 0.1f), Color(0xFFFFA726))
+                    "approved" -> Triple(Localization.t("ONAYLANDI", lang), Color(0xFFE8F5E9).copy(alpha = 0.1f), Color(0xFF2E7D32))
+                    "rejected" -> Triple(Localization.t("REDDEDİLDİ", lang), Color(0xFFFFEBEE).copy(alpha = 0.1f), Color(0xFFC62828))
+                    else -> Triple(Localization.t("BEKLİYOR", lang), Color(0xFFFFF9C4).copy(alpha = 0.1f), Color(0xFFFFA726))
                 }
 
                 Box(
@@ -87,7 +89,7 @@ fun LeaveHistoryCard(
                     .padding(12.dp)
             ) {
                 Text(
-                    text = "Açıklama: ${request.reason}",
+                    text = "${Localization.t("Açıklama", lang)}: ${request.reason}",
                     fontSize = 13.sp,
                     color = Color.LightGray
                 )
@@ -105,7 +107,7 @@ fun LeaveHistoryCard(
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Reddet", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(Localization.t("Reddet", lang), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Button(
@@ -114,7 +116,7 @@ fun LeaveHistoryCard(
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Onayla", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(Localization.t("Onayla", lang), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

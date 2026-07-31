@@ -13,9 +13,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun ReceiptsScreen(user: User) {
+fun ReceiptsScreen(user: User, lang: String) {
     // Örnek Fiş Kayıtları Veritabanı
     var receiptsList by remember { mutableStateOf(mutableListOf<Receipt>()) }
 
@@ -35,6 +36,7 @@ fun ReceiptsScreen(user: User) {
         // 1. ÜST PANEL
         ReceiptsHeader(
             selectedCategory = selectedCategory,
+            lang = lang,
             onCategorySelected = { selectedCategory = it },
             onExcelClick = { showExcelDialog = true },
             onScanClick = { showScanDialog = true }
@@ -46,7 +48,7 @@ fun ReceiptsScreen(user: User) {
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Seçili kategoriye ait fiş kaydı bulunmamaktadır.", color = Color.Gray, fontSize = 14.sp)
+                Text(Localization.t("Seçili kategoriye ait fiş kaydı bulunmamaktadır.", lang), color = Color.Gray, fontSize = 14.sp)
             }
         } else {
             LazyColumn(
@@ -54,7 +56,7 @@ fun ReceiptsScreen(user: User) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filteredReceipts) { receipt ->
-                    ReceiptCard(receipt = receipt)
+                    ReceiptCard(receipt = receipt, lang = lang)
                 }
             }
         }
@@ -65,6 +67,7 @@ fun ReceiptsScreen(user: User) {
         ReceiptScanDialog(
             category = selectedCategory,
             uploadedBy = user.name,
+            lang = lang,
             onDismiss = { showScanDialog = false },
             onSave = { newReceipt ->
                 receiptsList.add(0, newReceipt)
@@ -79,18 +82,23 @@ fun ReceiptsScreen(user: User) {
         AlertDialog(
             onDismissRequest = { showExcelDialog = false },
             title = {
-                Text("Excel Raporu Hazır", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text(Localization.t("Excel Raporu Hazır", lang), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             },
             text = {
+                val desc = if (lang == "en") {
+                    "AstraG Construction Site Group '${catName}' sheet (${filteredReceipts.size} records) was successfully exported as Excel and downloaded to your device."
+                } else {
+                    "AstraG Şantiye Grubu '${catName}' tablosu (${filteredReceipts.size} kayıt) başarıyla dışa aktarıldı ve cihazınıza indirildi."
+                }
                 Text(
-                    text = "AstraG Şantiye Grubu '${catName}' tablosu (${filteredReceipts.size} kayıt) başarıyla dışa aktarıldı ve cihazınıza indirildi.",
+                    text = desc,
                     fontSize = 13.sp,
                     color = Color.DarkGray
                 )
             },
             confirmButton = {
                 Button(onClick = { showExcelDialog = false }) {
-                    Text("Tamam")
+                    Text(Localization.t("Tamam", lang))
                 }
             },
             containerColor = Color.White

@@ -1,10 +1,7 @@
 package com.astrag.mobile.web.presentation.receipts
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Person
@@ -21,9 +18,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun ReceiptCard(receipt: Receipt) {
+fun ReceiptCard(receipt: Receipt, lang: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
@@ -80,7 +78,7 @@ fun ReceiptCard(receipt: Receipt) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Person, contentDescription = "Personel", tint = Color.Gray, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = "Yükleyen: ${receipt.uploadedBy}", fontSize = 12.sp, color = Color.LightGray)
+                    Text(text = "${Localization.t("Yükleyen", lang)}: ${receipt.uploadedBy}", fontSize = 12.sp, color = Color.LightGray)
                 }
             }
         }

@@ -16,9 +16,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
 fun WorkersHeader(
+    lang: String,
     onExcelClick: () -> Unit,
     onAddWorkerClick: () -> Unit
 ) {
@@ -30,7 +32,7 @@ fun WorkersHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Çalışanlar & Yevmiye",
+            text = Localization.t("Çalışanlar & Yevmiye", lang),
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White
@@ -62,7 +64,8 @@ fun WorkersHeader(
                 onClick = onAddWorkerClick,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFA726)),
                 shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                modifier = Modifier.height(44.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp)
             ) {
                 Icon(
                     Icons.Default.Add,
@@ -71,7 +74,13 @@ fun WorkersHeader(
                     tint = Color.Black
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Ekle", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text(
+                    text = Localization.t("Ekle", lang),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    maxLines = 1
+                )
             }
         }
     }

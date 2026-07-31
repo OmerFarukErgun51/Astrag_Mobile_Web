@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
+import com.astrag.mobile.web.presentation.navigation.Localization
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -56,13 +57,21 @@ private fun calculateEndDate(startYear: Int, startMonth: Int, startDay: Int, dur
 @Composable
 fun LeaveRequestDialog(
     user: User,
+    lang: String,
     onDismiss: () -> Unit,
     onSend: (LeaveRequest) -> Unit
 ) {
-    val monthNames = listOf(
-        "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
-        "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
-    )
+    val monthNames = if (lang == "en") {
+        listOf(
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        )
+    } else {
+        listOf(
+            "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+            "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
+        )
+    }
 
     // Kaydırma listeleri verileri
     val daysList = (1..31).toList()
@@ -135,7 +144,7 @@ fun LeaveRequestDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Yeni İzin Talebi",
+                text = Localization.t("Yeni İzin Talebi", lang),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black,
@@ -147,7 +156,7 @@ fun LeaveRequestDialog(
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
                 Text(
-                    text = "İzin Başlangıç Tarihi",
+                    text = Localization.t("İzin Başlangıç Tarihi", lang),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Gray
@@ -254,7 +263,7 @@ fun LeaveRequestDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "İzin Süresi (Gün)",
+                        text = Localization.t("İzin Süresi (Gün)", lang),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Gray
@@ -265,7 +274,7 @@ fun LeaveRequestDialog(
                             Text("-", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         }
                         Text(
-                            text = "$durationDays Gün",
+                            text = "$durationDays ${Localization.t("day", lang)}",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.Black,
@@ -288,7 +297,7 @@ fun LeaveRequestDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("İşe Dönüş Tarihi:", fontSize = 12.sp, color = Color.Gray)
+                        Text(Localization.t("İşe Dönüş Tarihi:", lang), fontSize = 12.sp, color = Color.Gray)
                         Text(
                             text = calculatedEndDate,
                             fontSize = 13.sp,
@@ -302,7 +311,7 @@ fun LeaveRequestDialog(
                 OutlinedTextField(
                     value = tempReason,
                     onValueChange = { tempReason = it },
-                    label = { Text("İzin Nedeni / Gerekçesi") },
+                    label = { Text(Localization.t("İzin Nedeni / Gerekçesi", lang)) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.Black,
                         unfocusedTextColor = Color.Black
@@ -329,12 +338,12 @@ fun LeaveRequestDialog(
                     }
                 }
             ) {
-                Text("Talebi Gönder")
+                Text(Localization.t("Talebi Gönder", lang))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("İptal", color = Color.Red)
+                Text(Localization.t("Vazgeç", lang), color = Color.Red)
             }
         },
         containerColor = Color.White

@@ -16,10 +16,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
 fun ReceiptsHeader(
     selectedCategory: String, // "fuel" veya "meal"
+    lang: String,
     onCategorySelected: (String) -> Unit,
     onExcelClick: () -> Unit,
     onScanClick: () -> Unit
@@ -32,7 +34,7 @@ fun ReceiptsHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Fiş Yönetimi",
+                text = Localization.t("Fiş Yönetimi", lang),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
@@ -64,11 +66,18 @@ fun ReceiptsHeader(
                     onClick = onScanClick,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5)),
                     shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                    modifier = Modifier.height(44.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp)
                 ) {
                     Icon(Icons.Default.ShoppingCart, contentDescription = "Scan", modifier = Modifier.size(16.dp), tint = Color.White)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Fiş Tara", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(
+                        text = Localization.t("Fiş Tara", lang),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -81,7 +90,10 @@ fun ReceiptsHeader(
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val categories = listOf("fuel" to "Yakıt Fişleri", "meal" to "Yemek Fişleri")
+            val categories = listOf(
+                "fuel" to Localization.t("Yakıt Fişleri", lang), 
+                "meal" to Localization.t("Yemek Fişleri", lang)
+            )
             categories.forEach { (catId, catLabel) ->
                 val isSelected = selectedCategory == catId
                 Box(

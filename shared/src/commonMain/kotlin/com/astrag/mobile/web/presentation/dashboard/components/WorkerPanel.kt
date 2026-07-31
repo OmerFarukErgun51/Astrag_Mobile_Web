@@ -10,10 +10,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
-import com.astrag.mobile.web.presentation.dashboard.components.AttendanceCalendar
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun WorkerPanel(user: User) {
+fun WorkerPanel(user: User, lang: String) {
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
@@ -25,7 +25,7 @@ fun WorkerPanel(user: User) {
                 border = BorderStroke(1.dp, Color(0xFF333333))
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text("Giriş Tarihi", fontSize = 12.sp, color = Color.Gray)
+                    Text(Localization.t("Giriş Tarihi", lang), fontSize = 12.sp, color = Color.Gray)
                     Text(user.hireDate, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
@@ -36,13 +36,13 @@ fun WorkerPanel(user: User) {
                 border = BorderStroke(1.dp, Color(0xFF333333))
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text("Kalan Yıllık İzin", fontSize = 12.sp, color = Color.Gray)
-                    Text("${user.remainingLeaveDays} Gün", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(Localization.t("Kalan Yıllık İzin", lang), fontSize = 12.sp, color = Color.Gray)
+                    Text("${user.remainingLeaveDays} ${Localization.t("Gün", lang)}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
 
         // Çalışma Takvimi
-        AttendanceCalendar()
+        AttendanceCalendar(lang = lang)
     }
 }

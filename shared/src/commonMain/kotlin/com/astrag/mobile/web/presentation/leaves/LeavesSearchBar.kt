@@ -13,16 +13,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
 fun LeavesSearchBar(
     query: String,
+    lang: String,
     onQueryChange: (String) -> Unit
 ) {
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text("Açıklama veya isim ile ara...", color = Color.Gray) },
+        placeholder = { Text(Localization.t("Açıklama veya isim ile ara...", lang), color = Color.Gray) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Ara", tint = Color.Gray) },
         modifier = Modifier
             .fillMaxWidth()

@@ -12,15 +12,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.Worker
+import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun WorkersScreen(user: User) {
-    var workersList by remember { mutableStateOf(mutableListOf(
-        Worker("wk_1", "Veli Demir", "İşçi", 1200.0, 18),
-        Worker("wk_2", "Mehmet Kaya", "Formen", 1600.0, 20),
-        Worker("wk_3", "Ali Yıldız", "Mühendis", 2200.0, 22),
-        Worker("wk_4", "Can Yılmaz", "Kepçe Operatörü", 1500.0, 15)
-    )) }
+fun WorkersScreen(user: User, lang: String) {
+    var workersList by remember { mutableStateOf(mutableListOf<Worker>()) }
 
     var searchQuery by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -37,12 +33,14 @@ fun WorkersScreen(user: User) {
             .padding(16.dp)
     ) {
         WorkersHeader(
+            lang = lang,
             onExcelClick = { showExcelDialog = true },
             onAddWorkerClick = { showAddDialog = true }
         )
 
         WorkersSearchBar(
             query = searchQuery,
+            lang = lang,
             onQueryChange = { searchQuery = it }
         )
 
@@ -51,7 +49,7 @@ fun WorkersScreen(user: User) {
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Aranan kriterlere uygun çalışan bulunamadı.", color = Color.Gray, fontSize = 14.sp)
+                Text(Localization.t("Aranan kriterlere uygun çalışan bulunamadı.", lang), color = Color.Gray, fontSize = 14.sp)
             }
         } else {
             LazyColumn(
@@ -61,6 +59,7 @@ fun WorkersScreen(user: User) {
                 items(filteredWorkers) { worker ->
                     WorkerCard(
                         worker = worker,
+                        lang = lang,
                         onAddYevmiye = {
                             workersList = workersList.map {
                                 if (it.id == worker.id) it.copy(workDaysCount = it.workDaysCount + 1) else it
@@ -74,6 +73,7 @@ fun WorkersScreen(user: User) {
 
     if (showAddDialog) {
         AddWorkerDialog(
+            lang = lang,
             onDismiss = { showAddDialog = false },
             onSave = { newWorker ->
                 workersList.add(0, newWorker)
@@ -85,6 +85,7 @@ fun WorkersScreen(user: User) {
     if (showExcelDialog) {
         WorkersExcelDialog(
             recordCount = filteredWorkers.size,
+            lang = lang,
             onDismiss = { showExcelDialog = false }
         )
     }
