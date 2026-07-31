@@ -1,6 +1,7 @@
 package com.astrag.mobile.web.presentation.receipts
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -21,9 +22,9 @@ import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun ReceiptCard(receipt: Receipt, lang: String) {
+fun ReceiptCard(receipt: Receipt, lang: String, onClick: () -> Unit = {}) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
         border = BorderStroke(1.dp, Color(0xFF333333))
     ) {
