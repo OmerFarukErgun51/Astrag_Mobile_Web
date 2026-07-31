@@ -59,20 +59,48 @@ fun parseReceiptText(raw: String): ReceiptOcrResult {
             .maxOrNull()
     }
 
-    // --- TARIH ---  30.07.2026 / 30/07/26 / 30-07-2026
-    val dateRegex = Regex("""\b(\d{2})[./-](\d{2})[./-](\d{2,4})\b""")
-    val date = dateRegex.find(raw)?.let { m ->
-        val day = m.groupValues[1]
-        val month = m.groupValues[2]
-        var year = m.groupValues[3]
-        if (year.length == 2) year = "20$year"
-        "$year-$month-$day"
-    }
+    // --- TARIH --- Önce "TARİH" içeren satırı, olmazsa tüm metni tara
+    val dateKeywords = listOf("TARİH", "TARIH", "DATE")
+    val dateLine = lines.firstOrNull { l -> dateKeywords.any { l.uppercase().contains(it) } }
+    val date = extractDate(dateLine ?: "") ?: extractDate(raw)
 
     // --- İŞLETME --- fişin en üstündeki ilk anlamlı (harf içeren) satır
     val vendor = lines.firstOrNull { l -> l.length in 3..40 && l.any { it.isLetter() } }
 
     return ReceiptOcrResult(vendor = vendor, date = date, amount = amount, rawText = raw)
+}
+
+/**
+ * Metinden tarih ayıklar. Desteklenen biçimler:
+ * dd.MM.yyyy, d/M/yy, dd-MM-yyyy (gün önce) ve yyyy-MM-dd (yıl önce).
+ * Ayıraç olarak . / - veya boşluk kabul eder; ay 1-12, gün 1-31 doğrulaması yapar.
+ * Normalize çıktı: "yyyy-MM-dd".
+ */
+private fun extractDate(text: String): String? {
+    if (text.isBlank()) return null
+
+    // Yıl önce: yyyy-MM-dd
+    Regex("""(\d{4})[./\-\s](\d{1,2})[./\-\s](\d{1,2})""").findAll(text).forEach { m ->
+        val y = m.groupValues[1]
+        val mo = m.groupValues[2].toIntOrNull() ?: return@forEach
+        val d = m.groupValues[3].toIntOrNull() ?: return@forEach
+        if (mo in 1..12 && d in 1..31) {
+            return "$y-${mo.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}"
+        }
+    }
+
+    // Gün önce: dd.MM.yyyy veya dd.MM.yy
+    Regex("""(\d{1,2})[./\-\s](\d{1,2})[./\-\s](\d{2,4})""").findAll(text).forEach { m ->
+        val d = m.groupValues[1].toIntOrNull() ?: return@forEach
+        val mo = m.groupValues[2].toIntOrNull() ?: return@forEach
+        var yStr = m.groupValues[3]
+        if (yStr.length == 2) yStr = "20$yStr"
+        if (mo in 1..12 && d in 1..31) {
+            return "$yStr-${mo.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}"
+        }
+    }
+
+    return null
 }
 
 /**
