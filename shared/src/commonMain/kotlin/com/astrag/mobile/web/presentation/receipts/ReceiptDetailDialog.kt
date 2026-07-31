@@ -69,6 +69,7 @@ fun ReceiptDetailDialog(receipt: Receipt, lang: String, onDismiss: () -> Unit) {
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                DetailRow(Localization.t("Fiş No:", lang), receipt.id)
                 DetailRow(Localization.t("Fiş Tarihi:", lang), receipt.date)
                 DetailRow(Localization.t("Tutar (KDV Dahil):", lang), "${receipt.amount} TL")
                 DetailRow(Localization.t("Yükleyen:", lang), receipt.uploadedBy)

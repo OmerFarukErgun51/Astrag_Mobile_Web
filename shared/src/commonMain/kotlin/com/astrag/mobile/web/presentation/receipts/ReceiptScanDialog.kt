@@ -157,7 +157,7 @@ fun ReceiptScanDialog(
                     onClick = {
                         onSave(
                             Receipt(
-                                id = "rc_${(1000..9999).random()}",
+                                id = nextReceiptId(),
                                 category = category,
                                 date = date.ifBlank { "-" },
                                 amount = amount.replace(',', '.').toDoubleOrNull() ?: 0.0,
