@@ -11,12 +11,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.dashboard.components.ManagerPanel
@@ -57,51 +62,8 @@ fun DashboardScreen(user: User, lang: String) {
             }
         }
 
-        // 2. Hava Durumu Widget'ı (Koyu Kart + İnce Çerçeve + Sadeleştirilmiş Bilgi)
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-            border = BorderStroke(1.dp, Color(0xFF333333))
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Şık turuncu ikon kutusu
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(Color(0xFFFFA726).copy(alpha = 0.1f), RoundedCornerShape(8.dp))
-                        .border(1.dp, Color(0xFFFFA726).copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = "Hava Durumu",
-                        modifier = Modifier.size(20.dp),
-                        tint = Color(0xFFFFA726)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                Column {
-                    Text(
-                        text = Localization.t("İstanbul Şantiye Bölgesi", lang),
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontSize = 15.sp
-                    )
-                    Text(
-                        text = Localization.t("26°C - Güneşli", lang),
-                        fontSize = 13.sp,
-                        color = Color.LightGray
-                    )
-                }
-            }
-        }
+        // 2. Hava Durumu Widget'ı — konum kapalı; "Konum Aç" ile o anki hava durumu
+        WeatherWidget(lang = lang)
 
         // 3. Modüler Rol Yönlendirmesi
         when (user.role) {
@@ -109,6 +71,112 @@ fun DashboardScreen(user: User, lang: String) {
             "foreman" -> ForemanPanel(user = user, lang = lang)
             "engineer" -> EngineerPanel(user = user, lang = lang)
             else -> WorkerPanel(user = user, lang = lang)
+        }
+    }
+}
+
+/**
+ * Hava durumu widget'ı: varsayılan olarak konum kapalı ("Konum Aç" butonu).
+ * Butona basınca konum izni istenir, cihazın konumundan o anki hava durumu getirilir.
+ */
+@Composable
+private fun WeatherWidget(lang: String) {
+    var weather by remember { mutableStateOf<WeatherInfo?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+
+    val fetchWeather = rememberWeatherFetcher { result ->
+        loading = false
+        if (result != null) {
+            weather = result
+            failed = false
+        } else {
+            failed = true
+        }
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
+        border = BorderStroke(1.dp, Color(0xFF333333))
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(Color(0xFFFFA726).copy(alpha = 0.1f), RoundedCornerShape(8.dp))
+                    .border(1.dp, Color(0xFFFFA726).copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = "Hava Durumu",
+                    modifier = Modifier.size(20.dp),
+                    tint = Color(0xFFFFA726)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                when {
+                    loading -> Text(
+                        text = Localization.t("Konum ve hava durumu alınıyor…", lang),
+                        fontSize = 13.sp,
+                        color = Color.LightGray
+                    )
+                    weather != null -> {
+                        Text(
+                            text = weather!!.city,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "${weather!!.temperatureC.roundToInt()}°C · ${weather!!.description}",
+                            fontSize = 13.sp,
+                            color = Color.LightGray
+                        )
+                    }
+                    failed -> Text(
+                        text = Localization.t("Konum alınamadı. Lütfen konumu açıp tekrar deneyin.", lang),
+                        fontSize = 13.sp,
+                        color = Color(0xFFEF9A9A)
+                    )
+                    else -> Text(
+                        text = Localization.t("Hava durumu için konumu açın.", lang),
+                        fontSize = 13.sp,
+                        color = Color.LightGray
+                    )
+                }
+            }
+
+            if (!loading) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        loading = true
+                        failed = false
+                        fetchWeather()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFA726)),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Text(
+                        text = if (weather == null) Localization.t("Konum Aç", lang) else Localization.t("Yenile", lang),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }

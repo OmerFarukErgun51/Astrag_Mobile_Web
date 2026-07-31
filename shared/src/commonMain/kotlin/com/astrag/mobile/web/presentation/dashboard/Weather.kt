@@ -1,0 +1,18 @@
+package com.astrag.mobile.web.presentation.dashboard
+
+import androidx.compose.runtime.Composable
+
+/** O anki hava durumu bilgisi. */
+data class WeatherInfo(
+    val city: String,
+    val temperatureC: Double,
+    val description: String // emoji + kısa açıklama, ör. "☀️ Açık"
+)
+
+/**
+ * Konum iznini ister, cihazın konumunu alır ve o anki hava durumunu getirir
+ * (Open-Meteo — ücretsiz, API anahtarı gerektirmez). translateText'teki gibi expect/actual.
+ * Dönen lambda çağrılınca akış başlar; sonuç (izin verilmez/başarısız olursa null) [onResult] ile döner.
+ */
+@Composable
+expect fun rememberWeatherFetcher(onResult: (WeatherInfo?) -> Unit): () -> Unit
