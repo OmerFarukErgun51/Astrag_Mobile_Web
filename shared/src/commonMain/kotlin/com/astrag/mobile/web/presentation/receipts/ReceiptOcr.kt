@@ -10,7 +10,8 @@ data class ReceiptOcrResult(
     val vendor: String?,   // İşletme / bayi adı (fişin en üst satırı, tahmini)
     val date: String?,     // Normalize tarih "yyyy-MM-dd"
     val amount: Double?,   // Toplam tutar
-    val rawText: String    // OCR'ın okuduğu ham metnin tamamı (hata ayıklama için)
+    val rawText: String,   // OCR'ın okuduğu ham metnin tamamı (hata ayıklama için)
+    val imagePath: String? = null // Çekilen fişin cihazda kalıcı olarak saklanan yolu
 )
 
 /**

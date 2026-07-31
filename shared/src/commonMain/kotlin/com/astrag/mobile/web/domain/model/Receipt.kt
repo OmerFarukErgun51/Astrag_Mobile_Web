@@ -6,5 +6,6 @@ data class Receipt(
     val date: String,
     val amount: Double,
     val uploadedBy: String,
-    val vendor: String // Bayi / Fişi kesen işletme
+    val vendor: String, // Bayi / Fişi kesen işletme
+    val photoPath: String = "" // Çekilen fiş fotoğrafının cihazdaki dosya yolu (boşsa foto yok)
 )
