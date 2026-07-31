@@ -5,30 +5,42 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.presentation.navigation.Localization
 
-/** Fiş kartına basınca açılır: fişin fotoğrafını ve bilgilerini gösterir. */
+/**
+ * Fiş kartına basınca açılır: fişin fotoğrafını gösterir ve tarih/tutar/işletme
+ * bilgilerinin elle düzeltilmesine izin verir (OCR hatalı okuduysa).
+ */
 @Composable
-fun ReceiptDetailDialog(receipt: Receipt, lang: String, onDismiss: () -> Unit) {
+fun ReceiptDetailDialog(
+    receipt: Receipt,
+    lang: String,
+    onUpdate: (Receipt) -> Unit,
+    onDismiss: () -> Unit
+) {
     val image = remember(receipt.photoPath) { loadReceiptImage(receipt.photoPath) }
+
+    var vendor by remember(receipt.id) { mutableStateOf(receipt.vendor) }
+    var date by remember(receipt.id) { mutableStateOf(receipt.date) }
+    var amount by remember(receipt.id) { mutableStateOf(receipt.amount.toString()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = receipt.vendor,
-                fontSize = 18.sp,
+                text = "${Localization.t("Fiş No", lang)}: ${receipt.id}",
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black,
                 modifier = Modifier.fillMaxWidth(),
@@ -40,7 +52,7 @@ fun ReceiptDetailDialog(receipt: Receipt, lang: String, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Fiş fotoğrafı
+                // Fiş fotoğrafı (dik)
                 if (image != null) {
                     Image(
                         bitmap = image,
@@ -48,49 +60,78 @@ fun ReceiptDetailDialog(receipt: Receipt, lang: String, onDismiss: () -> Unit) {
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 360.dp)
+                            .heightIn(max = 320.dp)
                             .background(Color(0xFFEDEDED), RoundedCornerShape(8.dp))
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(120.dp)
+                            .height(100.dp)
                             .background(Color(0xFFEDEDED), RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = Localization.t("Bu fiş için fotoğraf bulunmuyor.", lang),
-                            fontSize = 13.sp,
-                            color = Color.Gray
-                        )
+                        Text(Localization.t("Bu fiş için fotoğraf bulunmuyor.", lang), fontSize = 13.sp, color = Color.Gray)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                DetailRow(Localization.t("Fiş No:", lang), receipt.id)
-                DetailRow(Localization.t("Fiş Tarihi:", lang), receipt.date)
-                DetailRow(Localization.t("Tutar (KDV Dahil):", lang), "${receipt.amount} TL")
-                DetailRow(Localization.t("Yükleyen:", lang), receipt.uploadedBy)
+                // Düzenlenebilir alanlar
+                OutlinedTextField(
+                    value = vendor,
+                    onValueChange = { vendor = it },
+                    label = { Text(Localization.t("İşletme / Bayi", lang)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = date,
+                    onValueChange = { date = it },
+                    label = { Text(Localization.t("Fiş Tarihi (yyyy-AA-gg)", lang)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = amount,
+                    onValueChange = { amount = it },
+                    label = { Text(Localization.t("Tutar (TL)", lang)) },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "${Localization.t("Yükleyen", lang)}: ${receipt.uploadedBy}",
+                    fontSize = 12.sp,
+                    color = Color.Gray,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
+            Button(
+                enabled = amount.replace(',', '.').toDoubleOrNull() != null,
+                onClick = {
+                    onUpdate(
+                        receipt.copy(
+                            vendor = vendor.ifBlank { "-" },
+                            date = date.ifBlank { "-" },
+                            amount = amount.replace(',', '.').toDoubleOrNull() ?: receipt.amount
+                        )
+                    )
+                }
+            ) {
+                Text(Localization.t("Kaydet", lang))
+            }
+        },
+        dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(Localization.t("Kapat", lang))
+                Text(Localization.t("Kapat", lang), color = Color.Gray)
             }
         },
         containerColor = Color.White
     )
-}
-
-@Composable
-private fun DetailRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, fontSize = 13.sp, color = Color.Gray)
-        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-    }
 }

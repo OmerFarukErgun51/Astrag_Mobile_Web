@@ -84,7 +84,7 @@ fun ReceiptsScreen(user: User, lang: String) {
             lang = lang,
             onDismiss = { showScanDialog = false },
             onSave = { newReceipt ->
-                receiptsList.add(0, newReceipt)
+                receiptsList = (mutableListOf(newReceipt) + receiptsList).toMutableList()
                 showScanDialog = false
             }
         )
@@ -95,6 +95,10 @@ fun ReceiptsScreen(user: User, lang: String) {
         ReceiptDetailDialog(
             receipt = receipt,
             lang = lang,
+            onUpdate = { updated ->
+                receiptsList = receiptsList.map { if (it.id == updated.id) updated else it }.toMutableList()
+                selectedReceipt = null
+            },
             onDismiss = { selectedReceipt = null }
         )
     }
