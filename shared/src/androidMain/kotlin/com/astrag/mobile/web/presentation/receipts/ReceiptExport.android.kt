@@ -22,6 +22,8 @@ import androidx.core.content.FileProvider
 import com.astrag.mobile.web.domain.model.Receipt
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -91,11 +93,15 @@ actual fun rememberReceiptExporter(
             return null
         }
         val dir = File(context.cacheDir, "export").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() } // eski çıktıları temizle
+        // Dosya adı: bugünün tarihi + kategori, ör. 31.07.2026_Astrag_Yemek
+        val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
+        val baseName = "${today}_Astrag_$categoryLabel"
         return if (format == "pdf") {
-            writeReceiptsPdf(dir, receipts, categoryLabel) to "application/pdf"
+            val out = uniqueFile(dir, baseName, ".pdf")
+            writeReceiptsPdf(out, receipts, categoryLabel) to "application/pdf"
         } else {
-            writeReceiptsXlsx(dir, receipts, categoryLabel) to
+            val out = uniqueFile(dir, baseName, ".xlsx")
+            writeReceiptsXlsx(out, receipts) to
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         }
     }
@@ -135,7 +141,7 @@ actual fun rememberReceiptExporter(
  * Gerçek .xlsx üretir (ekstra kütüphane yok, elle OOXML zip).
  * Sütunlar: ID, İsim, Tarih, Tutar. Sütun genişlikleri içeriğe göre otomatik ayarlanır.
  */
-private fun writeReceiptsXlsx(dir: File, receipts: List<Receipt>, categoryLabel: String): File {
+private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
     val headers = listOf("ID", "İsim", "Tarih", "Tutar (TL)")
 
     // İçeriğe göre sütun genişliği (karakter sayısı bazlı)
@@ -194,7 +200,6 @@ private fun writeReceiptsXlsx(dir: File, receipts: List<Receipt>, categoryLabel:
         "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>" +
         "</Relationships>"
 
-    val out = File(dir, "AstragFisleri_$categoryLabel.xlsx")
     ZipOutputStream(FileOutputStream(out)).use { zip ->
         fun put(name: String, content: String) {
             zip.putNextEntry(ZipEntry(name))
@@ -210,6 +215,18 @@ private fun writeReceiptsXlsx(dir: File, receipts: List<Receipt>, categoryLabel:
     return out
 }
 
+// Aynı gün tekrar üretilirse çakışmayı önler: base.ext, base(1).ext, base(2).ext ...
+// Her seferinde yeni ad = görüntüleyicinin/indirenin güncel içeriği alması garanti.
+private fun uniqueFile(dir: File, baseName: String, ext: String): File {
+    var candidate = File(dir, "$baseName$ext")
+    var n = 1
+    while (candidate.exists()) {
+        candidate = File(dir, "$baseName($n)$ext")
+        n++
+    }
+    return candidate
+}
+
 private fun colLetter(index: Int): String = ('A' + index).toString() // 0->A, 1->B ...
 
 private fun xmlEscape(s: String): String = s
@@ -219,7 +236,7 @@ private fun xmlEscape(s: String): String = s
     .replace("\"", "&quot;")
 
 /** ID + isim/tarih/fiyat + her fişin DİK fotoğrafı gömülü PDF raporu (A4, otomatik sayfalama). */
-private fun writeReceiptsPdf(dir: File, receipts: List<Receipt>, categoryLabel: String): File {
+private fun writeReceiptsPdf(out: File, receipts: List<Receipt>, categoryLabel: String): File {
     val pdf = PdfDocument()
     val pageW = 595
     val pageH = 842
@@ -272,7 +289,6 @@ private fun writeReceiptsPdf(dir: File, receipts: List<Receipt>, categoryLabel: 
     }
 
     pdf.finishPage(page)
-    val out = File(dir, "AstragFisleri_$categoryLabel.pdf")
     FileOutputStream(out).use { pdf.writeTo(it) }
     pdf.close()
     return out
