@@ -27,6 +27,7 @@ fun ReceiptDetailDialog(
     receipt: Receipt,
     lang: String,
     onUpdate: (Receipt) -> Unit,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val image = remember(receipt.photoPath) { loadReceiptImage(receipt.photoPath) }
@@ -112,6 +113,18 @@ fun ReceiptDetailDialog(
                     color = Color.Gray,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Yanlış girilen fişi silme
+                Button(
+                    onClick = onDelete,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                ) {
+                    Text(Localization.t("Fişi Sil", lang), fontWeight = FontWeight.Bold, color = Color.White)
+                }
             }
         },
         confirmButton = {

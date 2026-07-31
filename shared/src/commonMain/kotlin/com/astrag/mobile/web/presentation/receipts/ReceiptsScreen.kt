@@ -99,6 +99,10 @@ fun ReceiptsScreen(user: User, lang: String) {
                 receiptsList = receiptsList.map { if (it.id == updated.id) updated else it }.toMutableList()
                 selectedReceipt = null
             },
+            onDelete = {
+                receiptsList = receiptsList.filter { it.id != receipt.id }.toMutableList()
+                selectedReceipt = null
+            },
             onDismiss = { selectedReceipt = null }
         )
     }
