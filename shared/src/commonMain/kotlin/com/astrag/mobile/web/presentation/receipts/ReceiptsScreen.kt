@@ -23,6 +23,7 @@ fun ReceiptsScreen(user: User, lang: String) {
     var selectedCategory by remember { mutableStateOf("fuel") } // "fuel" veya "meal"
     var showScanDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var exportFormat by remember { mutableStateOf<String?>(null) } // seçilen biçim → Aç/İndir adımı
     var selectedReceipt by remember { mutableStateOf<Receipt?>(null) } // Karta basınca detay/foto
     var exportMessage by remember { mutableStateOf<String?>(null) }
 
@@ -32,8 +33,8 @@ fun ReceiptsScreen(user: User, lang: String) {
     // Seçilen kategoriye göre fişleri filtrele
     val filteredReceipts = receiptsList.filter { it.category == selectedCategory }
 
-    // Platforma özel dışa aktarıcı (Excel CSV / fotoğraflı PDF + paylaşım menüsü)
-    val exportReceipts = rememberReceiptExporter { _, message -> exportMessage = message }
+    // Platforma özel dışa aktarıcı (Aç = görüntüle, İndir = konum seç)
+    val exporter = rememberReceiptExporter { _, message -> if (message.isNotBlank()) exportMessage = message }
 
     Column(
         modifier = Modifier
@@ -98,20 +99,26 @@ fun ReceiptsScreen(user: User, lang: String) {
         )
     }
 
-    // 5. DIŞA AKTARMA BİÇİMİ SEÇİMİ (Excel / PDF)
+    val exportCatLabel = if (selectedCategory == "fuel") "Yakit" else "Yemek"
+
+    // 5a. DIŞA AKTARMA BİÇİMİ SEÇİMİ (Excel / PDF)
     if (showExportDialog) {
-        val catLabel = if (selectedCategory == "fuel") "Yakit" else "Yemek"
         ReceiptExportDialog(
             lang = lang,
-            onExcel = {
-                showExportDialog = false
-                exportReceipts(filteredReceipts, catLabel, "excel")
-            },
-            onPdf = {
-                showExportDialog = false
-                exportReceipts(filteredReceipts, catLabel, "pdf")
-            },
+            onExcel = { showExportDialog = false; exportFormat = "excel" },
+            onPdf = { showExportDialog = false; exportFormat = "pdf" },
             onDismiss = { showExportDialog = false }
+        )
+    }
+
+    // 5b. AÇ / İNDİR SEÇİMİ
+    exportFormat?.let { fmt ->
+        ReceiptExportActionDialog(
+            format = fmt,
+            lang = lang,
+            onOpen = { exporter.open(filteredReceipts, exportCatLabel, fmt); exportFormat = null },
+            onDownload = { exporter.download(filteredReceipts, exportCatLabel, fmt); exportFormat = null },
+            onDismiss = { exportFormat = null }
         )
     }
 

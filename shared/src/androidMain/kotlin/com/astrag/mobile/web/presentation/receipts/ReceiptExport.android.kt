@@ -1,7 +1,7 @@
 package com.astrag.mobile.web.presentation.receipts
 
-import android.content.ContentValues
-import android.content.Context
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -10,17 +10,18 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.media.ExifInterface
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import com.astrag.mobile.web.domain.model.Receipt
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -60,63 +61,74 @@ private fun decodeUprightBitmap(path: String, sample: Int): Bitmap? {
 @Composable
 actual fun rememberReceiptExporter(
     onResult: (Boolean, String) -> Unit
-): (List<Receipt>, String, String) -> Unit {
+): ReceiptExporter {
     val context = LocalContext.current
-    return export@{ receipts, categoryLabel, format ->
+    // "İndir" akışında üretilip kullanıcının seçtiği konuma yazılacak dosya
+    val pendingFile = remember { mutableStateOf<File?>(null) }
+
+    // Sistem "Farklı Kaydet" penceresi: kullanıcı telefon hafızasında konumu kendi seçer
+    val saveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        val f = pendingFile.value
+        if (uri != null && f != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    f.inputStream().use { it.copyTo(out) }
+                }
+                onResult(true, "Dosya seçtiğin konuma kaydedildi.")
+            } catch (e: Exception) {
+                onResult(false, e.message ?: "Kaydetme sırasında hata oluştu.")
+            }
+        }
+        // uri == null → kullanıcı iptal etti, sessiz geç
+    }
+
+    // Fişleri istenen biçimde cache'e üretir (dosya + mime). Liste boşsa null.
+    fun generate(receipts: List<Receipt>, categoryLabel: String, format: String): Pair<File, String>? {
         if (receipts.isEmpty()) {
             onResult(false, "Dışa aktarılacak fiş bulunmuyor.")
-            return@export
+            return null
         }
-        try {
-            val dir = File(context.cacheDir, "export").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() } // eski çıktıları temizle
+        val dir = File(context.cacheDir, "export").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() } // eski çıktıları temizle
+        return if (format == "pdf") {
+            writeReceiptsPdf(dir, receipts, categoryLabel) to "application/pdf"
+        } else {
+            writeReceiptsXlsx(dir, receipts, categoryLabel) to
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+    }
 
-            val file: File
-            val mime: String
-            if (format == "pdf") {
-                file = writeReceiptsPdf(dir, receipts, categoryLabel) // ID + dik fotoğraf gömülü
-                mime = "application/pdf"
-            } else {
-                file = writeReceiptsXlsx(dir, receipts, categoryLabel) // ID + otomatik sütun genişliği
-                mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return ReceiptExporter(
+        // AÇ: dosyayı üret ve görüntüleyici uygulamada aç (indirmeden önizleme)
+        open = open@{ receipts, categoryLabel, format ->
+            val (file, mime) = generate(receipts, categoryLabel, format) ?: return@open
+            try {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mime)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(intent)
+                onResult(true, "") // görüntüleyici açıldı — ekranda bildirim gösterme
+            } catch (e: ActivityNotFoundException) {
+                onResult(
+                    false,
+                    if (format == "pdf") "PDF açacak bir uygulama bulunamadı."
+                    else "Excel (.xlsx) açacak bir uygulama bulunamadı. Bir tablo uygulaması (ör. Google E-Tablolar) yükleyin."
+                )
+            } catch (e: Exception) {
+                onResult(false, e.message ?: "Dosya açılamadı.")
             }
-
-            // Paylaşım yok — doğrudan telefonun İndirilenler klasörüne kaydet
-            val savedInfo = saveToDownloads(context, file, mime)
-            onResult(
-                true,
-                if (format == "pdf") "PDF telefona indirildi → $savedInfo"
-                else "Excel (.xlsx) telefona indirildi → $savedInfo"
-            )
-        } catch (e: Exception) {
-            onResult(false, e.message ?: "Dışa aktarma sırasında hata oluştu.")
+        },
+        // İNDİR: dosyayı üret ve sistem kaydetme penceresini aç (kullanıcı konumu seçer)
+        download = download@{ receipts, categoryLabel, format ->
+            val (file, _) = generate(receipts, categoryLabel, format) ?: return@download
+            pendingFile.value = file
+            saveLauncher.launch(file.name) // önerilen dosya adı .xlsx / .pdf uzantılı
         }
-    }
-}
-
-/** Dosyayı telefonun herkese açık İndirilenler klasörüne yazar; kullanıcıya konumu döner. */
-private fun saveToDownloads(context: Context, file: File, mime: String): String {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, file.name)
-            put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val resolver = context.contentResolver
-        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val uri = resolver.insert(collection, values) ?: throw IOException("Kayıt konumu oluşturulamadı")
-        resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
-        values.clear()
-        values.put(MediaStore.Downloads.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-        "İndirilenler/${file.name}"
-    } else {
-        // Eski Android: uygulamaya özel İndirilenler klasörü (izin gerektirmez)
-        val downloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        val dst = File(downloads, file.name)
-        file.copyTo(dst, overwrite = true)
-        dst.absolutePath
-    }
+    )
 }
 
 /**
