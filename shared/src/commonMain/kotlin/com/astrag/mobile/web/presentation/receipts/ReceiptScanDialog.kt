@@ -71,7 +71,7 @@ fun ReceiptScanDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (category == "fuel") Localization.t("Yakıt Fişi Tara (OCR)", lang) else Localization.t("Yemek Fişi Tara (OCR)", lang),
+                text = Localization.t("${receiptCategoryName(category)} Fişi Tara (OCR)", lang),
                 fontSize = 18.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 color = Color.Black,

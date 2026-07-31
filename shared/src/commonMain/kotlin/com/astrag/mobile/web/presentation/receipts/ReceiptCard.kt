@@ -44,7 +44,7 @@ fun ReceiptCard(receipt: Receipt, lang: String, onClick: () -> Unit = {}) {
                     Icon(
                         imageVector = Icons.Default.ShoppingCart,
                         contentDescription = "İşletme",
-                        tint = if (receipt.category == "fuel") Color(0xFFFFB74D) else Color(0xFF81C784),
+                        tint = receiptCategoryColor(receipt.category),
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -66,7 +66,7 @@ fun ReceiptCard(receipt: Receipt, lang: String, onClick: () -> Unit = {}) {
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
-                    color = if (receipt.category == "fuel") Color(0xFFFFB74D) else Color(0xFF81C784)
+                    color = receiptCategoryColor(receipt.category)
                 )
             }
 

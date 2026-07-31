@@ -84,10 +84,7 @@ fun ReceiptsHeader(
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val categories = listOf(
-                "fuel" to Localization.t("Yakıt Fişleri", lang), 
-                "meal" to Localization.t("Yemek Fişleri", lang)
-            )
+            val categories = receiptCategories.map { it.id to Localization.t(it.label, lang) }
             categories.forEach { (catId, catLabel) ->
                 val isSelected = selectedCategory == catId
                 Box(
@@ -108,8 +105,9 @@ fun ReceiptsHeader(
                 ) {
                     Text(
                         text = catLabel,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
                         color = if (isSelected) Color.White else Color.Gray
                     )
                 }
