@@ -74,7 +74,7 @@ fun parseReceiptText(raw: String): ReceiptOcrResult {
  * Metinden tarih ayıklar. Desteklenen biçimler:
  * dd.MM.yyyy, d/M/yy, dd-MM-yyyy (gün önce) ve yyyy-MM-dd (yıl önce).
  * Ayıraç olarak . / - veya boşluk kabul eder; ay 1-12, gün 1-31 doğrulaması yapar.
- * Normalize çıktı: "yyyy-MM-dd".
+ * Normalize çıktı: "gg.AA.yyyy" (gün.ay.yıl).
  */
 private fun extractDate(text: String): String? {
     if (text.isBlank()) return null
@@ -85,7 +85,7 @@ private fun extractDate(text: String): String? {
         val mo = m.groupValues[2].toIntOrNull() ?: return@forEach
         val d = m.groupValues[3].toIntOrNull() ?: return@forEach
         if (mo in 1..12 && d in 1..31) {
-            return "$y-${mo.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}"
+            return "${d.toString().padStart(2, '0')}.${mo.toString().padStart(2, '0')}.$y"
         }
     }
 
@@ -96,7 +96,7 @@ private fun extractDate(text: String): String? {
         var yStr = m.groupValues[3]
         if (yStr.length == 2) yStr = "20$yStr"
         if (mo in 1..12 && d in 1..31) {
-            return "$yStr-${mo.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}"
+            return "${d.toString().padStart(2, '0')}.${mo.toString().padStart(2, '0')}.$yStr"
         }
     }
 

@@ -90,7 +90,7 @@ fun ReceiptDetailDialog(
                 OutlinedTextField(
                     value = date,
                     onValueChange = { date = it },
-                    label = { Text(Localization.t("Fiş Tarihi (yyyy-AA-gg)", lang)) },
+                    label = { Text(Localization.t("Fiş Tarihi (gg.AA.yyyy)", lang)) },
                     singleLine = true,
                     colors = receiptFieldColors(),
                     modifier = Modifier.fillMaxWidth()
