@@ -26,12 +26,19 @@ fun ReceiptsScreen(user: User, lang: String) {
     var exportFormat by remember { mutableStateOf<String?>(null) } // seçilen biçim → Aç/İndir adımı
     var selectedReceipt by remember { mutableStateOf<Receipt?>(null) } // Karta basınca detay/foto
     var exportMessage by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") } // İsim veya ID ile arama
 
     // Dışa aktarma yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
 
-    // Seçilen kategoriye göre fişleri filtrele
-    val filteredReceipts = receiptsList.filter { it.category == selectedCategory }
+    // Kategori + arama (isim veya ID) filtresi
+    val filteredReceipts = receiptsList.filter { r ->
+        r.category == selectedCategory && (
+            searchQuery.isBlank() ||
+            r.vendor.contains(searchQuery, ignoreCase = true) ||
+            r.id.contains(searchQuery, ignoreCase = true)
+        )
+    }
 
     // Platforma özel dışa aktarıcı (Aç = görüntüle, İndir = konum seç)
     val exporter = rememberReceiptExporter { _, message -> if (message.isNotBlank()) exportMessage = message }
@@ -51,6 +58,9 @@ fun ReceiptsScreen(user: User, lang: String) {
             onExcelClick = { showExportDialog = true },
             onScanClick = { showScanDialog = true }
         )
+
+        // Arama (isim veya ID)
+        ReceiptsSearchBar(query = searchQuery, onQueryChange = { searchQuery = it }, lang = lang)
 
         // 2. FİŞ LİSTESİ
         if (filteredReceipts.isEmpty()) {
@@ -107,7 +117,7 @@ fun ReceiptsScreen(user: User, lang: String) {
         )
     }
 
-    val exportCatLabel = if (selectedCategory == "fuel") "Yakit" else "Yemek"
+    val exportCatLabel = receiptCategoryExportLabel(selectedCategory)
     // İlk yüklenen fiş en üstte olacak şekilde yükleme sırasına göre (ID artan) sırala
     val orderedForExport = filteredReceipts.sortedBy { it.id }
 
