@@ -35,6 +35,7 @@ fun WorkersScreen(user: User, lang: String, people: List<User>, onDelete: (User)
     val filtered = people.filter { p ->
         p.name.contains(searchQuery, ignoreCase = true) ||
             p.email.contains(searchQuery, ignoreCase = true) ||
+            p.shortId.contains(searchQuery, ignoreCase = true) ||
             roleName(p.role).contains(searchQuery, ignoreCase = true)
     }
 
@@ -149,9 +150,9 @@ private fun PersonCard(person: User, lang: String, onDelete: () -> Unit) {
                 Spacer(modifier = Modifier.height(6.dp))
                 InfoRow(label = Localization.t("Kayıt Tarihi", lang), value = person.createdAt)
             }
-            if (person.uid.isNotBlank()) {
+            if (person.shortId.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
-                InfoRow(label = Localization.t("Kullanıcı ID", lang), value = person.uid)
+                InfoRow(label = Localization.t("ID", lang), value = person.shortId)
             }
         }
     }

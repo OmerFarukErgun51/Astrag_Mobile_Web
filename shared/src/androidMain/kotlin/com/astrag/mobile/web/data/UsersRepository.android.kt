@@ -22,6 +22,7 @@ actual fun rememberUsersRepository(): UsersRepository {
             saveUser = { user, onDone ->
                 val data = hashMapOf(
                     "uid" to (FirebaseAuth.getInstance().currentUser?.uid ?: ""),
+                    "shortId" to user.shortId,
                     "email" to user.email,
                     "name" to user.name,
                     "role" to user.role,
@@ -55,6 +56,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                             dailyWage = 0.0,
                             workspaceStatus = doc.getString("status"),
                             uid = doc.getString("uid") ?: "",
+                            shortId = doc.getString("shortId") ?: "",
                             createdAt = createdStr
                         )
                     }

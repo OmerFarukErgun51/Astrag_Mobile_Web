@@ -18,7 +18,8 @@ data class User(
     val workspaceStatus: String? = null, // Katılım Durumu: null (girmemiş), "pending" (beklemede), "approved" (onaylı)
 
     // FIRESTORE ALANLARI:
-    val uid: String = "", // Firebase Auth'tan gelen kullanıcıya özgü kimlik
+    val uid: String = "", // Firebase Auth'tan gelen uzun kimlik (arka planda tutulur, gösterilmez)
+    val shortId: String = "", // Kısa, benzersiz, aranabilir kullanıcı kodu (kayıtta üretilir)
     val createdAt: String = "" // Kayıt tarihi/saati (Firestore sunucu zaman damgasından biçimlenir)
 ) {
     val remainingLeaveDays: Int

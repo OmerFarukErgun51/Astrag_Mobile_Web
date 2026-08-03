@@ -27,6 +27,12 @@ private val roleOptions = listOf(
     "manager" to "Yönetici"
 )
 
+// Kısa, benzersiz, aranabilir kullanıcı kodu (6 hane). Karışan 0/O/1/I çıkarıldı.
+private fun generateShortId(): String {
+    val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return (1..6).map { chars.random() }.joinToString("")
+}
+
 
 @Composable
 fun LoginScreen(
@@ -305,7 +311,8 @@ private fun RegisterForm(
                             name = "${firstName.trim()} ${lastName.trim()}",
                             role = selectedRole,
                             phone = phone.trim(),
-                            hireDate = ""
+                            hireDate = "",
+                            shortId = generateShortId()
                         )
                     )
                 }
