@@ -71,19 +71,24 @@ fun LeaveRequestDialog(
             "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
     }
 
-    // İzin türleri (diğer şirketlerdeki gibi)
+    // İzin türleri (diğer şirketlerdeki gibi). Seçim zorunlu değil: hiçbiri seçilmezse
+    // kullanıcı altta kendi gerekçesini yazar.
     val leaveTypes = listOf("Yıllık İzin", "Mazeret İzni", "Hastalık İzni", "Ücretsiz İzin")
-    var selectedType by remember { mutableStateOf(leaveTypes.first()) }
+    var selectedType by remember { mutableStateOf<String?>(null) }
 
     // Başlangıç ve bitiş tarihleri kullanıcı tarafından belirlenir (varsayılan: aynı gün = 1 gün)
     var start by remember { mutableStateOf(Triple(2026, 8, 1)) } // (yıl, ay, gün)
     var end by remember { mutableStateOf(Triple(2026, 8, 1)) }
 
+    // Tür seçilmediğinde kullanılan serbest gerekçe
+    var reason by remember { mutableStateOf("") }
+
     // Toplam gün (başlangıç ve bitiş dahil). Bitiş başlangıçtan önceyse geçersiz.
     val totalDays = absoluteDay(end.first, end.second, end.third) -
             absoluteDay(start.first, start.second, start.third) + 1
     val validRange = totalDays >= 1
-    val canSend = validRange
+    // Bir tür seçilmişse (eski mantık) ya da serbest gerekçe yazılmışsa gönderilebilir
+    val canSend = validRange && (selectedType != null || reason.isNotBlank())
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -121,7 +126,7 @@ fun LeaveRequestDialog(
                                             if (isSel) Color(0xFF1E88E5) else Color(0xFFE0E0E0),
                                             RoundedCornerShape(8.dp)
                                         )
-                                        .clickable { selectedType = type }
+                                        .clickable { selectedType = if (selectedType == type) null else type }
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -181,6 +186,20 @@ fun LeaveRequestDialog(
                         )
                     }
                 }
+
+                // 5. GEREKÇE — yalnızca yukarıdan bir tür seçilmediyse istenir
+                if (selectedType == null) {
+                    OutlinedTextField(
+                        value = reason,
+                        onValueChange = { reason = it },
+                        label = { Text(Localization.t("İzin Nedeni / Gerekçesi", lang)) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         },
         confirmButton = {
@@ -194,9 +213,9 @@ fun LeaveRequestDialog(
                                 role = user.role,
                                 startDate = formatDate(start.first, start.second, start.third),
                                 endDate = formatDate(end.first, end.second, end.third),
-                                reason = selectedType,
+                                reason = selectedType ?: reason.trim(),
                                 status = "pending",
-                                leaveType = selectedType,
+                                leaveType = selectedType ?: "Diğer",
                                 totalDays = totalDays
                             )
                         )
