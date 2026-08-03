@@ -6,8 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -24,6 +24,7 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 @Composable
 fun LeavesHeader(
     isAdmin: Boolean,
+    canExport: Boolean,
     lang: String,
     onExcelClick: () -> Unit,
     onAddRequestClick: () -> Unit
@@ -44,21 +45,23 @@ fun LeavesHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Excel İndirme Butonu
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(Color(0xFF262626), RoundedCornerShape(10.dp))
-                    .clickable { onExcelClick() }
-                    .border(1.dp, Color(0xFF333333), RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = "Excel İndir",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
+            // Excel Dışa Aktar Butonu — sadece yönetici / İK / mühendiste görünür
+            if (canExport) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(Color(0xFF262626), RoundedCornerShape(10.dp))
+                        .clickable { onExcelClick() }
+                        .border(1.dp, Color(0xFF333333), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Excel Dışa Aktar",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
 
             // Yeni İzin İste Butonu (Yalnızca Çalışanlar)

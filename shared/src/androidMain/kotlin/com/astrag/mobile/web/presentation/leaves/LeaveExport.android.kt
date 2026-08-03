@@ -1,0 +1,237 @@
+package com.astrag.mobile.web.presentation.leaves
+
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import com.astrag.mobile.web.domain.model.LeaveRequest
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+private const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+@Composable
+actual fun rememberLeaveExporter(
+    onResult: (Boolean, String) -> Unit
+): LeaveExporter {
+    val context = LocalContext.current
+
+    return LeaveExporter(
+        // AÇ: o günün AYNI isimli dosyasını güncel içerikle üzerine yazıp görüntüleyicide açar (klon yok)
+        open = open@{ leaves ->
+            if (leaves.isEmpty()) { onResult(false, "Dışa aktarılacak izin kaydı bulunmuyor."); return@open }
+            try {
+                val dir = File(context.cacheDir, "export").apply { mkdirs() }
+                val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
+                val file = File(dir, "${today}_Astrag_Izinler.xlsx") // sabit ad → üzerine yazılır, klon yok
+                writeLeavesXlsx(file, leaves)
+
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, XLSX_MIME)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                })
+                onResult(true, "") // görüntüleyici açıldı — bildirim gösterme
+            } catch (e: ActivityNotFoundException) {
+                onResult(false, "Excel (.xlsx) açacak bir uygulama bulunamadı. Google E-Tablolar gibi bir uygulama yükleyin.")
+            } catch (e: Exception) {
+                onResult(false, e.message ?: "Dosya açılamadı.")
+            }
+        },
+        // İNDİR: telefonun İndirilenler klasörüne kaydeder; aynı gün tekrarında (1),(2) klonlar
+        download = download@{ leaves ->
+            if (leaves.isEmpty()) { onResult(false, "Dışa aktarılacak izin kaydı bulunmuyor."); return@download }
+            try {
+                val dir = File(context.cacheDir, "export").apply { mkdirs() }
+                val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
+                val displayName = "${today}_Astrag_Izinler.xlsx"
+                val tmp = File(dir, displayName)
+                writeLeavesXlsx(tmp, leaves)
+
+                val saved = saveToDownloads(context, tmp, displayName)
+                tmp.delete() // geçici cache dosyasını temizle
+
+                onResult(true, "Excel İndirilenler klasörüne indirildi → $saved")
+            } catch (e: Exception) {
+                onResult(false, e.message ?: "İndirme sırasında hata oluştu.")
+            }
+        }
+    )
+}
+
+/** Dosyayı İndirilenler klasörüne yazar; aynı isim varsa numaralanır. Gerçek adı döner. */
+private fun saveToDownloads(context: Context, file: File, displayName: String): String {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, displayName) // aynı isim varsa MediaStore (1) ekler
+            put(MediaStore.Downloads.MIME_TYPE, XLSX_MIME)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = resolver.insert(collection, values) ?: throw IOException("Kayıt konumu oluşturulamadı")
+        resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        "İndirilenler/${queryDisplayName(resolver, uri) ?: displayName}"
+    } else {
+        // Eski Android: uygulamaya özel İndirilenler klasörü; aynı gün klon için numaralama
+        val dl = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        val base = displayName.substringBeforeLast('.')
+        val ext = "." + displayName.substringAfterLast('.')
+        val dst = uniqueFile(dl, base, ext)
+        file.copyTo(dst, overwrite = true)
+        "İndirilenler/${dst.name}"
+    }
+}
+
+/** MediaStore'un klon eklemiş olabileceği gerçek dosya adını sorgular. */
+private fun queryDisplayName(resolver: android.content.ContentResolver, uri: Uri): String? {
+    return try {
+        resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    } catch (e: Exception) {
+        null
+    }
+}
+
+// Aynı gün cache içinde çakışmayı önler (İndirilenler'de olası klonu MediaStore adlandırır).
+private fun uniqueFile(dir: File, baseName: String, ext: String): File {
+    var candidate = File(dir, "$baseName$ext")
+    var n = 1
+    while (candidate.exists()) {
+        candidate = File(dir, "$baseName($n)$ext")
+        n++
+    }
+    return candidate
+}
+
+private fun roleName(role: String): String = when (role) {
+    "manager" -> "Yönetici"
+    "hr" -> "İK"
+    "foreman" -> "Formen"
+    "engineer" -> "Mühendis"
+    "worker" -> "İşçi"
+    else -> role
+}
+
+private fun statusName(status: String): String = when (status) {
+    "approved" -> "Onaylandı"
+    "rejected" -> "Reddedildi"
+    else -> "Bekliyor"
+}
+
+/**
+ * Gerçek .xlsx üretir (ekstra kütüphane yok, elle OOXML zip).
+ * Sütunlar: İsim, Rol, Başlangıç, Bitiş, Gün, İzin Türü, Gerekçe, Durum.
+ */
+private fun writeLeavesXlsx(out: File, leaves: List<LeaveRequest>): File {
+    val headers = listOf("İsim", "Rol", "Başlangıç", "Bitiş", "Gün", "İzin Türü", "Gerekçe", "Durum")
+
+    // Her satır için hücre metinlerini hazırla
+    val rows = leaves.map { r ->
+        listOf(
+            r.workerName,
+            roleName(r.role),
+            r.startDate,
+            r.endDate,
+            r.totalDays.toString(),
+            r.leaveType,
+            r.reason,
+            statusName(r.status)
+        )
+    }
+
+    // Sütun genişliklerini içeriğe göre otomatik ayarla
+    val colChars = IntArray(headers.size) { headers[it].length }
+    rows.forEach { row ->
+        row.forEachIndexed { i, cell -> colChars[i] = maxOf(colChars[i], cell.length) }
+    }
+    val cols = StringBuilder("<cols>")
+    colChars.forEachIndexed { i, len ->
+        val width = (len * 1.15 + 3).coerceIn(8.0, 60.0)
+        cols.append("<col min=\"${i + 1}\" max=\"${i + 1}\" width=\"${String.format(Locale.US, "%.2f", width)}\" customWidth=\"1\"/>")
+    }
+    cols.append("</cols>")
+
+    val data = StringBuilder("<sheetData>")
+    data.append("<row r=\"1\">")
+    headers.forEachIndexed { i, h ->
+        data.append("<c r=\"${colLetter(i)}1\" t=\"inlineStr\"><is><t>${xmlEscape(h)}</t></is></c>")
+    }
+    data.append("</row>")
+    rows.forEachIndexed { idx, row ->
+        val rowNo = idx + 2
+        data.append("<row r=\"$rowNo\">")
+        row.forEachIndexed { i, cell ->
+            // "Gün" sütunu (index 4) sayısal, diğerleri metin
+            if (i == 4 && cell.toIntOrNull() != null) {
+                data.append("<c r=\"${colLetter(i)}$rowNo\"><v>$cell</v></c>")
+            } else {
+                data.append("<c r=\"${colLetter(i)}$rowNo\" t=\"inlineStr\"><is><t>${xmlEscape(cell)}</t></is></c>")
+            }
+        }
+        data.append("</row>")
+    }
+    data.append("</sheetData>")
+
+    val decl = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+    val sheetXml = decl +
+        "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
+        cols + data + "</worksheet>"
+    val contentTypes = decl +
+        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
+        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+        "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
+        "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>" +
+        "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>" +
+        "</Types>"
+    val rels = decl +
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>" +
+        "</Relationships>"
+    val workbook = decl +
+        "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
+        "<sheets><sheet name=\"Izinler\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
+    val workbookRels = decl +
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>" +
+        "</Relationships>"
+
+    ZipOutputStream(FileOutputStream(out)).use { zip ->
+        fun put(name: String, content: String) {
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(content.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        put("[Content_Types].xml", contentTypes)
+        put("_rels/.rels", rels)
+        put("xl/workbook.xml", workbook)
+        put("xl/_rels/workbook.xml.rels", workbookRels)
+        put("xl/worksheets/sheet1.xml", sheetXml)
+    }
+    return out
+}
+
+private fun colLetter(index: Int): String = ('A' + index).toString()
+
+private fun xmlEscape(s: String): String = s
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")
