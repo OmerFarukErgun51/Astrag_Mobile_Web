@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "364606190020",
+    "project_id": "astrag-4768a",
+    "storage_bucket": "astrag-4768a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:364606190020:android:205d8b8312740ba3cbb491",
+        "android_client_info": {
+          "package_name": "com.astrag.mobile.web"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "364606190020-3jbitbq7i1sb87dvnq6ajb7aag90ak96.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.astrag.mobile.web",
+            "certificate_hash": "740fa50f08bc022cd090543df52c0bdfac023896"
+          }
+        },
+        {
+          "client_id": "364606190020-gstb01kd205ovr645re94a8krfo8m0td.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBJVA7j7p3Ppzssy5VjVNyI3sEJelTn6Ew"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "364606190020-gstb01kd205ovr645re94a8krfo8m0td.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
