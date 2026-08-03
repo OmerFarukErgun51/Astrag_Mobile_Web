@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import com.astrag.mobile.web.data.rememberUsersRepository
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.AppNotification
@@ -35,8 +36,12 @@ import com.astrag.mobile.web.presentation.notifications.NotificationsPanel
 @Composable
 fun App() {
     var currentUser by remember { mutableStateOf<User?>(null) }
-    // Kayıt olan tüm kişiler (şimdilik hafızada) — yönetici/İK Çalışanlar listesinde görür
+    // Kayıt olan tüm kişiler artık Firestore 'users' koleksiyonunda tutulur; canlı dinlenir.
     var registeredUsers by remember { mutableStateOf<List<User>>(emptyList()) }
+    val usersRepo = rememberUsersRepository()
+    LaunchedEffect(Unit) {
+        usersRepo.observeUsers { registeredUsers = it }
+    }
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var currentLanguage by remember { mutableStateOf("tr") }
 
@@ -71,7 +76,9 @@ fun App() {
                 LoginScreen(
                     registeredUsers = registeredUsers,
                     onRegister = { user ->
-                        // Kaydı listeye ekle (aynı gmail varsa güncelle) ve doğrudan içeri al
+                        // Kaydı Firestore 'users' koleksiyonuna yaz (canlı dinleyici listeyi güncelleyecek).
+                        usersRepo.saveUser(user) { _, _ -> }
+                        // Anında görünsün diye iyimser ekleme; dinleyici sonra buluttan senkronlar.
                         registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + user
                         currentUser = user.copy(workspaceId = "w_astrag", workspaceStatus = "approved")
                     },
@@ -309,7 +316,16 @@ fun App() {
                                     onReject = { req, reason -> decideLeave(req, "rejected", reason) }
                                 )
                                 ScreenTab.RECEIPTS -> ReceiptsScreen(user = currentUser!!, lang = currentLanguage)
-                                ScreenTab.WORKERS -> WorkersScreen(user = currentUser!!, lang = currentLanguage, people = registeredUsers)
+                                ScreenTab.WORKERS -> WorkersScreen(
+                                    user = currentUser!!,
+                                    lang = currentLanguage,
+                                    people = registeredUsers,
+                                    onDelete = { person ->
+                                        // Firestore'dan sil; canlı dinleyici listeyi güncelleyecek.
+                                        usersRepo.deleteUser(person.email) { _, _ -> }
+                                        registeredUsers = registeredUsers.filterNot { it.email.equals(person.email, ignoreCase = true) }
+                                    }
+                                )
                                 ScreenTab.SETTINGS -> SettingsScreen(
                                     user = currentUser!!,
                                     currentLanguage = currentLanguage,

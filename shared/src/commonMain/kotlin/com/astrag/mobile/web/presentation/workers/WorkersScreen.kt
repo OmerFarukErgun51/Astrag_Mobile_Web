@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,7 +29,7 @@ private fun roleName(role: String): String = when (role) {
 }
 
 @Composable
-fun WorkersScreen(user: User, lang: String, people: List<User>) {
+fun WorkersScreen(user: User, lang: String, people: List<User>, onDelete: (User) -> Unit) {
     var searchQuery by remember { mutableStateOf("") }
 
     val filtered = people.filter { p ->
@@ -68,7 +70,7 @@ fun WorkersScreen(user: User, lang: String, people: List<User>) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(filtered) { person ->
-                    PersonCard(person = person, lang = lang)
+                    PersonCard(person = person, lang = lang, onDelete = { onDelete(person) })
                 }
             }
         }
@@ -76,7 +78,27 @@ fun WorkersScreen(user: User, lang: String, people: List<User>) {
 }
 
 @Composable
-private fun PersonCard(person: User, lang: String) {
+private fun PersonCard(person: User, lang: String, onDelete: () -> Unit) {
+    var showConfirm by remember { mutableStateOf(false) }
+
+    if (showConfirm) {
+        AlertDialog(
+            onDismissRequest = { showConfirm = false },
+            title = { Text(Localization.t("Çalışanı sil", lang)) },
+            text = { Text("${person.name} ${Localization.t("kaydını silmek istediğine emin misin?", lang)}") },
+            confirmButton = {
+                TextButton(onClick = { showConfirm = false; onDelete() }) {
+                    Text(Localization.t("Sil", lang), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirm = false }) {
+                    Text(Localization.t("İptal", lang))
+                }
+            }
+        )
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
@@ -92,7 +114,8 @@ private fun PersonCard(person: User, lang: String) {
                     text = person.name,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = Color.White,
+                    modifier = Modifier.weight(1f)
                 )
                 Box(
                     modifier = Modifier
@@ -104,6 +127,13 @@ private fun PersonCard(person: User, lang: String) {
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(onClick = { showConfirm = true }) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = Localization.t("Sil", lang),
+                        tint = MaterialTheme.colorScheme.error
                     )
                 }
             }

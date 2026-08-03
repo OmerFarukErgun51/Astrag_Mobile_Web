@@ -1,0 +1,20 @@
+package com.astrag.mobile.web.data
+
+import androidx.compose.runtime.Composable
+import com.astrag.mobile.web.domain.model.User
+
+/**
+ * Firestore 'users' koleksiyonu ile çalışan depo.
+ * - saveUser: kaydı buluta yazar (doküman kimliği = e-posta).
+ * - observeUsers: koleksiyonu canlı dinler, her değişimde güncel listeyi verir.
+ * - setStatus: bir kullanıcının onay durumunu değiştirir ("pending"/"approved").
+ */
+class UsersRepository(
+    val saveUser: (user: User, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val observeUsers: (onUsers: (List<User>) -> Unit) -> Unit,
+    val setStatus: (email: String, status: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val deleteUser: (email: String, onDone: (Boolean, String?) -> Unit) -> Unit
+)
+
+@Composable
+expect fun rememberUsersRepository(): UsersRepository
