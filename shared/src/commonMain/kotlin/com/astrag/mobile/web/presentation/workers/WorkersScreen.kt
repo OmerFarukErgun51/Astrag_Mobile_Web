@@ -19,7 +19,6 @@ fun WorkersScreen(user: User, lang: String) {
     var workersList by remember { mutableStateOf(mutableListOf<Worker>()) }
 
     var searchQuery by remember { mutableStateOf("") }
-    var showExcelDialog by remember { mutableStateOf(false) }
 
     val filteredWorkers = workersList.filter { worker ->
         worker.name.contains(searchQuery, ignoreCase = true) ||
@@ -31,10 +30,7 @@ fun WorkersScreen(user: User, lang: String) {
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        WorkersHeader(
-            lang = lang,
-            onExcelClick = { showExcelDialog = true }
-        )
+        WorkersHeader(lang = lang)
 
         WorkersSearchBar(
             query = searchQuery,
@@ -69,11 +65,4 @@ fun WorkersScreen(user: User, lang: String) {
         }
     }
 
-    if (showExcelDialog) {
-        WorkersExcelDialog(
-            recordCount = filteredWorkers.size,
-            lang = lang,
-            onDismiss = { showExcelDialog = false }
-        )
-    }
 }
