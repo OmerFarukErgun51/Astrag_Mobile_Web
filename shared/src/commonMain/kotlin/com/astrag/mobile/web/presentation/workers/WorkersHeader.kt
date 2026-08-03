@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -21,8 +20,7 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 @Composable
 fun WorkersHeader(
     lang: String,
-    onExcelClick: () -> Unit,
-    onAddWorkerClick: () -> Unit
+    onExcelClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -38,50 +36,21 @@ fun WorkersHeader(
             color = Color.White
         )
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Excel İndirme Butonu (Gri Kare)
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .background(Color(0xFF262626), RoundedCornerShape(10.dp))
+                .clickable { onExcelClick() }
+                .border(1.dp, Color(0xFF333333), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
         ) {
-            // Excel İndirme Butonu (Gri Kare)
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(Color(0xFF262626), RoundedCornerShape(10.dp))
-                    .clickable { onExcelClick() }
-                    .border(1.dp, Color(0xFF333333), RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = "Excel İndir",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            // Personel Ekle Butonu (Turuncu)
-            Button(
-                onClick = onAddWorkerClick,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFA726)),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.height(44.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp)
-            ) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = "Ekle",
-                    modifier = Modifier.size(16.dp),
-                    tint = Color.Black
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = Localization.t("Ekle", lang),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black,
-                    maxLines = 1
-                )
-            }
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "Excel İndir",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }
