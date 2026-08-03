@@ -13,6 +13,8 @@ class UsersRepository(
     val saveUser: (user: User, onDone: (Boolean, String?) -> Unit) -> Unit,
     val observeUsers: (onUsers: (List<User>) -> Unit) -> Unit,
     val setStatus: (email: String, status: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Onay: durumu "approved" yapar ve rolü atar (kayıt tarihi/kısa ID bozulmaz).
+    val approveUser: (email: String, role: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     val deleteUser: (email: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 

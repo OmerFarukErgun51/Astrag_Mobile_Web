@@ -19,25 +19,43 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.presentation.navigation.Localization
 
+private val assignableRoles = listOf(
+    "worker" to "İşçi",
+    "foreman" to "Formen",
+    "engineer" to "Mühendis",
+    "hr" to "İK",
+    "manager" to "Yönetici"
+)
+
 private fun roleName(role: String): String = when (role) {
     "manager" -> "Yönetici"
     "hr" -> "İK"
     "foreman" -> "Formen"
     "engineer" -> "Mühendis"
     "worker" -> "İşçi"
-    else -> role
+    else -> "Atanmadı"
 }
 
+private fun fullName(person: User): String = "${person.name} ${person.surname}".trim()
+
 @Composable
-fun WorkersScreen(user: User, lang: String, people: List<User>, onDelete: (User) -> Unit) {
+fun WorkersScreen(
+    user: User,
+    lang: String,
+    people: List<User>,
+    onApprove: (User, String) -> Unit,
+    onDelete: (User) -> Unit
+) {
     var searchQuery by remember { mutableStateOf("") }
 
     val filtered = people.filter { p ->
-        p.name.contains(searchQuery, ignoreCase = true) ||
+        fullName(p).contains(searchQuery, ignoreCase = true) ||
             p.email.contains(searchQuery, ignoreCase = true) ||
             p.shortId.contains(searchQuery, ignoreCase = true) ||
             roleName(p.role).contains(searchQuery, ignoreCase = true)
     }
+    // Onay bekleyenler en üstte
+    val sorted = filtered.sortedBy { it.workspaceStatus != "pending" }
 
     Column(
         modifier = Modifier
@@ -52,7 +70,7 @@ fun WorkersScreen(user: User, lang: String, people: List<User>, onDelete: (User)
             onQueryChange = { searchQuery = it }
         )
 
-        if (filtered.isEmpty()) {
+        if (sorted.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
@@ -70,8 +88,13 @@ fun WorkersScreen(user: User, lang: String, people: List<User>, onDelete: (User)
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(filtered) { person ->
-                    PersonCard(person = person, lang = lang, onDelete = { onDelete(person) })
+                items(sorted) { person ->
+                    PersonCard(
+                        person = person,
+                        lang = lang,
+                        onApprove = { role -> onApprove(person, role) },
+                        onDelete = { onDelete(person) }
+                    )
                 }
             }
         }
@@ -79,14 +102,21 @@ fun WorkersScreen(user: User, lang: String, people: List<User>, onDelete: (User)
 }
 
 @Composable
-private fun PersonCard(person: User, lang: String, onDelete: () -> Unit) {
+private fun PersonCard(
+    person: User,
+    lang: String,
+    onApprove: (String) -> Unit,
+    onDelete: () -> Unit
+) {
+    val isPending = person.workspaceStatus == "pending"
     var showConfirm by remember { mutableStateOf(false) }
+    var selectedRole by remember { mutableStateOf<String?>(null) }
 
     if (showConfirm) {
         AlertDialog(
             onDismissRequest = { showConfirm = false },
             title = { Text(Localization.t("Çalışanı sil", lang)) },
-            text = { Text("${person.name} ${Localization.t("kaydını silmek istediğine emin misin?", lang)}") },
+            text = { Text("${fullName(person)} ${Localization.t("kaydını silmek istediğine emin misin?", lang)}") },
             confirmButton = {
                 TextButton(onClick = { showConfirm = false; onDelete() }) {
                     Text(Localization.t("Sil", lang), color = MaterialTheme.colorScheme.error)
@@ -103,7 +133,7 @@ private fun PersonCard(person: User, lang: String, onDelete: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-        border = BorderStroke(1.dp, Color(0xFF333333))
+        border = BorderStroke(1.dp, if (isPending) Color(0xFFFFA726) else Color(0xFF333333))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -112,23 +142,38 @@ private fun PersonCard(person: User, lang: String, onDelete: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = person.name,
+                    text = fullName(person),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     modifier = Modifier.weight(1f)
                 )
-                Box(
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = roleName(person.role),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                if (isPending) {
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFFFFA726).copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = Localization.t("Onay bekliyor", lang),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFFA726)
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = roleName(person.role),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
                 IconButton(onClick = { showConfirm = true }) {
                     Icon(
@@ -153,6 +198,49 @@ private fun PersonCard(person: User, lang: String, onDelete: () -> Unit) {
             if (person.shortId.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 InfoRow(label = Localization.t("ID", lang), value = person.shortId)
+            }
+
+            // Onay bekleyen için: rol seç + Onayla
+            if (isPending) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = Localization.t("Rol ata ve onayla:", lang),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Gray
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    assignableRoles.chunked(2).forEach { rowRoles ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            rowRoles.forEach { (roleKey, roleLabel) ->
+                                val isSel = roleKey == selectedRole
+                                Button(
+                                    onClick = { selectedRole = roleKey },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isSel) MaterialTheme.colorScheme.primary else Color(0xFF37474F)
+                                    ),
+                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                ) {
+                                    Text(roleLabel, fontSize = 12.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                            if (rowRoles.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { selectedRole?.let { onApprove(it) } },
+                    enabled = selectedRole != null,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                ) {
+                    Text(Localization.t("Onayla ve Gruba Al", lang), fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

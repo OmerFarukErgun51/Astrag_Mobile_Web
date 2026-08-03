@@ -42,6 +42,14 @@ fun App() {
     LaunchedEffect(Unit) {
         usersRepo.observeUsers { registeredUsers = it }
     }
+    // Onaylanınca/rol atanınca oturumdaki kullanıcı canlı güncellensin (pending → approved otomatik geçer)
+    LaunchedEffect(registeredUsers, currentUser?.email) {
+        val cu = currentUser ?: return@LaunchedEffect
+        val fresh = registeredUsers.firstOrNull { it.email.equals(cu.email, ignoreCase = true) } ?: return@LaunchedEffect
+        if (fresh.workspaceStatus != cu.workspaceStatus || fresh.role != cu.role) {
+            currentUser = cu.copy(workspaceStatus = fresh.workspaceStatus, role = fresh.role)
+        }
+    }
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var currentLanguage by remember { mutableStateOf("tr") }
 
@@ -76,15 +84,20 @@ fun App() {
                 LoginScreen(
                     registeredUsers = registeredUsers,
                     onRegister = { user ->
-                        // Kaydı Firestore 'users' koleksiyonuna yaz (canlı dinleyici listeyi güncelleyecek).
-                        usersRepo.saveUser(user) { _, _ -> }
+                        // İlk kaydolan kişi kurucu = otomatik onaylı yönetici; sonrakiler onay bekler.
+                        val isFounder = registeredUsers.isEmpty()
+                        val toSave = if (isFounder)
+                            user.copy(role = "manager", workspaceStatus = "approved")
+                        else
+                            user.copy(workspaceStatus = "pending")
+                        usersRepo.saveUser(toSave) { _, _ -> }
                         // Anında görünsün diye iyimser ekleme; dinleyici sonra buluttan senkronlar.
-                        registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + user
-                        currentUser = user.copy(workspaceId = "w_astrag", workspaceStatus = "approved")
+                        registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + toSave
+                        currentUser = toSave.copy(workspaceId = "w_astrag")
                     },
-                    // Şimdilik davet kodu kapısını kapatıp herkesi doğrudan onaylı olarak içeri alıyoruz
                     onLoginSuccess = { user ->
-                        currentUser = user.copy(workspaceId = "w_astrag", workspaceStatus = "approved")
+                        // Firestore'daki gerçek durumu koru: pending ise onay ekranı görünür.
+                        currentUser = user.copy(workspaceId = "w_astrag")
                     }
                 )
             } else if (currentUser!!.workspaceId == null) {
@@ -105,13 +118,8 @@ fun App() {
                 )
             } else if (currentUser!!.workspaceStatus == "pending") {
                 StandbyScreen(
-                    workspaceName = createdWorkspaceName ?: "AstraG Şantiyesi",
-                    onCancelRequest = {
-                        currentUser = currentUser!!.copy(workspaceId = null, workspaceStatus = null)
-                    },
-                    onSimulateApproval = {
-                        currentUser = currentUser!!.copy(workspaceStatus = "approved")
-                    },
+                    userName = currentUser!!.name,
+                    shortId = currentUser!!.shortId,
                     onLogout = { currentUser = null }
                 )
             } else {
@@ -320,6 +328,14 @@ fun App() {
                                     user = currentUser!!,
                                     lang = currentLanguage,
                                     people = registeredUsers,
+                                    onApprove = { person, role ->
+                                        // Onayla + rol ata; canlı dinleyici listeyi güncelleyecek.
+                                        usersRepo.approveUser(person.email, role) { _, _ -> }
+                                        registeredUsers = registeredUsers.map {
+                                            if (it.email.equals(person.email, ignoreCase = true))
+                                                it.copy(role = role, workspaceStatus = "approved") else it
+                                        }
+                                    },
                                     onDelete = { person ->
                                         // Firestore'dan sil; canlı dinleyici listeyi güncelleyecek.
                                         usersRepo.deleteUser(person.email) { _, _ -> }

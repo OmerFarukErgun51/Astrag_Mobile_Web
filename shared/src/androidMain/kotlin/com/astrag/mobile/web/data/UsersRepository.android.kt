@@ -25,6 +25,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                     "shortId" to user.shortId,
                     "email" to user.email,
                     "name" to user.name,
+                    "surname" to user.surname,
                     "role" to user.role,
                     "phone" to user.phone,
                     "status" to (user.workspaceStatus ?: "approved"),
@@ -50,7 +51,8 @@ actual fun rememberUsersRepository(): UsersRepository {
                             username = email.substringBefore("@"),
                             email = email,
                             name = doc.getString("name") ?: "",
-                            role = doc.getString("role") ?: "worker",
+                            surname = doc.getString("surname") ?: "",
+                            role = doc.getString("role") ?: "",
                             phone = doc.getString("phone") ?: "",
                             hireDate = "",
                             dailyWage = 0.0,
@@ -66,6 +68,12 @@ actual fun rememberUsersRepository(): UsersRepository {
             setStatus = { email, status, onDone ->
                 db.collection(USERS).document(email.lowercase())
                     .update("status", status)
+                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+            approveUser = { email, role, onDone ->
+                db.collection(USERS).document(email.lowercase())
+                    .update("status", "approved", "role", role)
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },

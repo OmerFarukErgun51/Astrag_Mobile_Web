@@ -1,5 +1,6 @@
 package com.astrag.mobile.web.presentation.standby
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,9 +15,8 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun StandbyScreen(
-    workspaceName: String,
-    onCancelRequest: () -> Unit,
-    onSimulateApproval: () -> Unit,
+    userName: String,
+    shortId: String,
     onLogout: () -> Unit
 ) {
     Column(
@@ -24,41 +24,37 @@ fun StandbyScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("⏰", fontSize = 64.sp)
+        Text("⏳", fontSize = 64.sp)
         Spacer(modifier = Modifier.height(16.dp))
-        Text("Katılım İsteği Beklemede", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Onay Bekleniyor", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "$workspaceName grubuna katılım talebiniz başarıyla gönderildi. Şu an yönetici onayı bekleniyor. Lütfen yöneticinizle iletişime geçin.",
+            text = "Merhaba $userName, kaydın alındı. Yöneticin hesabını onaylayıp rolünü atayınca uygulamaya girebileceksin. Onaylandığında bu ekran otomatik olarak geçecek.",
             fontSize = 14.sp,
             color = Color.LightGray,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
 
+        if (shortId.isNotBlank()) {
+            Spacer(modifier = Modifier.height(24.dp))
+            Text("Yöneticine bu kodu ver:", fontSize = 12.sp, color = Color.Gray)
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = shortId,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(32.dp))
-
-        Button(
-            onClick = onSimulateApproval,
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Text("Yönetici Olarak Hızlı Onayla (Simüle Et)")
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Button(
-            onClick = onCancelRequest,
-            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Text("Talebi İptal Et / Başka Kod Gir", color = Color.Red)
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
         TextButton(onClick = onLogout) {
             Text("Oturumu Kapat", color = Color.Gray)
         }

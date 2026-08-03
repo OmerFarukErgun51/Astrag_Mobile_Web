@@ -237,7 +237,6 @@ private fun RegisterForm(
     var lastName by remember { mutableStateOf(initialLastName) }
     var email by remember { mutableStateOf(initialEmail) }
     var phone by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf("worker") }
     var errorMessage by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -264,28 +263,11 @@ private fun RegisterForm(
         )
 
         Spacer(Modifier.height(12.dp))
-        Text("Rol", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
-        Spacer(Modifier.height(6.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            roleOptions.chunked(2).forEach { rowRoles ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    rowRoles.forEach { (roleKey, roleLabel) ->
-                        val isSel = roleKey == selectedRole
-                        Button(
-                            onClick = { selectedRole = roleKey },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isSel) MaterialTheme.colorScheme.primary else Color(0xFF37474F)
-                            )
-                        ) {
-                            Text(roleLabel, fontSize = 13.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                    if (rowRoles.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
+        Text(
+            text = "Rolünü ve onayını yöneticin verecek. Kayıt sonrası onay bekleme ekranına yönlendirileceksin.",
+            fontSize = 12.sp,
+            color = Color.Gray
+        )
 
         if (errorMessage.isNotEmpty()) {
             Text(
@@ -308,8 +290,9 @@ private fun RegisterForm(
                         User(
                             username = mail.substringBefore("@"),
                             email = mail,
-                            name = "${firstName.trim()} ${lastName.trim()}",
-                            role = selectedRole,
+                            name = firstName.trim(),
+                            surname = lastName.trim(),
+                            role = "", // rolü yönetici atayacak
                             phone = phone.trim(),
                             hireDate = "",
                             shortId = generateShortId()
@@ -320,7 +303,7 @@ private fun RegisterForm(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(8.dp)
         ) {
-            Text("Kayıt Ol ve Giriş Yap")
+            Text("Kayıt Ol")
         }
         TextButton(onClick = onBackToLogin, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Zaten hesabın var mı? Giriş Yap")

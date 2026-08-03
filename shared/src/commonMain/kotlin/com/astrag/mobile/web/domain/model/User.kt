@@ -3,8 +3,9 @@ package com.astrag.mobile.web.domain.model
 data class User(
     val username: String,
     val email: String,
-    val name: String,
-    val role: String, // "manager", "hr", "foreman", "engineer", "worker"
+    val name: String, // Ad (ilk isim)
+    val surname: String = "", // Soyad
+    val role: String, // "manager", "hr", "foreman", "engineer", "worker" ("" = atanmadı)
     val phone: String = "", // Telefon numarası (kayıtta girilir)
     val hireDate: String, // İşe giriş tarihi
     val totalLeaveDays: Int = 14,
