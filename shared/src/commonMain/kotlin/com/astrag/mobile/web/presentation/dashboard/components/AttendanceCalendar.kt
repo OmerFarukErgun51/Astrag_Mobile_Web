@@ -87,10 +87,7 @@ fun AttendanceCalendar(lang: String) {
 
     var selectedDay by remember { mutableStateOf(15) }
 
-    var notesMap by remember { mutableStateOf(mutableMapOf<String, String>(
-        "2026-07-15" to "Beton kalıplarının teslim alınması kontrol edilecek.",
-        "2026-07-22" to "İSG ekipman denetimi yapılacak."
-    )) }
+    var notesMap by remember { mutableStateOf(mutableMapOf<String, String>()) }
 
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteInputText by remember { mutableStateOf("") }
