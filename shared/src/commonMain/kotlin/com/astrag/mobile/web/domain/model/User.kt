@@ -9,13 +9,17 @@ data class User(
     val hireDate: String, // İşe giriş tarihi
     val totalLeaveDays: Int = 14,
     val usedLeaveDays: Int = 0,
-    val dailyWage: Double, // Günlük yevmiye ücreti
+    val dailyWage: Double = 0.0, // (Kullanılmıyor) Günlük yevmiye — sahte değer tutulmuyor
     val profilePictureUrl: String = "",
     val isActive: Boolean = true,
 
     // YENİ GÜVENLİK ALANLARI:
     val workspaceId: String? = null, // Şantiye ID'si
-    val workspaceStatus: String? = null // Katılım Durumu: null (girmemiş), "pending" (beklemede), "approved" (onaylı)
+    val workspaceStatus: String? = null, // Katılım Durumu: null (girmemiş), "pending" (beklemede), "approved" (onaylı)
+
+    // FIRESTORE ALANLARI:
+    val uid: String = "", // Firebase Auth'tan gelen kullanıcıya özgü kimlik
+    val createdAt: String = "" // Kayıt tarihi/saati (Firestore sunucu zaman damgasından biçimlenir)
 ) {
     val remainingLeaveDays: Int
         get() = totalLeaveDays - usedLeaveDays

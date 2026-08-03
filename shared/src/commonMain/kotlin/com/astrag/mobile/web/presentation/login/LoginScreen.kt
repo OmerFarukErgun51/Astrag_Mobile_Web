@@ -27,13 +27,6 @@ private val roleOptions = listOf(
     "manager" to "Yönetici"
 )
 
-private fun wageForRole(role: String): Double = when (role) {
-    "manager" -> 3000.0
-    "engineer" -> 2500.0
-    "foreman" -> 2000.0
-    "hr" -> 1800.0
-    else -> 1200.0
-}
 
 @Composable
 fun LoginScreen(
@@ -210,8 +203,7 @@ private fun LoginForm(
                             email = "$roleKey@gmail.com",
                             name = roleLabel,
                             role = roleKey,
-                            hireDate = "",
-                            dailyWage = wageForRole(roleKey)
+                            hireDate = ""
                         )
                     )
                 },
@@ -313,8 +305,7 @@ private fun RegisterForm(
                             name = "${firstName.trim()} ${lastName.trim()}",
                             role = selectedRole,
                             phone = phone.trim(),
-                            hireDate = "",
-                            dailyWage = wageForRole(selectedRole)
+                            hireDate = ""
                         )
                     )
                 }

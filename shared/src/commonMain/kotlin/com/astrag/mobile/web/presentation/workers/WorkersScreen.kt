@@ -145,6 +145,14 @@ private fun PersonCard(person: User, lang: String, onDelete: () -> Unit) {
                 Spacer(modifier = Modifier.height(6.dp))
                 InfoRow(label = Localization.t("Telefon", lang), value = person.phone)
             }
+            if (person.createdAt.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                InfoRow(label = Localization.t("Kayıt Tarihi", lang), value = person.createdAt)
+            }
+            if (person.uid.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                InfoRow(label = Localization.t("Kullanıcı ID", lang), value = person.uid)
+            }
         }
     }
 }

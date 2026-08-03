@@ -3,9 +3,15 @@ package com.astrag.mobile.web.data
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.User
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 private const val USERS = "users"
+
+private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr"))
 
 @Composable
 actual fun rememberUsersRepository(): UsersRepository {
@@ -15,12 +21,14 @@ actual fun rememberUsersRepository(): UsersRepository {
         UsersRepository(
             saveUser = { user, onDone ->
                 val data = hashMapOf(
+                    "uid" to (FirebaseAuth.getInstance().currentUser?.uid ?: ""),
                     "email" to user.email,
                     "name" to user.name,
                     "role" to user.role,
                     "phone" to user.phone,
                     "status" to (user.workspaceStatus ?: "approved"),
-                    "dailyWage" to user.dailyWage
+                    // Kayıt tarihi/saati: sunucu zaman damgası (cihaz saatinden bağımsız, güvenilir).
+                    "createdAt" to FieldValue.serverTimestamp()
                 )
                 db.collection(USERS).document(user.email.lowercase())
                     .set(data)
@@ -35,6 +43,8 @@ actual fun rememberUsersRepository(): UsersRepository {
                     }
                     val list = snapshot.documents.mapNotNull { doc ->
                         val email = doc.getString("email") ?: return@mapNotNull null
+                        val createdStr = doc.getTimestamp("createdAt")?.toDate()
+                            ?.let { dateFormat.format(it) } ?: ""
                         User(
                             username = email.substringBefore("@"),
                             email = email,
@@ -42,8 +52,10 @@ actual fun rememberUsersRepository(): UsersRepository {
                             role = doc.getString("role") ?: "worker",
                             phone = doc.getString("phone") ?: "",
                             hireDate = "",
-                            dailyWage = doc.getDouble("dailyWage") ?: 0.0,
-                            workspaceStatus = doc.getString("status")
+                            dailyWage = 0.0,
+                            workspaceStatus = doc.getString("status"),
+                            uid = doc.getString("uid") ?: "",
+                            createdAt = createdStr
                         )
                     }
                     onUsers(list)
