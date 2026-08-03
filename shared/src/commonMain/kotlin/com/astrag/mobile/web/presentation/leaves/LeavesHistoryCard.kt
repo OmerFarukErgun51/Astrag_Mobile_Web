@@ -79,44 +79,109 @@ fun LeaveHistoryCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF1E1E1E), RoundedCornerShape(6.dp))
-                    .border(1.dp, Color(0xFF333333), RoundedCornerShape(6.dp))
-                    .padding(12.dp)
-            ) {
-                Text(
-                    text = "${Localization.t("Açıklama", lang)}: ${request.reason}",
-                    fontSize = 13.sp,
-                    color = Color.LightGray
-                )
+            // Çalışan • izin türü • toplam gün
+            Text(
+                text = "${request.workerName}  •  ${Localization.t(request.leaveType, lang)}  •  ${request.totalDays} ${Localization.t("gün", lang)}",
+                fontSize = 12.sp,
+                color = Color(0xFFBDBDBD)
+            )
+
+            // Açıklama yalnızca izin türünden farklı ek bir not girilmişse gösterilir
+            if (request.reason.isNotBlank() && request.reason != request.leaveType) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF1E1E1E), RoundedCornerShape(6.dp))
+                        .border(1.dp, Color(0xFF333333), RoundedCornerShape(6.dp))
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = "${Localization.t("Açıklama", lang)}: ${request.reason}",
+                        fontSize = 13.sp,
+                        color = Color.LightGray
+                    )
+                }
             }
 
-            if (isAdmin && request.status == "pending") {
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Reddedildiyse yöneticinin yazdığı sebep (talep sahibi de görür)
+            if (request.status == "rejected" && request.rejectionReason.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFC62828).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                        .border(1.dp, Color(0xFFC62828).copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                        .padding(12.dp)
                 ) {
-                    Button(
-                        onClick = onReject,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
-                        shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(Localization.t("Reddet", lang), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Text(
+                        text = "${Localization.t("Reddetme Sebebi", lang)}: ${request.rejectionReason}",
+                        fontSize = 13.sp,
+                        color = Color(0xFFEF9A9A)
+                    )
+                }
+            }
 
-                    Button(
-                        onClick = onApprove,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                        shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.weight(1f)
+            when {
+                // Bekleyen talep + yetkili → Onayla / Reddet butonları
+                request.status == "pending" && isAdmin -> {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(Localization.t("Onayla", lang), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = onReject,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(Localization.t("Reddet", lang), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = onApprove,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(Localization.t("Onayla", lang), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                // Karar verilmiş → butonlar yerine net sonuç çubuğu
+                request.status != "pending" -> {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    val (barText, barColor) = if (request.status == "approved") {
+                        Localization.t("Bu izin onaylandı", lang) to Color(0xFF2E7D32)
+                    } else {
+                        Localization.t("Bu izin reddedildi", lang) to Color(0xFFC62828)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(barColor.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
+                            .border(1.dp, barColor.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(barText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = barColor)
+                    }
+                }
+                // Bekleyen talep + talep sahibi → onay bekleniyor bilgisi
+                else -> {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFFFA726).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                            .border(1.dp, Color(0xFFFFA726).copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(Localization.t("Onay bekleniyor", lang), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFA726))
                     }
                 }
             }

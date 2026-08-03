@@ -3,11 +3,12 @@ package com.astrag.mobile.web.presentation.leaves
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
@@ -15,17 +16,24 @@ import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun LeavesScreen(user: User, lang: String) {
-    var leaveRequests by remember { mutableStateOf(mutableListOf<LeaveRequest>()) }
-
+fun LeavesScreen(
+    user: User,
+    lang: String,
+    requests: List<LeaveRequest>,
+    onSubmit: (LeaveRequest) -> Unit,
+    onApprove: (LeaveRequest) -> Unit,
+    onReject: (LeaveRequest, String) -> Unit
+) {
     var searchQuery by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
     var showExcelDialog by remember { mutableStateOf(false) }
+    // Reddetme sebebi penceresi için seçili talep
+    var rejectingRequest by remember { mutableStateOf<LeaveRequest?>(null) }
 
     val isAdmin = user.role == "manager" || user.role == "hr"
 
     // Filtrelenmiş liste tanımı (Kapsam dışı kalmaması için Column dışındadır)
-    val filteredList = leaveRequests.filter { request ->
+    val filteredList = requests.filter { request ->
         val matchesSearch = request.reason.contains(searchQuery, ignoreCase = true) ||
                 request.workerName.contains(searchQuery, ignoreCase = true)
         val matchesRole = isAdmin || request.workerName == user.name
@@ -70,14 +78,8 @@ fun LeavesScreen(user: User, lang: String) {
                         request = request,
                         isAdmin = isAdmin,
                         lang = lang,
-                        onApprove = {
-                            request.status = "approved"
-                            leaveRequests = leaveRequests.toMutableList()
-                        },
-                        onReject = {
-                            request.status = "rejected"
-                            leaveRequests = leaveRequests.toMutableList()
-                        }
+                        onApprove = { onApprove(request) },
+                        onReject = { rejectingRequest = request } // sebep penceresini aç
                     )
                 }
             }
@@ -91,13 +93,26 @@ fun LeavesScreen(user: User, lang: String) {
             lang = lang,
             onDismiss = { showAddDialog = false },
             onSend = { newRequest ->
-                leaveRequests.add(0, newRequest)
+                onSubmit(newRequest)
                 showAddDialog = false
             }
         )
     }
 
-    // 5. EXCEL SIMÜLASYONU
+    // 5. REDDETME SEBEBİ PENCERESİ
+    rejectingRequest?.let { target ->
+        RejectReasonDialog(
+            workerName = target.workerName,
+            lang = lang,
+            onConfirm = { reason ->
+                onReject(target, reason)
+                rejectingRequest = null
+            },
+            onDismiss = { rejectingRequest = null }
+        )
+    }
+
+    // 6. EXCEL SIMÜLASYONU
     if (showExcelDialog) {
         ExcelExportDialog(
             recordCount = filteredList.size,

@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.model.LeaveRequest
+import com.astrag.mobile.web.domain.model.AppNotification
 import com.astrag.mobile.web.presentation.navigation.ScreenTab
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.login.LoginScreen
@@ -27,6 +29,7 @@ import com.astrag.mobile.web.presentation.dashboard.DashboardScreen
 import com.astrag.mobile.web.presentation.workspace.WorkspaceSetupScreen
 import com.astrag.mobile.web.presentation.standby.StandbyScreen
 import com.astrag.mobile.web.presentation.leaves.LeavesScreen
+import com.astrag.mobile.web.presentation.notifications.NotificationsPanel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,6 +37,12 @@ fun App() {
     var currentUser by remember { mutableStateOf<User?>(null) }
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var currentLanguage by remember { mutableStateOf("tr") }
+
+    // İzin talepleri ve bildirimler uygulama genelinde paylaşılır
+    var leaveRequests by remember { mutableStateOf(listOf<LeaveRequest>()) }
+    var notifications by remember { mutableStateOf(listOf<AppNotification>()) }
+    var showNotifications by remember { mutableStateOf(false) }
+    var notifCounter by remember { mutableStateOf(0) }
 
     var createdWorkspaceName by remember { mutableStateOf<String?>(null) }
     var createdWorkspaceCode by remember { mutableStateOf<String?>(null) }
@@ -94,6 +103,60 @@ fun App() {
                         ScreenTab.WORKERS -> currentUser!!.role == "manager" || currentUser!!.role == "hr"
                         else -> true
                     }
+                }
+
+                // Bildirimler: yönetici/İK → izin talepleri; talep sahibi → kendi sonuç bildirimleri
+                val notifIsAdmin = currentUser!!.role == "manager" || currentUser!!.role == "hr"
+                val myNotifications = if (notifIsAdmin) {
+                    notifications.filter { it.kind == "request" }
+                } else {
+                    notifications.filter { it.recipientName == currentUser!!.name }
+                }
+                val unreadCount = myNotifications.count { !it.read }
+
+                // Panel açılınca kullanıcının bildirimleri okundu sayılır (rozet temizlenir)
+                val markMyNotificationsRead = {
+                    val myIds = myNotifications.map { it.id }.toSet()
+                    notifications = notifications.map { n ->
+                        if (n.id in myIds && !n.read) n.copy(read = true) else n
+                    }
+                }
+
+                // Yeni izin talebi → listeye ekle + yönetici/İK'ya bildirim üret
+                val submitLeave: (LeaveRequest) -> Unit = { req ->
+                    leaveRequests = listOf(req) + leaveRequests
+                    notifCounter += 1
+                    notifications = listOf(
+                        AppNotification(
+                            id = "ntf_$notifCounter",
+                            leaveId = req.id,
+                            kind = "request",
+                            recipientName = "",
+                            workerName = req.workerName,
+                            dateRange = "${req.startDate} → ${req.endDate}",
+                            message = req.reason
+                        )
+                    ) + notifications
+                }
+
+                // Onay / Ret kararı → talebi güncelle, talep bildirimini kaldır, talep sahibine sonuç bildir
+                val decideLeave: (LeaveRequest, String, String) -> Unit = { req, status, reason ->
+                    leaveRequests = leaveRequests.map { r ->
+                        if (r.id == req.id) r.copy(status = status, rejectionReason = reason) else r
+                    }
+                    val withoutRequest = notifications.filterNot { it.leaveId == req.id && it.kind == "request" }
+                    notifCounter += 1
+                    notifications = listOf(
+                        AppNotification(
+                            id = "ntf_$notifCounter",
+                            leaveId = req.id,
+                            kind = status,
+                            recipientName = req.workerName,
+                            workerName = req.workerName,
+                            dateRange = "${req.startDate} → ${req.endDate}",
+                            message = reason
+                        )
+                    ) + withoutRequest
                 }
 
                 ModalNavigationDrawer(
@@ -172,6 +235,7 @@ fun App() {
                         }
                     }
                 ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                     Scaffold(
                         topBar = {
                             TopAppBar(
@@ -198,8 +262,18 @@ fun App() {
                                     }
                                 },
                                 actions = {
-                                    IconButton(onClick = { /* Bildirimler */ }) {
-                                        Icon(Icons.Default.Notifications, contentDescription = "Bildirimler", tint = Color.White)
+                                    IconButton(onClick = { showNotifications = true }) {
+                                        BadgedBox(
+                                            badge = {
+                                                if (unreadCount > 0) {
+                                                    Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) {
+                                                        Text(unreadCount.toString(), fontSize = 10.sp)
+                                                    }
+                                                }
+                                            }
+                                        ) {
+                                            Icon(Icons.Default.Notifications, contentDescription = "Bildirimler", tint = Color.White)
+                                        }
                                     }
                                 },
                                 colors = TopAppBarDefaults.topAppBarColors(
@@ -216,7 +290,14 @@ fun App() {
                         ) {
                             when (activeTab) {
                                 ScreenTab.DASHBOARD -> DashboardScreen(user = currentUser!!, lang = currentLanguage)
-                                ScreenTab.LEAVES -> LeavesScreen(user = currentUser!!, lang = currentLanguage)
+                                ScreenTab.LEAVES -> LeavesScreen(
+                                    user = currentUser!!,
+                                    lang = currentLanguage,
+                                    requests = leaveRequests,
+                                    onSubmit = submitLeave,
+                                    onApprove = { req -> decideLeave(req, "approved", "") },
+                                    onReject = { req, reason -> decideLeave(req, "rejected", reason) }
+                                )
                                 ScreenTab.RECEIPTS -> ReceiptsScreen(user = currentUser!!, lang = currentLanguage)
                                 ScreenTab.WORKERS -> WorkersScreen(user = currentUser!!, lang = currentLanguage)
                                 ScreenTab.SETTINGS -> SettingsScreen(
@@ -227,6 +308,31 @@ fun App() {
                             }
                         }
                     }
+
+                    // BİLDİRİM YAN PANELİ (sağdan kayar, tüm ekranı kaplar)
+                    NotificationsPanel(
+                        visible = showNotifications,
+                        notifications = myNotifications,
+                        isAdmin = notifIsAdmin,
+                        lang = currentLanguage,
+                        onNotificationClick = {
+                            activeTab = ScreenTab.LEAVES
+                            markMyNotificationsRead()
+                            showNotifications = false
+                        },
+                        onDelete = { target ->
+                            notifications = notifications.filterNot { it.id == target.id }
+                        },
+                        onClearAll = {
+                            val myIds = myNotifications.map { it.id }.toSet()
+                            notifications = notifications.filterNot { it.id in myIds }
+                        },
+                        onDismiss = {
+                            markMyNotificationsRead()
+                            showNotifications = false
+                        }
+                    )
+                }
                 }
             }
         }

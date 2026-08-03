@@ -95,10 +95,6 @@ fun AttendanceCalendar(lang: String) {
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteInputText by remember { mutableStateOf("") }
 
-    val workedDays = setOf(1, 2, 3, 6, 7, 8, 9, 10, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24)
-    val leaveDays = setOf(27, 28, 29)
-    val weekendDays = setOf(4, 5, 11, 12, 18, 19, 25, 26)
-
     val firstDayOffset = getFirstDayOfWeek(currentMonth, currentYear)
     val totalDaysInMonth = getDaysInMonth(currentMonth, currentYear)
 
@@ -149,33 +145,15 @@ fun AttendanceCalendar(lang: String) {
                         color = Color.Black
                     )
 
-                    // Durum Metni
-                    val statusText = if (currentMonth == 7 && currentYear == 2026) {
-                        when {
-                            workedDays.contains(selectedDay) -> if (lang == "en") "● Worked Today" else "● Bugün Çalıştı"
-                            leaveDays.contains(selectedDay) -> if (lang == "en") "● On Leave Today" else "● Bugün İzinli"
-                            weekendDays.contains(selectedDay) -> if (lang == "en") "● Weekend / Holiday" else "● Hafta Sonu / Tatil"
-                            else -> if (lang == "en") "● Future Day / Pending" else "● Belirsiz / Gelecek Gün"
-                        }
-                    } else {
-                        if (lang == "en") "● Future Day / Pending" else "● Belirsiz / Gelecek Gün"
-                    }
-
-                    val statusColor = if (currentMonth == 7 && currentYear == 2026) {
-                        when {
-                            workedDays.contains(selectedDay) -> Color(0xFF2E7D32)
-                            leaveDays.contains(selectedDay) -> Color(0xFFE65100)
-                            weekendDays.contains(selectedDay) -> Color(0xFF1565C0)
-                            else -> Color.Gray
-                        }
-                    } else {
-                        Color.Gray
-                    }
-
+                    // Seçili güne ait not var mı? (gerçek veriye dayalı tek gösterge)
                     Text(
-                        text = statusText,
+                        text = if (activeNoteForSelectedDay != null) {
+                            if (lang == "en") "● Has a note" else "● Notu var"
+                        } else {
+                            if (lang == "en") "● No note" else "● Not yok"
+                        },
                         fontSize = 13.sp,
-                        color = statusColor,
+                        color = if (activeNoteForSelectedDay != null) Color(0xFFE91E63) else Color.Gray,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 4.dp)
                     )
@@ -305,16 +283,9 @@ fun AttendanceCalendar(lang: String) {
                                             val isToday = dayNumber == todayDay && currentMonth == todayMonth && currentYear == todayYear
                                             val isSelected = dayNumber == selectedDay
 
-                                            val (bgColor, textColor) = if (currentMonth == 7 && currentYear == 2026) {
-                                                when {
-                                                    workedDays.contains(dayNumber) -> Color(0xFFE8F5E9) to Color(0xFF2E7D32)
-                                                    leaveDays.contains(dayNumber) -> Color(0xFFFFE0B2) to Color(0xFFE65100)
-                                                    weekendDays.contains(dayNumber) -> Color(0xFFE3F2FD) to Color(0xFF1565C0)
-                                                    else -> Color.Transparent to Color(0xFF333333)
-                                                }
-                                            } else {
-                                                Color.Transparent to Color(0xFF333333)
-                                            }
+                                            // Bugün hafif vurgulanır; sahte çalıştı/izin renkleri kaldırıldı
+                                            val bgColor = if (isToday) Color(0xFFE3F2FD) else Color.Transparent
+                                            val textColor = Color(0xFF333333)
 
                                             Column(
                                                 modifier = Modifier
@@ -353,11 +324,9 @@ fun AttendanceCalendar(lang: String) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceAround
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        LegendItem(if (lang == "en") "Worked" else "Çalıştı", Color(0xFF2E7D32))
-                        LegendItem(if (lang == "en") "Leave" else "İzinli", Color(0xFFE65100))
-                        LegendItem(if (lang == "en") "Holiday" else "Tatil", Color(0xFF1565C0))
+                        LegendItem(if (lang == "en") "Has note" else "Notu var", Color(0xFFE91E63))
                     }
                 }
             }

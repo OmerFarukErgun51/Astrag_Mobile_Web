@@ -1,0 +1,212 @@
+package com.astrag.mobile.web.presentation.notifications
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.astrag.mobile.web.domain.model.AppNotification
+import com.astrag.mobile.web.presentation.navigation.Localization
+
+/**
+ * Sağdan açılan bildirim yan sekmesi (popup değil, kayan panel).
+ * Okunmamışlar vurgulanır; panel açılınca okundu sayılır. Her bildirim tek tek silinebilir.
+ */
+@Composable
+fun NotificationsPanel(
+    visible: Boolean,
+    notifications: List<AppNotification>,
+    isAdmin: Boolean,
+    lang: String,
+    onNotificationClick: (AppNotification) -> Unit,
+    onDelete: (AppNotification) -> Unit,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Arka plan karartma (scrim) — dokununca kapanır
+        AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onDismiss() }
+            )
+        }
+
+        // Sağdaki kayan panel
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInHorizontally(initialOffsetX = { it }),
+            exit = slideOutHorizontally(targetOffsetX = { it }),
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(320.dp)
+                    .background(Color(0xFF1A1A1A))
+                    // Panele dokunuş scrim'e geçmesin
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                    .padding(16.dp)
+            ) {
+                // Başlık
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = Localization.t("Bildirimler", lang),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Kapat", tint = Color.LightGray)
+                    }
+                }
+
+                if (notifications.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFC62828).copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                            .border(1.dp, Color(0xFFC62828).copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                            .clickable { onClearAll() }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = Color(0xFFEF9A9A),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = Localization.t("Tümünü Sil", lang),
+                            fontSize = 13.sp,
+                            color = Color(0xFFEF9A9A),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (notifications.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = Localization.t("Yeni bildirim bulunmuyor.", lang),
+                            fontSize = 13.sp,
+                            color = Color.Gray
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(notifications) { n ->
+                            NotificationRow(
+                                n = n,
+                                isAdmin = isAdmin,
+                                lang = lang,
+                                onClick = { onNotificationClick(n) },
+                                onDelete = { onDelete(n) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationRow(
+    n: AppNotification,
+    isAdmin: Boolean,
+    lang: String,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val (dotColor, title, subtitle) = when (n.kind) {
+        "request" -> Triple(
+            Color(0xFFFFA726),
+            Localization.t("Yeni izin talebi", lang),
+            "${n.workerName} • ${n.dateRange}"
+        )
+        "approved" -> Triple(
+            Color(0xFF2E7D32),
+            Localization.t("İzin talebiniz onaylandı", lang),
+            n.dateRange
+        )
+        else -> Triple(
+            Color(0xFFC62828),
+            Localization.t("İzin talebiniz reddedildi", lang),
+            if (n.message.isNotBlank()) "${Localization.t("Sebep", lang)}: ${n.message}" else n.dateRange
+        )
+    }
+
+    // Okunmamış bildirim biraz daha belirgin
+    val bg = if (n.read) Color(0xFF262626) else Color(0xFF2E2E2E)
+    val borderCol = if (n.read) Color(0xFF333333) else dotColor.copy(alpha = 0.6f)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(bg, RoundedCornerShape(8.dp))
+            .border(1.dp, borderCol, RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .background(dotColor, CircleShape)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(text = subtitle, fontSize = 12.sp, color = Color.LightGray, modifier = Modifier.padding(top = 2.dp))
+        }
+        IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Default.Delete, contentDescription = "Sil", tint = Color(0xFF888888), modifier = Modifier.size(18.dp))
+        }
+    }
+}
