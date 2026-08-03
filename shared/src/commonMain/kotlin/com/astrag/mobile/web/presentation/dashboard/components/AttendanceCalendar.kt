@@ -72,8 +72,11 @@ fun AttendanceCalendar(lang: String) {
         )
     }
 
-    var currentMonth by remember { mutableStateOf(7) } // Temmuz
-    var currentYear by remember { mutableStateOf(2026) }
+    // Cihazın gerçek bugünkü tarihi (yıl, ay [1-12], gün)
+    val (todayYear, todayMonth, todayDay) = remember { currentDate() }
+
+    var currentMonth by remember { mutableStateOf(todayMonth) }
+    var currentYear by remember { mutableStateOf(todayYear) }
 
     // Takvim Izgarasının Görünürlüğü (Tıklayınca açılır/kapanır)
     var isGridVisible by remember { mutableStateOf(false) }
@@ -81,11 +84,8 @@ fun AttendanceCalendar(lang: String) {
     // Ay ve Yıl Seçme Penceresinin Görünürlüğü (Jumper)
     var showJumpDialog by remember { mutableStateOf(false) }
 
-    val todayDay = 15
-    val todayMonth = 7
-    val todayYear = 2026
-
-    var selectedDay by remember { mutableStateOf(15) }
+    // Başlangıçta bugünün günü seçili gelir
+    var selectedDay by remember { mutableStateOf(todayDay) }
 
     var notesMap by remember { mutableStateOf(mutableMapOf<String, String>()) }
 
