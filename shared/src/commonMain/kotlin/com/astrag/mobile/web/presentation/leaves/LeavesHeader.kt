@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -55,12 +54,7 @@ fun LeavesHeader(
                         .border(1.dp, Color(0xFF333333), RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Excel Dışa Aktar",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    Text("📊", fontSize = 22.sp)
                 }
             }
 

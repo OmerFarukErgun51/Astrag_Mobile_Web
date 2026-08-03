@@ -124,7 +124,6 @@ fun LeavesScreen(
     val exportData = requests.sortedWith(compareBy({ it.workerName }, { it.startDate }))
     if (showExcelDialog) {
         ExcelExportDialog(
-            recordCount = exportData.size,
             lang = lang,
             onOpen = { exporter.open(exportData); showExcelDialog = false },
             onDownload = { exporter.download(exportData); showExcelDialog = false },
