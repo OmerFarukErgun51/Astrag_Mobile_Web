@@ -35,6 +35,8 @@ import com.astrag.mobile.web.presentation.notifications.NotificationsPanel
 @Composable
 fun App() {
     var currentUser by remember { mutableStateOf<User?>(null) }
+    // Kayıt olan tüm kişiler (şimdilik hafızada) — yönetici/İK Çalışanlar listesinde görür
+    var registeredUsers by remember { mutableStateOf<List<User>>(emptyList()) }
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var currentLanguage by remember { mutableStateOf("tr") }
 
@@ -66,10 +68,18 @@ fun App() {
             color = MaterialTheme.colorScheme.background
         ) {
             if (currentUser == null) {
-                LoginScreen(onLoginSuccess = { user ->
+                LoginScreen(
+                    registeredUsers = registeredUsers,
+                    onRegister = { user ->
+                        // Kaydı listeye ekle (aynı gmail varsa güncelle) ve doğrudan içeri al
+                        registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + user
+                        currentUser = user.copy(workspaceId = "w_astrag", workspaceStatus = "approved")
+                    },
                     // Şimdilik davet kodu kapısını kapatıp herkesi doğrudan onaylı olarak içeri alıyoruz
-                    currentUser = user.copy(workspaceId = "w_astrag", workspaceStatus = "approved")
-                })
+                    onLoginSuccess = { user ->
+                        currentUser = user.copy(workspaceId = "w_astrag", workspaceStatus = "approved")
+                    }
+                )
             } else if (currentUser!!.workspaceId == null) {
                 WorkspaceSetupScreen(
                     user = currentUser!!,
@@ -299,7 +309,7 @@ fun App() {
                                     onReject = { req, reason -> decideLeave(req, "rejected", reason) }
                                 )
                                 ScreenTab.RECEIPTS -> ReceiptsScreen(user = currentUser!!, lang = currentLanguage)
-                                ScreenTab.WORKERS -> WorkersScreen(user = currentUser!!, lang = currentLanguage)
+                                ScreenTab.WORKERS -> WorkersScreen(user = currentUser!!, lang = currentLanguage, people = registeredUsers)
                                 ScreenTab.SETTINGS -> SettingsScreen(
                                     user = currentUser!!,
                                     currentLanguage = currentLanguage,

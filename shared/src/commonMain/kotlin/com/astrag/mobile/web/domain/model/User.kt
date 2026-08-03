@@ -5,6 +5,7 @@ data class User(
     val email: String,
     val name: String,
     val role: String, // "manager", "hr", "foreman", "engineer", "worker"
+    val phone: String = "", // Telefon numarası (kayıtta girilir)
     val hireDate: String, // İşe giriş tarihi
     val totalLeaveDays: Int = 14,
     val usedLeaveDays: Int = 0,
