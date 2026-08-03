@@ -16,6 +16,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.presentation.auth.AuthUser
+import com.astrag.mobile.web.presentation.auth.rememberGoogleAuthClient
 
 private val roleOptions = listOf(
     "worker" to "İşçi",
@@ -40,6 +42,10 @@ fun LoginScreen(
     onLoginSuccess: (User) -> Unit
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
+    // Google ile giriş yapıldı ama kayıt bulunamadıysa, kayıt formunu bu bilgilerle önden doldur.
+    var prefillEmail by remember { mutableStateOf("") }
+    var prefillFirstName by remember { mutableStateOf("") }
+    var prefillLastName by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -65,6 +71,9 @@ fun LoginScreen(
 
         if (isRegisterMode) {
             RegisterForm(
+                initialEmail = prefillEmail,
+                initialFirstName = prefillFirstName,
+                initialLastName = prefillLastName,
                 onRegister = onRegister,
                 onBackToLogin = { isRegisterMode = false }
             )
@@ -72,7 +81,16 @@ fun LoginScreen(
             LoginForm(
                 registeredUsers = registeredUsers,
                 onLoginSuccess = onLoginSuccess,
-                onGoToRegister = { isRegisterMode = true }
+                onGoToRegister = {
+                    prefillEmail = ""; prefillFirstName = ""; prefillLastName = ""
+                    isRegisterMode = true
+                },
+                onNeedRegister = { email, firstName, lastName ->
+                    prefillEmail = email
+                    prefillFirstName = firstName
+                    prefillLastName = lastName
+                    isRegisterMode = true
+                }
             )
         }
     }
@@ -82,12 +100,63 @@ fun LoginScreen(
 private fun LoginForm(
     registeredUsers: List<User>,
     onLoginSuccess: (User) -> Unit,
-    onGoToRegister: () -> Unit
+    onGoToRegister: () -> Unit,
+    onNeedRegister: (email: String, firstName: String, lastName: String) -> Unit
 ) {
     var inputEmail by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf("") }
 
+    // Google ile giriş: başarıda kayıtlılarla eşle; yoksa kayıt formuna yönlendir.
+    val googleAuth = rememberGoogleAuthClient { authUser, error ->
+        when {
+            error != null -> errorMessage = error
+            authUser != null -> {
+                val match = registeredUsers.firstOrNull {
+                    it.email.equals(authUser.email, ignoreCase = true)
+                }
+                if (match != null) {
+                    onLoginSuccess(match)
+                } else {
+                    val parts = authUser.displayName.trim().split(" ")
+                    val firstName = parts.firstOrNull() ?: ""
+                    val lastName = if (parts.size > 1) parts.drop(1).joinToString(" ") else ""
+                    onNeedRegister(authUser.email, firstName, lastName)
+                }
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Birincil giriş yöntemi: Google
+        Button(
+            onClick = { errorMessage = ""; googleAuth.signIn() },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F))
+        ) {
+            Text("G", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFF4285F4))
+            Spacer(modifier = Modifier.width(10.dp))
+            Text("Google ile Giriş Yap", fontWeight = FontWeight.Bold)
+        }
+
+        if (errorMessage.isNotEmpty()) {
+            Text(
+                text = errorMessage,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.Start).padding(top = 8.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = Color(0xFF333333))
+        Text(
+            text = "veya gmail ile giriş",
+            fontSize = 12.sp,
+            color = Color.Gray,
+            modifier = Modifier.padding(vertical = 12.dp)
+        )
+
         OutlinedTextField(
             value = inputEmail,
             onValueChange = { inputEmail = it; errorMessage = "" },
@@ -97,14 +166,6 @@ private fun LoginForm(
             modifier = Modifier.fillMaxWidth(),
             isError = errorMessage.isNotEmpty()
         )
-        if (errorMessage.isNotEmpty()) {
-            Text(
-                text = errorMessage,
-                color = MaterialTheme.colorScheme.error,
-                fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.Start).padding(top = 4.dp)
-            )
-        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -168,12 +229,15 @@ private fun LoginForm(
 
 @Composable
 private fun RegisterForm(
+    initialEmail: String = "",
+    initialFirstName: String = "",
+    initialLastName: String = "",
     onRegister: (User) -> Unit,
     onBackToLogin: () -> Unit
 ) {
-    var firstName by remember { mutableStateOf("") }
-    var lastName by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var firstName by remember { mutableStateOf(initialFirstName) }
+    var lastName by remember { mutableStateOf(initialLastName) }
+    var email by remember { mutableStateOf(initialEmail) }
     var phone by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf("worker") }
     var errorMessage by remember { mutableStateOf("") }
