@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -48,7 +49,7 @@ actual fun rememberReceiptScanner(
                             src.absolutePath // kopyalanamazsa cache yolunu kullan
                         }
                     }
-                    onResult(parseReceiptText(visionText.text).copy(imagePath = savedPath))
+                    onResult(parseReceiptText(visionText.text, currentDate().first).copy(imagePath = savedPath))
                 }
                 .addOnFailureListener {
                     onResult(null)

@@ -12,6 +12,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
@@ -30,6 +31,9 @@ fun ReceiptScanDialog(
     var amount by remember { mutableStateOf("") }
     var photoPath by remember { mutableStateOf("") }
 
+    // Makul tarih penceresi için cihazın güncel yılı (ör. 2026'ya yakınlık kontrolü)
+    val currentYr = remember { currentDate().first }
+
     // Platforma özel gerçek kamera + ML Kit OCR tarayıcısı
     val startScan = rememberReceiptScanner { result ->
         if (result == null) {
@@ -38,11 +42,11 @@ fun ReceiptScanDialog(
             scanStep = 4
         } else {
             vendor = result.vendor ?: ""
-            date = result.date ?: ""
+            date = result.date ?: "" // Makul değilse null gelir → alan boş kalır, elle girilir
             amount = result.amount?.let { formatAmount(it) } ?: ""
             photoPath = result.imagePath ?: ""
             if (result.date != null && result.amount != null && !result.vendor.isNullOrBlank()) {
-                // Çok net foto: isim, tarih ve toplam okundu → doğrudan kaydet
+                // Çok net foto: isim, MAKUL tarih ve toplam okundu → doğrudan kaydet
                 onSave(
                     Receipt(
                         id = nextReceiptId(),
@@ -54,11 +58,12 @@ fun ReceiptScanDialog(
                         photoPath = result.imagePath ?: ""
                     )
                 )
-            } else if (result.date != null && result.amount != null) {
-                // Tarih+tutar okundu ama isim okunamadı → isim elle girilsin
+            } else if (result.amount != null) {
+                // Tutar okundu ama tarih okunamadı/geçersiz ve/veya isim eksik →
+                // elle giriş adımına git (özellikle düzgün tarih girilsin).
                 scanStep = 3
             } else {
-                // Tarih/tutar okunamadı → uyarı (elle gir / tekrar çek)
+                // Tutar bile okunamadı → uyarı (elle gir / tekrar çek)
                 scanStep = 4
             }
         }
@@ -99,6 +104,7 @@ fun ReceiptScanDialog(
                     }
                     3 -> {
                         // Elle giriş / düzeltme
+                        val dateValid = normalizeReceiptDate(date, currentYr) != null
                         Text(
                             text = if (lang == "en") "Enter the receipt details:" else "Fiş bilgilerini girin:",
                             fontSize = 12.sp,
@@ -119,9 +125,22 @@ fun ReceiptScanDialog(
                             onValueChange = { date = it },
                             label = { Text(Localization.t("Fiş Tarihi (gg.AA.yyyy)", lang)) },
                             singleLine = true,
+                            isError = date.isNotBlank() && !dateValid,
                             colors = receiptFieldColors(),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        // Tarih okunamadı/geçersizse: düzgün tarih girme uyarısı
+                        if (!dateValid) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (lang == "en")
+                                    "Date couldn't be read. Please enter a valid date like gg.AA.$currentYr."
+                                else
+                                    "Tarih okunamadı. Lütfen gg.AA.$currentYr gibi düzgün bir tarih girin.",
+                                fontSize = 11.sp,
+                                color = Color(0xFFD32F2F)
+                            )
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
                             value = amount,
@@ -171,14 +190,17 @@ fun ReceiptScanDialog(
         },
         confirmButton = {
             if (scanStep == 3) {
+                // Tutar geçerli sayı VE tarih makul (gg.AA.yyyy) olmadan kaydettirilmez.
+                val normalizedDate = normalizeReceiptDate(date, currentYr)
+                val amountValid = amount.replace(',', '.').toDoubleOrNull() != null
                 Button(
-                    enabled = amount.replace(',', '.').toDoubleOrNull() != null,
+                    enabled = amountValid && normalizedDate != null,
                     onClick = {
                         onSave(
                             Receipt(
                                 id = nextReceiptId(),
                                 category = category,
-                                date = date.ifBlank { "-" },
+                                date = normalizedDate ?: date, // buton yalnız geçerliyken aktif
                                 amount = amount.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 uploadedBy = uploadedBy,
                                 vendor = vendor.ifBlank { "-" },
