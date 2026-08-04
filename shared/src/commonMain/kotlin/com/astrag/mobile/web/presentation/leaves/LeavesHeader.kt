@@ -22,7 +22,7 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
 fun LeavesHeader(
-    isAdmin: Boolean,
+    canRequestLeave: Boolean,
     canExport: Boolean,
     lang: String,
     onExcelClick: () -> Unit,
@@ -58,8 +58,8 @@ fun LeavesHeader(
                 }
             }
 
-            // Yeni İzin İste Butonu (Yalnızca Çalışanlar)
-            if (!isAdmin) {
+            // Yeni İzin İste Butonu (yönetici hariç herkes — İK dahil)
+            if (canRequestLeave) {
                 Button(
                     onClick = onAddRequestClick,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFA726)),

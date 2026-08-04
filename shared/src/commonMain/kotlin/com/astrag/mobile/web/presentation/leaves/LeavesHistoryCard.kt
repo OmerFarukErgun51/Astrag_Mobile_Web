@@ -23,6 +23,15 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.presentation.navigation.Localization
 
+private fun roleNameTr(role: String): String = when (role) {
+    "manager" -> "Yönetici"
+    "hr" -> "İK"
+    "engineer" -> "Mühendis"
+    "foreman" -> "Formen"
+    "worker" -> "İşçi"
+    else -> "Atanmadı"
+}
+
 @Composable
 fun LeaveHistoryCard(
     request: LeaveRequest,
@@ -81,9 +90,9 @@ fun LeaveHistoryCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Çalışan • izin türü • toplam gün
+            // Çalışan • rütbe • izin türü • toplam gün
             Text(
-                text = "${request.workerName}  •  ${Localization.t(request.leaveType, lang)}  •  ${request.totalDays} ${Localization.t("gün", lang)}",
+                text = "${request.workerName}  •  ${roleNameTr(request.role)}  •  ${Localization.t(request.leaveType, lang)}  •  ${request.totalDays} ${Localization.t("gün", lang)}",
                 fontSize = 12.sp,
                 color = Color(0xFFBDBDBD)
             )
@@ -159,15 +168,26 @@ fun LeaveHistoryCard(
                     } else {
                         Localization.t("Bu izin reddedildi", lang) to Color(0xFFC62828)
                     }
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(barColor.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
                             .border(1.dp, barColor.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
                             .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(barText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = barColor)
+                        if (request.decidedBy.isNotBlank()) {
+                            val whoLabel = if (request.status == "approved")
+                                Localization.t("Onaylayan", lang) else Localization.t("Reddeden", lang)
+                            Text(
+                                text = "$whoLabel: ${request.decidedBy}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = barColor.copy(alpha = 0.85f),
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
                     }
                 }
                 // Bekleyen talep + talep sahibi → onay bekleniyor bilgisi

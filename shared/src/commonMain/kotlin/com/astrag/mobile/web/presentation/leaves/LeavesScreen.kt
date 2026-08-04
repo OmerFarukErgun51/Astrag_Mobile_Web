@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
-import com.astrag.mobile.web.domain.canManageLeaveOf
+import com.astrag.mobile.web.domain.canApproveLeaveOf
 import com.astrag.mobile.web.domain.canSeeLeaveOf
 import com.astrag.mobile.web.domain.canSeeLeaveCalendar
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
@@ -44,8 +44,6 @@ fun LeavesScreen(
     // Aktif izni varken talep açmaya çalışınca uyarı
     var activeLeaveWarning by remember { mutableStateOf(false) }
 
-    // Header'daki "Talep Ekle" davranışı için (yönetici/İK talep açmaz, onaylar)
-    val isAdmin = user.role == "manager" || user.role == "hr"
     // Excel dışa aktarma yalnızca yönetici / İK / mühendiste görünür
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
     // Takvimi ve ekip izinlerini görebilen roller (yönetici / İK / mühendis)
@@ -86,7 +84,8 @@ fun LeavesScreen(
     ) {
         // 1. ÜST BAŞLIK ALANI (Excel İndirme ve Ekleme Tuşları)
         LeavesHeader(
-            isAdmin = isAdmin,
+            // Yönetici hariç herkes izin talebi açabilir (İK dahil).
+            canRequestLeave = user.role != "manager",
             canExport = canExport,
             lang = lang,
             onExcelClick = { showExcelDialog = true },
@@ -157,7 +156,7 @@ fun LeavesScreen(
                             items(teamRequests) { request ->
                                 LeaveHistoryCard(
                                     request = request,
-                                    isAdmin = canManageLeaveOf(user.role, request.role),
+                                    isAdmin = canApproveLeaveOf(user.role, request.role),
                                     lang = lang,
                                     onApprove = { onApprove(request) },
                                     onReject = { rejectingRequest = request }

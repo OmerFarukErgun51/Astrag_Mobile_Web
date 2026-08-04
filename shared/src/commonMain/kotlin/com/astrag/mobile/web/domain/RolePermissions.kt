@@ -59,6 +59,22 @@ fun canManageLeaveOf(viewerRole: String, requesterRole: String): Boolean =
     canManageLeaves(viewerRole) && roleLevel(requesterRole) < roleLevel(viewerRole)
 
 /**
+ * İzin ONAY/RET yetkisi (kesin matris — görünürlükten ayrı):
+ *  - Yönetici: herkesi onaylar (işçi, formen, mühendis, İK).
+ *  - İK: işçi, formen, mühendis (İK'yı ve yöneticiyi DEĞİL).
+ *  - Mühendis: işçi, formen (başka mühendisi DEĞİL).
+ *  - İK iznini yalnız yönetici onaylayabilir.
+ * Kendi talebini kimse onaylayamaz (çağıran taraf ayrıca kendi talebini hariç tutar).
+ */
+fun canApproveLeaveOf(viewerRole: String, requesterRole: String): Boolean = when (viewerRole) {
+    "manager" -> requesterRole == "worker" || requesterRole == "foreman" ||
+        requesterRole == "engineer" || requesterRole == "hr"
+    "hr" -> requesterRole == "worker" || requesterRole == "foreman" || requesterRole == "engineer"
+    "engineer" -> requesterRole == "worker" || requesterRole == "foreman"
+    else -> false
+}
+
+/**
  * İzin GÖRÜNÜRLÜĞÜ (kesin matris — onay/ret yetkisinden ayrı):
  *  - İşçi / Formen: yalnız KENDİ izinleri.
  *  - Mühendis: kendi + işçi + formen (başka mühendisi GÖRMEZ).

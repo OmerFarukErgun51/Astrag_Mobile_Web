@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.astrag.mobile.web.data.rememberUsersRepository
 import com.astrag.mobile.web.domain.canManageWorkers
+import com.astrag.mobile.web.domain.canApproveLeaveOf
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.AppNotification
@@ -138,12 +139,16 @@ fun App() {
                     }
                 }
 
-                // Bildirimler: yönetici/İK → izin talepleri; talep sahibi → kendi sonuç bildirimleri
-                val notifIsAdmin = currentUser!!.role == "manager" || currentUser!!.role == "hr"
-                val myNotifications = if (notifIsAdmin) {
-                    notifications.filter { it.kind == "request" }
-                } else {
-                    notifications.filter { it.recipientName == currentUser!!.name }
+                // Bildirim yönlendirmesi rol bazlı:
+                //  - Talep bildirimi ("request") yalnız o talebi ONAYLAYABİLEN role gider
+                //    (işçi/formen → mühendis+İK+yönetici; mühendis → İK+yönetici; İK → yalnız yönetici).
+                //  - Sonuç bildirimi (approved/rejected) talep sahibine (recipientName) gider.
+                val notifIsAdmin = canManageWorkers(currentUser!!.role) // panel bilgi amaçlı
+                val myNotifications = notifications.filter { n ->
+                    when (n.kind) {
+                        "request" -> canApproveLeaveOf(currentUser!!.role, n.workerRole)
+                        else -> n.recipientName == currentUser!!.name
+                    }
                 }
                 val unreadCount = myNotifications.count { !it.read }
 
@@ -166,6 +171,7 @@ fun App() {
                             kind = "request",
                             recipientName = "",
                             workerName = req.workerName,
+                            workerRole = req.role,
                             dateRange = "${req.startDate} → ${req.endDate}",
                             message = req.reason
                         )
@@ -174,8 +180,10 @@ fun App() {
 
                 // Onay / Ret kararı → talebi güncelle, talep bildirimini kaldır, talep sahibine sonuç bildir
                 val decideLeave: (LeaveRequest, String, String) -> Unit = { req, status, reason ->
+                    // Kararı veren kişinin adı da kaydedilir (kartta "Onaylayan/Reddeden" gösterilir).
+                    val decider = currentUser!!.name
                     leaveRequests = leaveRequests.map { r ->
-                        if (r.id == req.id) r.copy(status = status, rejectionReason = reason) else r
+                        if (r.id == req.id) r.copy(status = status, rejectionReason = reason, decidedBy = decider) else r
                     }
                     val withoutRequest = notifications.filterNot { it.leaveId == req.id && it.kind == "request" }
                     notifCounter += 1

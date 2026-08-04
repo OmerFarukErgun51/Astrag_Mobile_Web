@@ -10,5 +10,6 @@ data class LeaveRequest(
     var status: String, // "pending", "approved", "rejected"
     val leaveType: String = "Yıllık İzin", // izin türü (Yıllık / Mazeret / Hastalık / Ücretsiz)
     val totalDays: Int = 1, // toplam izin günü (başlangıç–bitiş dahil)
-    var rejectionReason: String = "" // reddedilince yöneticinin yazdığı sebep
+    var rejectionReason: String = "", // reddedilince yöneticinin yazdığı sebep
+    var decidedBy: String = "" // onaylayan/reddeden kişinin adı
 )
