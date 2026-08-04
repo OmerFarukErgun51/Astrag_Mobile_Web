@@ -43,6 +43,21 @@ fun assignableRolesFor(role: String): List<String> = when (role) {
     else -> emptyList()
 }
 
+/** İzinlerde ekip izinlerini + takvimi görebilen/onaylayabilen roller. */
+fun canManageLeaves(role: String): Boolean =
+    role == "manager" || role == "hr" || role == "engineer"
+
+/** İzin takvimini görebilen roller (ekip izinlerini görenlerle aynı). */
+fun canSeeLeaveCalendar(role: String): Boolean = canManageLeaves(role)
+
+/**
+ * viewer, requesterRole seviyeli bir izin talebini yönetebilir (görür + onay/ret) mi?
+ * Yalnız yetkili roller ve yalnız KENDİNDEN DÜŞÜK seviyedeki talepler.
+ * (Kendi talebini görme mantığı çağıran tarafta ayrıca eklenir.)
+ */
+fun canManageLeaveOf(viewerRole: String, requesterRole: String): Boolean =
+    canManageLeaves(viewerRole) && roleLevel(requesterRole) < roleLevel(viewerRole)
+
 /**
  * Çalışanlar listesinde bir kullanıcının görebileceği kişiler:
  * - Yönetici kayıtları asla gösterilmez (herkese gizli).
