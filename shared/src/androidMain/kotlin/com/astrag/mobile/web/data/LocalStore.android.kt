@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.astrag.mobile.web.domain.model.ActivityEvent
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.Receipt
 import org.json.JSONArray
@@ -12,6 +13,7 @@ import org.json.JSONObject
 private const val PREFS = "astrag_local_store"
 private const val KEY_RECEIPTS = "receipts"
 private const val KEY_LEAVES = "leaves"
+private const val KEY_ACTIVITY = "activity"
 
 @Composable
 actual fun rememberLocalStore(): LocalStore {
@@ -103,7 +105,36 @@ private class AndroidLocalStore(context: Context) : LocalStore {
         prefs.edit().putString(KEY_LEAVES, arr.toString()).apply()
     }
 
+    override fun loadActivity(): List<ActivityEvent> {
+        val raw = prefs.getString(KEY_ACTIVITY, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                ActivityEvent(
+                    id = o.optString("id"),
+                    kind = o.optString("kind"),
+                    message = o.optString("message"),
+                    timeMillis = o.optLong("timeMillis", 0L)
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    override fun saveActivity(list: List<ActivityEvent>) {
+        val arr = JSONArray()
+        list.forEach { e ->
+            arr.put(JSONObject().apply {
+                put("id", e.id)
+                put("kind", e.kind)
+                put("message", e.message)
+                put("timeMillis", e.timeMillis)
+            })
+        }
+        prefs.edit().putString(KEY_ACTIVITY, arr.toString()).apply()
+    }
+
     override fun clearAll() {
-        prefs.edit().remove(KEY_RECEIPTS).remove(KEY_LEAVES).apply()
+        prefs.edit().remove(KEY_RECEIPTS).remove(KEY_LEAVES).remove(KEY_ACTIVITY).apply()
     }
 }

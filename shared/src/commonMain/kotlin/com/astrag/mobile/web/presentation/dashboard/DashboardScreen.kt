@@ -24,16 +24,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.model.ActivityEvent
+import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.components.GlassCard
 import com.astrag.mobile.web.presentation.navigation.Localization
+import com.astrag.mobile.web.presentation.dashboard.components.ActivityFeedCard
 import com.astrag.mobile.web.presentation.dashboard.components.ManagerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.WorkerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.ForemanPanel
 import com.astrag.mobile.web.presentation.dashboard.components.EngineerPanel
 
 @Composable
-fun DashboardScreen(user: User, lang: String) {
+fun DashboardScreen(user: User, lang: String, activityEvents: List<ActivityEvent>) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -72,6 +75,12 @@ fun DashboardScreen(user: User, lang: String) {
             "foreman" -> ForemanPanel(user = user, lang = lang)
             "engineer" -> EngineerPanel(user = user, lang = lang)
             else -> WorkerPanel(user = user, lang = lang)
+        }
+
+        // 4. Canlı Şantiye Akışı — yalnız yönetici / İK / mühendis
+        if (canManageWorkers(user.role)) {
+            Spacer(modifier = Modifier.height(16.dp))
+            ActivityFeedCard(events = activityEvents, lang = lang)
         }
     }
 }

@@ -1,0 +1,14 @@
+package com.astrag.mobile.web.domain.model
+
+/**
+ * Canlı Şantiye Akışı olayı. Yalnız yönetici/İK/mühendis görür.
+ * @param kind İkon seçimi için tür: "receipt","leave_request","leave_decided","worker_new","worker_approved"
+ * @param message Olay anında oluşturulan hazır (Türkçe) metin; UI'da Localization.t ile çevrilir.
+ * @param timeMillis Olayın epoch (ms) zamanı; göreli zaman etiketi için.
+ */
+data class ActivityEvent(
+    val id: String,
+    val kind: String,
+    val message: String,
+    val timeMillis: Long
+)

@@ -1,6 +1,7 @@
 package com.astrag.mobile.web.data
 
 import androidx.compose.runtime.Composable
+import com.astrag.mobile.web.domain.model.ActivityEvent
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.Receipt
 
@@ -14,7 +15,9 @@ interface LocalStore {
     fun saveReceipts(list: List<Receipt>)
     fun loadLeaves(): List<LeaveRequest>
     fun saveLeaves(list: List<LeaveRequest>)
-    /** Tüm yerel test verisini (fiş + izin) siler. */
+    fun loadActivity(): List<ActivityEvent>
+    fun saveActivity(list: List<ActivityEvent>)
+    /** Tüm yerel test verisini (fiş + izin + şantiye akışı) siler. */
     fun clearAll()
 }
 

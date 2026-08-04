@@ -31,10 +31,14 @@ import com.astrag.mobile.web.data.rememberUsersRepository
 import com.astrag.mobile.web.data.rememberLocalStore
 import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.canApproveLeaveOf
+import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.domain.model.AppNotification
+import com.astrag.mobile.web.domain.model.ActivityEvent
+import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
+import com.astrag.mobile.web.presentation.receipts.formatTl
 import com.astrag.mobile.web.presentation.navigation.ScreenTab
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.login.LoginScreen
@@ -72,13 +76,23 @@ fun App() {
     // İzinler ve fişler yerel depodan yüklenir; değiştikçe geri yazılır.
     var leaveRequests by remember { mutableStateOf(localStore.loadLeaves()) }
     var receipts by remember { mutableStateOf(localStore.loadReceipts()) }
+    var activityEvents by remember { mutableStateOf(localStore.loadActivity()) }
     var notifications by remember { mutableStateOf(listOf<AppNotification>()) }
     var showNotifications by remember { mutableStateOf(false) }
     var notifCounter by remember { mutableStateOf(0) }
+    var activityCounter by remember { mutableStateOf(0) }
 
     // Değişiklikleri yerel depoya kaydet (bildirimler kalıcı değil; oturum içi kalır).
     LaunchedEffect(leaveRequests) { localStore.saveLeaves(leaveRequests) }
     LaunchedEffect(receipts) { localStore.saveReceipts(receipts) }
+    LaunchedEffect(activityEvents) { localStore.saveActivity(activityEvents) }
+
+    // Canlı Şantiye Akışı'na olay ekler (en yeni üstte, en fazla 50 olay tutulur).
+    val pushActivity: (String, String) -> Unit = { kind, message ->
+        activityCounter += 1
+        val ev = ActivityEvent("act_${nowMillis()}_$activityCounter", kind, message, nowMillis())
+        activityEvents = (listOf(ev) + activityEvents).take(50)
+    }
 
     var createdWorkspaceName by remember { mutableStateOf<String?>(null) }
     var createdWorkspaceCode by remember { mutableStateOf<String?>(null) }
@@ -130,6 +144,7 @@ fun App() {
                                     category = "worker"
                                 )
                             ) + notifications
+                            pushActivity("worker_new", "${"${user.name} ${user.surname}".trim()} sisteme kaydoldu (onay bekliyor)")
                         }
                         currentUser = toSave.copy(workspaceId = "w_astrag")
                     },
@@ -203,6 +218,7 @@ fun App() {
                 // Yeni izin talebi → listeye ekle + yönetici/İK'ya bildirim üret
                 val submitLeave: (LeaveRequest) -> Unit = { req ->
                     leaveRequests = listOf(req) + leaveRequests
+                    pushActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti")
                     notifCounter += 1
                     notifications = listOf(
                         AppNotification(
@@ -233,6 +249,11 @@ fun App() {
                             r.copy(status = status, rejectionReason = reason, decidedBy = decider, decidedByRole = deciderRole)
                         else r
                     }
+                    val decisionWord = if (status == "approved") "onayladı" else "reddetti"
+                    pushActivity(
+                        if (status == "approved") "leave_approved" else "leave_rejected",
+                        "$decider, ${req.workerName} adlı çalışanın iznini $decisionWord"
+                    )
                     val withoutRequest = notifications.filterNot { it.leaveId == req.id && it.kind == "request" }
 
                     val fresh = mutableListOf<AppNotification>()
@@ -410,7 +431,7 @@ fun App() {
                                 label = "tabTransition"
                             ) { tab ->
                             when (tab) {
-                                ScreenTab.DASHBOARD -> DashboardScreen(user = currentUser!!, lang = currentLanguage)
+                                ScreenTab.DASHBOARD -> DashboardScreen(user = currentUser!!, lang = currentLanguage, activityEvents = activityEvents)
                                 ScreenTab.LEAVES -> LeavesScreen(
                                     user = currentUser!!,
                                     lang = currentLanguage,
@@ -424,7 +445,10 @@ fun App() {
                                     lang = currentLanguage,
                                     receipts = receipts,
                                     // Benzersiz, kategoriden bağımsız artan ID mevcut listeye göre atanır.
-                                    onAddReceipt = { r -> receipts = listOf(r.copy(id = nextReceiptId(receipts))) + receipts },
+                                    onAddReceipt = { r ->
+                                        receipts = listOf(r.copy(id = nextReceiptId(receipts))) + receipts
+                                        pushActivity("receipt", "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)")
+                                    },
                                     onUpdateReceipt = { u -> receipts = receipts.map { if (it.id == u.id) u else it } },
                                     onDeleteReceipt = { r -> receipts = receipts.filterNot { it.id == r.id } }
                                 )
@@ -460,6 +484,10 @@ fun App() {
                                                 actorRole = currentUser!!.role
                                             )
                                         ) + withoutNew
+                                        pushActivity(
+                                            "worker_approved",
+                                            "${currentUser!!.name}, ${"${person.name} ${person.surname}".trim()} adlı çalışanı ${roleDisplayName(role, "tr")} olarak onayladı"
+                                        )
                                     },
                                     onDelete = { person ->
                                         // Firestore'dan sil; canlı dinleyici listeyi güncelleyecek.
@@ -476,6 +504,7 @@ fun App() {
                                     onClearTestData = {
                                         leaveRequests = emptyList()
                                         receipts = emptyList()
+                                        activityEvents = emptyList()
                                         notifications = emptyList()
                                         localStore.clearAll()
                                     },
