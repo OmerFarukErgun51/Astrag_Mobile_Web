@@ -3,6 +3,7 @@ package com.astrag.mobile.web.presentation.receipts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ fun ReceiptsScreen(user: User, lang: String) {
     var receiptsList by remember { mutableStateOf(mutableListOf<Receipt>()) }
 
     var selectedCategory by remember { mutableStateOf("fuel") } // "fuel" veya "meal"
+    var showChart by remember { mutableStateOf(false) } // Liste / Grafik görünümü
     var showScanDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var exportFormat by remember { mutableStateOf<String?>(null) } // seçilen biçim → Aç/İndir adımı
@@ -55,33 +57,45 @@ fun ReceiptsScreen(user: User, lang: String) {
             selectedCategory = selectedCategory,
             lang = lang,
             canExport = canExport,
+            chartView = showChart,
             onCategorySelected = { selectedCategory = it },
             onExcelClick = { exportGeneral = false; showExportDialog = true },
             onScanClick = { showScanDialog = true }
         )
 
-        // Arama (isim veya ID)
-        ReceiptsSearchBar(query = searchQuery, onQueryChange = { searchQuery = it }, lang = lang)
+        // 2. LİSTE / GRAFİK GEÇİŞİ
+        ReceiptsViewToggle(chartView = showChart, lang = lang, onChange = { showChart = it })
 
-        // 2. FİŞ LİSTESİ
-        if (filteredReceipts.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(Localization.t("Seçili kategoriye ait fiş kaydı bulunmamaktadır.", lang), color = Color.Gray, fontSize = 14.sp)
-            }
+        if (showChart) {
+            // 3a. GRAFİK GÖRÜNÜMÜ — harcama analizi (tüm kategoriler + ay seçici)
+            ExpenseAnalyticsView(
+                receipts = receiptsList,
+                lang = lang,
+                modifier = Modifier.weight(1f)
+            )
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(filteredReceipts) { receipt ->
-                    ReceiptCard(
-                        receipt = receipt,
-                        lang = lang,
-                        onClick = { selectedReceipt = receipt }
-                    )
+            // 3b. ARAMA + FİŞ LİSTESİ
+            ReceiptsSearchBar(query = searchQuery, onQueryChange = { searchQuery = it }, lang = lang)
+
+            if (filteredReceipts.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(Localization.t("Seçili kategoriye ait fiş kaydı bulunmamaktadır.", lang), color = Color.Gray, fontSize = 14.sp)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(filteredReceipts) { receipt ->
+                        ReceiptCard(
+                            receipt = receipt,
+                            lang = lang,
+                            onClick = { selectedReceipt = receipt }
+                        )
+                    }
                 }
             }
         }
@@ -163,5 +177,45 @@ fun ReceiptsScreen(user: User, lang: String) {
             },
             containerColor = Color.White
         )
+    }
+}
+
+/** Fişler ekranında Liste / Grafik görünümü seçici. */
+@Composable
+private fun ReceiptsViewToggle(
+    chartView: Boolean,
+    lang: String,
+    onChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Button(
+            onClick = { onChange(false) },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (!chartView) MaterialTheme.colorScheme.primary else Color(0xFF37474F)
+            )
+        ) {
+            Text(
+                if (lang == "en") "List" else "Liste",
+                fontWeight = if (!chartView) FontWeight.Bold else FontWeight.Normal
+            )
+        }
+        Button(
+            onClick = { onChange(true) },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (chartView) MaterialTheme.colorScheme.primary else Color(0xFF37474F)
+            )
+        ) {
+            Text(
+                if (lang == "en") "Chart" else "Grafik",
+                fontWeight = if (chartView) FontWeight.Bold else FontWeight.Normal
+            )
+        }
     }
 }

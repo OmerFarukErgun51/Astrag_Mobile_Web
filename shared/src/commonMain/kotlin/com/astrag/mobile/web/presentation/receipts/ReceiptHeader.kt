@@ -22,6 +22,7 @@ fun ReceiptsHeader(
     selectedCategory: String, // "fuel" veya "meal"
     lang: String,
     canExport: Boolean, // İndirme butonu sadece yönetici/İK/mühendiste görünür
+    chartView: Boolean, // Grafik görünümünde kategori sekmeleri + tara/dışa-aktar gizlenir
     onCategorySelected: (String) -> Unit,
     onExcelClick: () -> Unit,
     onScanClick: () -> Unit
@@ -40,7 +41,8 @@ fun ReceiptsHeader(
                 color = Color.White
             )
 
-            Row(
+            // Grafik görünümünde fiş ekleme/dışa aktarma butonları gizli (bunlar listeye aittir)
+            if (!chartView) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -76,8 +78,8 @@ fun ReceiptsHeader(
             }
         }
 
-        // KATEGORİ TAB'LERİ (YAKIT / YEMEK)
-        Row(
+        // KATEGORİ TAB'LERİ (YAKIT / YEMEK) — yalnız liste görünümünde
+        if (!chartView) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xFF262626), RoundedCornerShape(8.dp))
