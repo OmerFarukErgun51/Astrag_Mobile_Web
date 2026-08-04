@@ -145,23 +145,43 @@ fun NotificationsPanel(
                         )
                     }
                 } else {
+                    val leaveNotifs = notifications.filter { it.category != "worker" }
+                    val workerNotifs = notifications.filter { it.category == "worker" }
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(notifications) { n ->
-                            NotificationRow(
-                                n = n,
-                                isAdmin = isAdmin,
-                                lang = lang,
-                                onClick = { onNotificationClick(n) },
-                                onDelete = { onDelete(n) }
-                            )
+                        if (leaveNotifs.isNotEmpty()) {
+                            item { NotifCategoryHeader(Localization.t("İzinler", lang), Color(0xFFFFA726)) }
+                            items(leaveNotifs) { n ->
+                                NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
+                                    onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
+                            }
+                        }
+                        if (workerNotifs.isNotEmpty()) {
+                            item { NotifCategoryHeader(Localization.t("Çalışanlar", lang), Color(0xFF26C6DA)) }
+                            items(workerNotifs) { n ->
+                                NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
+                                    onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** Bildirim grubu başlığı ("İzinler" / "Çalışanlar") — renkli nokta + etiket. */
+@Composable
+private fun NotifCategoryHeader(title: String, accent: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(8.dp).background(accent, CircleShape))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent)
     }
 }
 
@@ -193,6 +213,18 @@ private fun NotificationRow(
             Color(0xFFC62828),
             nameRank,
             "${Localization.t("Onayın reddedildi", lang)} • $reasonPart"
+        )
+        "worker_new" -> Triple(
+            Color(0xFF26C6DA),
+            n.workerName,
+            Localization.t("Yeni çalışan • onay bekliyor", lang) +
+                (if (n.dateRange.isNotBlank()) " • ID: ${n.dateRange}" else "")
+        )
+        "worker_approved" -> Triple(
+            Color(0xFF2E7D32),
+            nameRank,
+            "${Localization.t("Katıldı", lang)} • ${Localization.t("Onaylayan", lang)}: ${n.actorName}" +
+                (if (n.actorRole.isNotBlank()) " • ${roleNameTr(n.actorRole, lang)}" else "")
         )
         else -> Triple(
             Color(0xFFC62828),

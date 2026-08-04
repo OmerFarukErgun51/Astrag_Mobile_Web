@@ -102,6 +102,23 @@ fun App() {
                         usersRepo.saveUser(toSave) { _, _ -> }
                         // Anında görünsün diye iyimser ekleme; dinleyici sonra buluttan senkronlar.
                         registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + toSave
+                        // Kurucu değilse: onay bekleyen yeni çalışan → yetkililere bildirim düşür.
+                        if (!isFounder) {
+                            notifCounter += 1
+                            notifications = listOf(
+                                AppNotification(
+                                    id = "ntf_$notifCounter",
+                                    leaveId = user.email.lowercase(),
+                                    kind = "worker_new",
+                                    recipientName = "",
+                                    workerName = "${user.name} ${user.surname}".trim(),
+                                    workerRole = "",
+                                    dateRange = user.shortId,
+                                    message = "",
+                                    category = "worker"
+                                )
+                            ) + notifications
+                        }
                         currentUser = toSave.copy(workspaceId = "w_astrag")
                     },
                     onLoginSuccess = { user ->
@@ -145,9 +162,13 @@ fun App() {
                 //  - Sonuç bildirimi (approved/rejected) talep sahibine (recipientName) gider.
                 val notifIsAdmin = canManageWorkers(currentUser!!.role) // panel bilgi amaçlı
                 val myNotifications = notifications.filter { n ->
-                    when (n.kind) {
-                        "request" -> canApproveLeaveOf(currentUser!!.role, n.workerRole)
-                        else -> n.recipientName == currentUser!!.name
+                    when (n.category) {
+                        // Çalışan bildirimleri: Çalışanlar sekmesini görebilen roller (yönetici/İK/mühendis).
+                        "worker" -> canManageWorkers(currentUser!!.role)
+                        else -> when (n.kind) {
+                            "request" -> canApproveLeaveOf(currentUser!!.role, n.workerRole)
+                            else -> n.recipientName == currentUser!!.name
+                        }
                     }
                 }
                 val unreadCount = myNotifications.count { !it.read }
@@ -388,6 +409,27 @@ fun App() {
                                             if (it.email.equals(person.email, ignoreCase = true))
                                                 it.copy(role = role, workspaceStatus = "approved") else it
                                         }
+                                        // Bekleyen "yeni çalışan" bildirimini kaldır, "onaylandı" bildirimi düşür.
+                                        val emailKey = person.email.lowercase()
+                                        val withoutNew = notifications.filterNot {
+                                            it.category == "worker" && it.kind == "worker_new" && it.leaveId == emailKey
+                                        }
+                                        notifCounter += 1
+                                        notifications = listOf(
+                                            AppNotification(
+                                                id = "ntf_$notifCounter",
+                                                leaveId = emailKey,
+                                                kind = "worker_approved",
+                                                recipientName = "",
+                                                workerName = "${person.name} ${person.surname}".trim(),
+                                                workerRole = role,
+                                                dateRange = person.shortId,
+                                                message = "",
+                                                category = "worker",
+                                                actorName = currentUser!!.name,
+                                                actorRole = currentUser!!.role
+                                            )
+                                        ) + withoutNew
                                     },
                                     onDelete = { person ->
                                         // Firestore'dan sil; canlı dinleyici listeyi güncelleyecek.
@@ -437,8 +479,8 @@ fun App() {
                         notifications = myNotifications,
                         isAdmin = notifIsAdmin,
                         lang = currentLanguage,
-                        onNotificationClick = {
-                            activeTab = ScreenTab.LEAVES
+                        onNotificationClick = { n ->
+                            activeTab = if (n.category == "worker") ScreenTab.WORKERS else ScreenTab.LEAVES
                             markMyNotificationsRead()
                             showNotifications = false
                         },
