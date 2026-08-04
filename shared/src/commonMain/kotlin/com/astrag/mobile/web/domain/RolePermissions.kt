@@ -59,6 +59,24 @@ fun canManageLeaveOf(viewerRole: String, requesterRole: String): Boolean =
     canManageLeaves(viewerRole) && roleLevel(requesterRole) < roleLevel(viewerRole)
 
 /**
+ * İzin GÖRÜNÜRLÜĞÜ (kesin matris — onay/ret yetkisinden ayrı):
+ *  - İşçi / Formen: yalnız KENDİ izinleri.
+ *  - Mühendis: kendi + işçi + formen (başka mühendisi GÖRMEZ).
+ *  - İK: kendi + mühendis + formen + işçi.
+ *  - Yönetici: TÜM kullanıcıların izinleri.
+ * Kendi talebi her zaman görünür (isOwn).
+ */
+fun canSeeLeaveOf(viewerRole: String, requesterRole: String, isOwn: Boolean): Boolean {
+    if (isOwn) return true
+    return when (viewerRole) {
+        "manager" -> true
+        "hr" -> requesterRole == "engineer" || requesterRole == "foreman" || requesterRole == "worker"
+        "engineer" -> requesterRole == "foreman" || requesterRole == "worker"
+        else -> false // işçi / formen: yalnız kendi
+    }
+}
+
+/**
  * Çalışanlar listesinde bir kullanıcının görebileceği kişiler:
  * - Yönetici kayıtları asla gösterilmez (herkese gizli).
  * - Onay bekleyenler (rolü atanmamış) tüm yetkili rollere görünür.

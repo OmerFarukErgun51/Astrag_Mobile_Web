@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.canManageLeaveOf
+import com.astrag.mobile.web.domain.canSeeLeaveOf
 import com.astrag.mobile.web.domain.canSeeLeaveCalendar
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.navigation.Localization
@@ -53,10 +54,10 @@ fun LeavesScreen(
     // Platforma özel dışa aktarıcı (Aç = görüntüle, İndir = İndirilenler klasörü)
     val exporter = rememberLeaveExporter { _, message -> if (message.isNotBlank()) exportMessage = message }
 
-    // Rol bazlı görünürlük: kendi talebi + yönetebildiği (kendinden düşük seviye) talepler.
-    // İşçi/formen yalnız kendi talebini görür; mühendis işçi+formen; İK+altı; yönetici tümü.
+    // Rol bazlı görünürlük (kesin matris): işçi/formen sadece kendi; mühendis kendi+işçi+formen;
+    // İK kendi+mühendis+formen+işçi; yönetici TÜM kullanıcılar.
     val visibleRequests = requests.filter { request ->
-        request.workerName == user.name || canManageLeaveOf(user.role, request.role)
+        canSeeLeaveOf(user.role, request.role, isOwn = request.workerName == user.name)
     }
     // Arama filtresi (Kapsam dışı kalmaması için Column dışındadır)
     val filteredList = visibleRequests.filter { request ->
