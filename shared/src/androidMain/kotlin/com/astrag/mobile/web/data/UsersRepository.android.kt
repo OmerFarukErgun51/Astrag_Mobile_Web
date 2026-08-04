@@ -82,6 +82,37 @@ actual fun rememberUsersRepository(): UsersRepository {
                     .delete()
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+            migrateUser = { oldEmail, newUser, onDone ->
+                val oldId = oldEmail.lowercase()
+                val newId = newUser.email.lowercase()
+                // Eski kaydı oku (kayıt tarihini korumak için), sonra yeni dokümanı yaz.
+                db.collection(USERS).document(oldId).get()
+                    .addOnSuccessListener { oldDoc ->
+                        val data = hashMapOf(
+                            "uid" to newUser.uid,
+                            "shortId" to newUser.shortId,
+                            "email" to newUser.email,
+                            "name" to newUser.name,
+                            "surname" to newUser.surname,
+                            "role" to newUser.role,
+                            "phone" to newUser.phone,
+                            "status" to (newUser.workspaceStatus ?: "approved"),
+                            // Orijinal kayıt tarihini koru; yoksa şimdiki zamanı kullan.
+                            "createdAt" to (oldDoc.getTimestamp("createdAt") ?: FieldValue.serverTimestamp())
+                        )
+                        db.collection(USERS).document(newId)
+                            .set(data)
+                            .addOnSuccessListener {
+                                // Yeni kayıt yazıldı; eski kaydı sil.
+                                db.collection(USERS).document(oldId)
+                                    .delete()
+                                    .addOnSuccessListener { onDone(true, null) }
+                                    .addOnFailureListener { e -> onDone(false, e.message) }
+                            }
+                            .addOnFailureListener { e -> onDone(false, e.message) }
+                    }
+                    .addOnFailureListener { e -> onDone(false, e.message) }
             }
         )
     }

@@ -15,7 +15,10 @@ class UsersRepository(
     val setStatus: (email: String, status: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Onay: durumu "approved" yapar ve rolü atar (kayıt tarihi/kısa ID bozulmaz).
     val approveUser: (email: String, role: String, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val deleteUser: (email: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    val deleteUser: (email: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Hesap taşıma: mevcut profili (rol/onay/kısa ID/kayıt tarihi) yeni e-postaya taşır,
+    // eski kaydı otomatik siler. newUser yeni e-posta ve yeni uid'i taşır.
+    val migrateUser: (oldEmail: String, newUser: User, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable

@@ -347,9 +347,31 @@ fun App() {
                                     user = currentUser!!,
                                     currentLanguage = currentLanguage,
                                     onLanguageChange = { currentLanguage = it },
-                                    onSwitchAccount = {
-                                        currentUser = null
-                                        activeTab = ScreenTab.DASHBOARD
+                                    // Hesap değiştir: oturumu kapatmadan profili yeni Google hesabına taşı.
+                                    onSwitchAccount = { newEmail, newUid, onResult ->
+                                        val cu = currentUser
+                                        when {
+                                            cu == null -> onResult(false, null)
+                                            newEmail.equals(cu.email, ignoreCase = true) ->
+                                                onResult(false, "Zaten bu hesaptasın.")
+                                            registeredUsers.any { it.email.equals(newEmail, ignoreCase = true) } ->
+                                                onResult(false, "Bu Google hesabı zaten sistemde kayıtlı. Farklı bir hesap seç.")
+                                            else -> {
+                                                val migrated = cu.copy(
+                                                    username = newEmail.substringBefore("@"),
+                                                    email = newEmail,
+                                                    uid = newUid
+                                                )
+                                                usersRepo.migrateUser(cu.email, migrated) { ok, msg ->
+                                                    if (ok) {
+                                                        registeredUsers = registeredUsers
+                                                            .filterNot { it.email.equals(cu.email, ignoreCase = true) } + migrated
+                                                        currentUser = migrated
+                                                    }
+                                                    onResult(ok, msg)
+                                                }
+                                            }
+                                        }
                                     }
                                 )
                             }

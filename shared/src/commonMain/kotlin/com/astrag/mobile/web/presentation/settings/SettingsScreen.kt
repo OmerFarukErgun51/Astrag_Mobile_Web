@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.presentation.auth.rememberGoogleAuthClient
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
@@ -26,7 +27,8 @@ fun SettingsScreen(
     user: User,
     currentLanguage: String,
     onLanguageChange: (String) -> Unit,
-    onSwitchAccount: () -> Unit
+    // Yeni Google hesabı seçilince çağrılır; App profili taşır, sonucu geri bildirir.
+    onSwitchAccount: (newEmail: String, newUid: String, onResult: (Boolean, String?) -> Unit) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -164,35 +166,32 @@ fun SettingsScreen(
             }
         }
 
-        // 3. HESAP KARTI (hesap değiştir)
-        var showSwitchConfirm by remember { mutableStateOf(false) }
+        // 3. HESAP KARTI (hesap değiştir — oturum kapatmadan profili yeni hesaba taşır)
+        var switching by remember { mutableStateOf(false) }
+        var statusMsg by remember { mutableStateOf<String?>(null) }
+        var statusIsError by remember { mutableStateOf(false) }
 
-        if (showSwitchConfirm) {
-            AlertDialog(
-                onDismissRequest = { showSwitchConfirm = false },
-                title = { Text(if (currentLanguage == "en") "Switch account" else "Hesap Değiştir") },
-                text = {
-                    Text(
-                        if (currentLanguage == "en")
-                            "You will be signed out and returned to the login screen. Sign in with the Google account you want to use."
-                        else
-                            "Oturumun kapatılıp giriş ekranına döneceksin. Kullanmak istediğin Google hesabıyla tekrar giriş yap."
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { showSwitchConfirm = false; onSwitchAccount() }) {
-                        Text(
-                            if (currentLanguage == "en") "Switch" else "Değiştir",
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showSwitchConfirm = false }) {
-                        Text(if (currentLanguage == "en") "Cancel" else "İptal")
+        // Yeni Google hesabı seçilince: App'e taşı, sonucu göster.
+        val googleAuth = rememberGoogleAuthClient { authUser, error ->
+            when {
+                error != null -> {
+                    switching = false
+                    statusIsError = true
+                    statusMsg = error
+                }
+                authUser != null -> {
+                    onSwitchAccount(authUser.email, authUser.uid) { ok, msg ->
+                        switching = false
+                        statusIsError = !ok
+                        statusMsg = if (ok) {
+                            if (currentLanguage == "en") "Account switched: ${authUser.email}"
+                            else "Hesap değiştirildi: ${authUser.email}"
+                        } else {
+                            msg ?: (if (currentLanguage == "en") "Could not switch account." else "Hesap değiştirilemedi.")
+                        }
                     }
                 }
-            )
+            }
         }
 
         Card(
@@ -215,20 +214,42 @@ fun SettingsScreen(
 
                 Text(
                     text = if (currentLanguage == "en")
-                        "Switching account signs you out and lets you log in with another Google account. Your records are always kept in the cloud."
+                        "Pick another Google account to move your profile (role and approval are kept). Your old login record is deleted automatically. You stay logged in."
                     else
-                        "Hesap değiştirince çıkış yapılır ve başka bir Google hesabıyla giriş yapabilirsin. Kayıtların her zaman bulutta tutulur.",
+                        "Profilini taşımak için başka bir Google hesabı seç (rolün ve onayın korunur). Eski giriş kaydın otomatik silinir. Oturumun açık kalır.",
                     fontSize = 12.sp,
                     color = Color.Gray
                 )
 
+                if (statusMsg != null) {
+                    Text(
+                        text = statusMsg!!,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (statusIsError) MaterialTheme.colorScheme.error else Color(0xFF66BB6A)
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
-                    onClick = { showSwitchConfirm = true },
+                    onClick = {
+                        statusMsg = null
+                        switching = true
+                        googleAuth.signIn()
+                    },
+                    enabled = !switching,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F))
                 ) {
+                    if (switching) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
                     Text(
                         if (currentLanguage == "en") "Switch Account" else "Hesap Değiştir",
                         fontWeight = FontWeight.Bold
