@@ -15,6 +15,8 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
@@ -69,52 +71,67 @@ actual fun rememberReceiptExporter(
     onResult: (Boolean, String) -> Unit
 ): ReceiptExporter {
     val context = LocalContext.current
+    // UI'a (startActivity + onResult) ana iş parçacığından dokunmak için
+    val mainHandler = Handler(Looper.getMainLooper())
 
     return ReceiptExporter(
-        // AÇ: o tarihin AYNI isimli dosyasını güncel içerikle üzerine yazıp görüntüleyicide açar (klon yok)
+        // AÇ: dosyayı ARKA PLANDA üretir (çok fişli/fotoğraflı PDF main thread'i dondurup ANR
+        // yaratıyordu), sonra ana iş parçacığında görüntüleyicide açar. Aynı isimli dosya → klon yok.
         open = open@{ receipts, categoryLabel, format ->
             if (receipts.isEmpty()) { onResult(false, "Dışa aktarılacak fiş bulunmuyor."); return@open }
-            try {
-                val dir = File(context.cacheDir, "export").apply { mkdirs() }
-                val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                val ext = if (format == "pdf") ".pdf" else ".xlsx"
-                val mime = if (format == "pdf") "application/pdf" else XLSX_MIME
-                val file = File(dir, "${today}_Astrag_$categoryLabel$ext") // sabit ad → üzerine yazılır, klon yok
-                if (format == "pdf") writeReceiptsPdf(file, receipts, categoryLabel) else writeReceiptsXlsx(file, receipts)
+            Thread {
+                try {
+                    val dir = File(context.cacheDir, "export").apply { mkdirs() }
+                    val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
+                    val ext = if (format == "pdf") ".pdf" else ".xlsx"
+                    val mime = if (format == "pdf") "application/pdf" else XLSX_MIME
+                    val file = File(dir, "${today}_Astrag_$categoryLabel$ext") // sabit ad → üzerine yazılır
+                    if (format == "pdf") writeReceiptsPdf(file, receipts, categoryLabel) else writeReceiptsXlsx(file, receipts)
 
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, mime)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                })
-                onResult(true, "") // görüntüleyici açıldı — bildirim gösterme
-            } catch (e: ActivityNotFoundException) {
-                onResult(false, if (format == "pdf") "PDF açacak bir uygulama bulunamadı."
-                    else "Excel (.xlsx) açacak bir uygulama bulunamadı. Google E-Tablolar gibi bir uygulama yükleyin.")
-            } catch (e: Exception) {
-                onResult(false, e.message ?: "Dosya açılamadı.")
-            }
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    mainHandler.post {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, mime)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            })
+                            onResult(true, "") // görüntüleyici açıldı — bildirim gösterme
+                        } catch (e: ActivityNotFoundException) {
+                            onResult(false, if (format == "pdf") "PDF açacak bir uygulama bulunamadı."
+                                else "Excel (.xlsx) açacak bir uygulama bulunamadı. Google E-Tablolar gibi bir uygulama yükleyin.")
+                        } catch (e: Exception) {
+                            onResult(false, e.message ?: "Dosya açılamadı.")
+                        }
+                    }
+                } catch (e: Exception) {
+                    mainHandler.post { onResult(false, e.message ?: "Dosya oluşturulamadı.") }
+                }
+            }.start()
         },
-        // İNDİR: telefonun İndirilenler klasörüne kaydeder; aynı gün tekrarında (1),(2) klonlar
+        // İNDİR: dosyayı ARKA PLANDA üretir ve İndirilenler klasörüne kaydeder; sonuç ana iş parçacığında.
         download = download@{ receipts, categoryLabel, format ->
             if (receipts.isEmpty()) { onResult(false, "Dışa aktarılacak fiş bulunmuyor."); return@download }
-            try {
-                val dir = File(context.cacheDir, "export").apply { mkdirs() }
-                val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                val ext = if (format == "pdf") ".pdf" else ".xlsx"
-                val mime = if (format == "pdf") "application/pdf" else XLSX_MIME
-                val displayName = "${today}_Astrag_$categoryLabel$ext"
-                val tmp = File(dir, displayName)
-                if (format == "pdf") writeReceiptsPdf(tmp, receipts, categoryLabel) else writeReceiptsXlsx(tmp, receipts)
+            Thread {
+                try {
+                    val dir = File(context.cacheDir, "export").apply { mkdirs() }
+                    val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
+                    val ext = if (format == "pdf") ".pdf" else ".xlsx"
+                    val mime = if (format == "pdf") "application/pdf" else XLSX_MIME
+                    val displayName = "${today}_Astrag_$categoryLabel$ext"
+                    val tmp = File(dir, displayName)
+                    if (format == "pdf") writeReceiptsPdf(tmp, receipts, categoryLabel) else writeReceiptsXlsx(tmp, receipts)
 
-                val saved = saveToDownloads(context, tmp, displayName, mime)
-                tmp.delete() // geçici cache dosyasını temizle
+                    val saved = saveToDownloads(context, tmp, displayName, mime)
+                    tmp.delete() // geçici cache dosyasını temizle
 
-                onResult(true, if (format == "pdf") "PDF İndirilenler klasörüne indirildi → $saved"
-                    else "Excel İndirilenler klasörüne indirildi → $saved")
-            } catch (e: Exception) {
-                onResult(false, e.message ?: "İndirme sırasında hata oluştu.")
-            }
+                    mainHandler.post {
+                        onResult(true, if (format == "pdf") "PDF İndirilenler klasörüne indirildi → $saved"
+                            else "Excel İndirilenler klasörüne indirildi → $saved")
+                    }
+                } catch (e: Exception) {
+                    mainHandler.post { onResult(false, e.message ?: "İndirme sırasında hata oluştu.") }
+                }
+            }.start()
         }
     )
 }
@@ -276,7 +293,8 @@ private fun writeReceiptsPdf(out: File, receipts: List<Receipt>, categoryLabel: 
     y += 44
 
     for ((i, r) in receipts.withIndex()) {
-        val photo = if (r.photoPath.isNotBlank()) decodeUprightBitmap(r.photoPath, 2) else null
+        // PDF küçük resmi ~150px geniş; daha çok küçült (sample 4) → bellek/zaman düşer, ANR önlenir.
+        val photo = if (r.photoPath.isNotBlank()) decodeUprightBitmap(r.photoPath, 4) else null
 
         val photoW = 150f
         val photoH = if (photo != null && photo.width > 0) photoW * photo.height / photo.width else 0f
@@ -299,6 +317,7 @@ private fun writeReceiptsPdf(out: File, receipts: List<Receipt>, categoryLabel: 
         if (photo != null) {
             val left = pageW - margin - photoW
             canvas.drawBitmap(photo, null, RectF(left, y, left + photoW, y + photoH), null)
+            photo.recycle() // çizildi → belleği hemen bırak (çok fişli Genel PDF'te birikmesin)
         }
 
         y += blockH
