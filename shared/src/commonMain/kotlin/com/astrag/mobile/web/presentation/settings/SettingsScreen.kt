@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
@@ -23,11 +25,13 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 fun SettingsScreen(
     user: User,
     currentLanguage: String,
-    onLanguageChange: (String) -> Unit
+    onLanguageChange: (String) -> Unit,
+    onSwitchAccount: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -156,6 +160,79 @@ fun SettingsScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (currentLanguage == "en") "User Role:" else "Kullanıcı Rolü:", fontSize = 13.sp, color = Color.Gray)
                     Text(user.role.uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFA726))
+                }
+            }
+        }
+
+        // 3. HESAP KARTI (hesap değiştir)
+        var showSwitchConfirm by remember { mutableStateOf(false) }
+
+        if (showSwitchConfirm) {
+            AlertDialog(
+                onDismissRequest = { showSwitchConfirm = false },
+                title = { Text(if (currentLanguage == "en") "Switch account" else "Hesap Değiştir") },
+                text = {
+                    Text(
+                        if (currentLanguage == "en")
+                            "You will be signed out and returned to the login screen. Sign in with the Google account you want to use."
+                        else
+                            "Oturumun kapatılıp giriş ekranına döneceksin. Kullanmak istediğin Google hesabıyla tekrar giriş yap."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showSwitchConfirm = false; onSwitchAccount() }) {
+                        Text(
+                            if (currentLanguage == "en") "Switch" else "Değiştir",
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSwitchConfirm = false }) {
+                        Text(if (currentLanguage == "en") "Cancel" else "İptal")
+                    }
+                }
+            )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
+            border = BorderStroke(1.dp, Color(0xFF333333))
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (currentLanguage == "en") "Account" else "Hesap",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (currentLanguage == "en") "Signed in as:" else "Giriş yapılan:", fontSize = 13.sp, color = Color.Gray)
+                    Text(user.email, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+
+                Text(
+                    text = if (currentLanguage == "en")
+                        "Switching account signs you out and lets you log in with another Google account. Your records are always kept in the cloud."
+                    else
+                        "Hesap değiştirince çıkış yapılır ve başka bir Google hesabıyla giriş yapabilirsin. Kayıtların her zaman bulutta tutulur.",
+                    fontSize = 12.sp,
+                    color = Color.Gray
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = { showSwitchConfirm = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F))
+                ) {
+                    Text(
+                        if (currentLanguage == "en") "Switch Account" else "Hesap Değiştir",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

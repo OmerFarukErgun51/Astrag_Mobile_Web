@@ -17,15 +17,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.assignableRolesFor
+import com.astrag.mobile.web.domain.canDeleteWorkers
+import com.astrag.mobile.web.domain.visiblePeopleFor
 import com.astrag.mobile.web.presentation.navigation.Localization
-
-private val assignableRoles = listOf(
-    "worker" to "İşçi",
-    "foreman" to "Formen",
-    "engineer" to "Mühendis",
-    "hr" to "İK",
-    "manager" to "Yönetici"
-)
 
 private fun roleName(role: String): String = when (role) {
     "manager" -> "Yönetici"
@@ -48,7 +43,13 @@ fun WorkersScreen(
 ) {
     var searchQuery by remember { mutableStateOf("") }
 
-    val filtered = people.filter { p ->
+    // Önce rol bazlı görünürlük: kullanıcı yalnızca yetkisi dahilindekileri görür.
+    val visible = visiblePeopleFor(user, people)
+    // Bu kullanıcının onay sırasında atayabileceği roller (etiketleriyle).
+    val assignable = assignableRolesFor(user.role).map { it to roleName(it) }
+    val canDelete = canDeleteWorkers(user.role)
+
+    val filtered = visible.filter { p ->
         fullName(p).contains(searchQuery, ignoreCase = true) ||
             p.email.contains(searchQuery, ignoreCase = true) ||
             p.shortId.contains(searchQuery, ignoreCase = true) ||
@@ -76,8 +77,8 @@ fun WorkersScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (people.isEmpty())
-                        Localization.t("Henüz kayıtlı çalışan yok.", lang)
+                    text = if (visible.isEmpty())
+                        Localization.t("Henüz görüntülenecek çalışan yok.", lang)
                     else Localization.t("Aranan kriterlere uygun çalışan bulunamadı.", lang),
                     color = Color.Gray,
                     fontSize = 14.sp
@@ -92,6 +93,8 @@ fun WorkersScreen(
                     PersonCard(
                         person = person,
                         lang = lang,
+                        assignableRoles = assignable,
+                        canDelete = canDelete,
                         onApprove = { role -> onApprove(person, role) },
                         onDelete = { onDelete(person) }
                     )
@@ -105,6 +108,8 @@ fun WorkersScreen(
 private fun PersonCard(
     person: User,
     lang: String,
+    assignableRoles: List<Pair<String, String>>,
+    canDelete: Boolean,
     onApprove: (String) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -175,12 +180,14 @@ private fun PersonCard(
                         )
                     }
                 }
-                IconButton(onClick = { showConfirm = true }) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = Localization.t("Sil", lang),
-                        tint = MaterialTheme.colorScheme.error
-                    )
+                if (canDelete) {
+                    IconButton(onClick = { showConfirm = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = Localization.t("Sil", lang),
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
 

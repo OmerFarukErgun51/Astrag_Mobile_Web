@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.astrag.mobile.web.data.rememberUsersRepository
+import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.AppNotification
@@ -125,7 +126,7 @@ fun App() {
             } else {
                 val visibleTabs = ScreenTab.entries.filter { tab ->
                     when (tab) {
-                        ScreenTab.WORKERS -> currentUser!!.role == "manager" || currentUser!!.role == "hr"
+                        ScreenTab.WORKERS -> canManageWorkers(currentUser!!.role)
                         else -> true
                     }
                 }
@@ -345,7 +346,11 @@ fun App() {
                                 ScreenTab.SETTINGS -> SettingsScreen(
                                     user = currentUser!!,
                                     currentLanguage = currentLanguage,
-                                    onLanguageChange = { currentLanguage = it }
+                                    onLanguageChange = { currentLanguage = it },
+                                    onSwitchAccount = {
+                                        currentUser = null
+                                        activeTab = ScreenTab.DASHBOARD
+                                    }
                                 )
                             }
                         }

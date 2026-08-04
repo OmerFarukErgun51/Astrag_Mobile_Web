@@ -1,0 +1,59 @@
+package com.astrag.mobile.web.domain
+
+import com.astrag.mobile.web.domain.model.User
+
+/**
+ * Rol tabanlı yetki kuralları — tek kaynak.
+ *
+ * Hiyerarşi (büyük sayı = daha yetkili):
+ *   yönetici(5) > İK(4) > mühendis(3) > formen(2) > işçi(1) > atanmadı(0)
+ *
+ * Genel kural: bir kullanıcı yalnızca KENDİNDEN DÜŞÜK seviyedekileri görür/yönetir.
+ * Yönetici kayıtları ise Çalışanlar listesinde HİÇ KİMSEYE gösterilmez (Firestore'da durur).
+ */
+private fun roleLevel(role: String): Int = when (role) {
+    "manager" -> 5
+    "hr" -> 4
+    "engineer" -> 3
+    "foreman" -> 2
+    "worker" -> 1
+    else -> 0 // atanmadı / onay bekliyor
+}
+
+/** Çalışanlar sekmesini görebilen roller. */
+fun canManageWorkers(role: String): Boolean =
+    role == "manager" || role == "hr" || role == "engineer"
+
+/** Onay verebilen roller (sekmeyi görenlerle aynı). */
+fun canApproveWorkers(role: String): Boolean = canManageWorkers(role)
+
+/** Silme yetkisi olan roller (yönetici, İK ve mühendis silebilir). */
+fun canDeleteWorkers(role: String): Boolean = canManageWorkers(role)
+
+/**
+ * Bir kullanıcının onay/atama sırasında verebileceği roller.
+ * - Yönetici: hepsi
+ * - İK: mühendise kadar (işçi, formen, mühendis)
+ * - Mühendis: işçi, formen
+ */
+fun assignableRolesFor(role: String): List<String> = when (role) {
+    "manager" -> listOf("worker", "foreman", "engineer", "hr", "manager")
+    "hr" -> listOf("worker", "foreman", "engineer")
+    "engineer" -> listOf("worker", "foreman")
+    else -> emptyList()
+}
+
+/**
+ * Çalışanlar listesinde bir kullanıcının görebileceği kişiler:
+ * - Yönetici kayıtları asla gösterilmez (herkese gizli).
+ * - Onay bekleyenler (rolü atanmamış) tüm yetkili rollere görünür.
+ * - Aksi halde yalnızca kendinden düşük seviyedekiler görünür.
+ */
+fun visiblePeopleFor(viewer: User, people: List<User>): List<User> {
+    val viewerLevel = roleLevel(viewer.role)
+    return people.filter { p ->
+        if (p.role == "manager") return@filter false // yönetici her zaman gizli
+        val isPending = p.workspaceStatus == "pending" || p.role.isBlank()
+        isPending || roleLevel(p.role) < viewerLevel
+    }
+}
