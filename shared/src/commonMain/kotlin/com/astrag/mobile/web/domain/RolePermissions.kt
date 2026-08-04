@@ -91,8 +91,12 @@ fun canApproveLeaveOf(viewerRole: String, requesterRole: String): Boolean = when
  *  - İK: mühendisin onayını iptal edebilir.
  *  - Mühendis: kimseninkini iptal edemez.
  */
-fun canOverrideApproval(viewerRole: String, approverRole: String): Boolean =
-    roleLevel(viewerRole) > roleLevel(approverRole)
+fun canOverrideApproval(viewerRole: String, approverRole: String): Boolean {
+    // Onaylayan bilinmiyorsa (eski kayıt) iptal yok — aynı rütbe koruması güvenli tarafta kalsın.
+    if (approverRole.isBlank()) return false
+    // Yalnız KESİN üst rütbe iptal edebilir; aynı rütbe (mühendis↔mühendis) karışamaz.
+    return roleLevel(viewerRole) > roleLevel(approverRole)
+}
 
 /**
  * İzin GÖRÜNÜRLÜĞÜ (kesin matris — onay/ret yetkisinden ayrı):
