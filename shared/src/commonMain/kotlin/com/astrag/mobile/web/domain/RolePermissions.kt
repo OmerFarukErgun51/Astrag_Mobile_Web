@@ -11,6 +11,16 @@ import com.astrag.mobile.web.domain.model.User
  * Genel kural: bir kullanıcı yalnızca KENDİNDEN DÜŞÜK seviyedekileri görür/yönetir.
  * Yönetici kayıtları ise Çalışanlar listesinde HİÇ KİMSEYE gösterilmez (Firestore'da durur).
  */
+/** Rolün ekranda gösterilecek adı (Türkçe/İngilizce). Ham "manager" yerine "Yönetici" vb. */
+fun roleDisplayName(role: String, lang: String = "tr"): String = when (role) {
+    "manager" -> if (lang == "en") "Manager" else "Yönetici"
+    "hr" -> if (lang == "en") "HR" else "İK"
+    "engineer" -> if (lang == "en") "Engineer" else "Mühendis"
+    "foreman" -> if (lang == "en") "Foreman" else "Formen"
+    "worker" -> if (lang == "en") "Worker" else "İşçi"
+    else -> if (lang == "en") "Unassigned" else "Atanmadı"
+}
+
 private fun roleLevel(role: String): Int = when (role) {
     "manager" -> 5
     "hr" -> 4

@@ -29,6 +29,15 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.AppNotification
 import com.astrag.mobile.web.presentation.navigation.Localization
 
+private fun roleNameTr(role: String, lang: String): String = when (role) {
+    "manager" -> if (lang == "en") "Manager" else "Yönetici"
+    "hr" -> if (lang == "en") "HR" else "İK"
+    "engineer" -> if (lang == "en") "Engineer" else "Mühendis"
+    "foreman" -> if (lang == "en") "Foreman" else "Formen"
+    "worker" -> if (lang == "en") "Worker" else "İşçi"
+    else -> if (lang == "en") "Unassigned" else "Atanmadı"
+}
+
 /**
  * Sağdan açılan bildirim yan sekmesi (popup değil, kayan panel).
  * Okunmamışlar vurgulanır; panel açılınca okundu sayılır. Her bildirim tek tek silinebilir.
@@ -164,27 +173,31 @@ private fun NotificationRow(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    // Başlık her zaman izni ALAN kişinin adı + rütbesi; alt satır durum + tarih/sebep.
+    val nameRank = if (n.workerRole.isNotBlank())
+        "${n.workerName} • ${roleNameTr(n.workerRole, lang)}" else n.workerName
+    val reasonPart = if (n.message.isNotBlank()) "${Localization.t("Sebep", lang)}: ${n.message}" else n.dateRange
+
     val (dotColor, title, subtitle) = when (n.kind) {
         "request" -> Triple(
             Color(0xFFFFA726),
-            Localization.t("Yeni izin talebi", lang),
-            "${n.workerName} • ${n.dateRange}"
+            nameRank,
+            "${Localization.t("Yeni izin talebi", lang)} • ${n.dateRange}"
         )
         "approved" -> Triple(
             Color(0xFF2E7D32),
-            Localization.t("İzin talebiniz onaylandı", lang),
-            n.dateRange
+            nameRank,
+            "${Localization.t("Onaylandı", lang)} • ${n.dateRange}"
         )
         "overturned" -> Triple(
             Color(0xFFC62828),
-            Localization.t("Onayladığın izin reddedildi", lang),
-            if (n.message.isNotBlank()) "${n.workerName} • ${Localization.t("Sebep", lang)}: ${n.message}"
-            else "${n.workerName} • ${n.dateRange}"
+            nameRank,
+            "${Localization.t("Onayın reddedildi", lang)} • $reasonPart"
         )
         else -> Triple(
             Color(0xFFC62828),
-            Localization.t("İzin talebiniz reddedildi", lang),
-            if (n.message.isNotBlank()) "${Localization.t("Sebep", lang)}: ${n.message}" else n.dateRange
+            nameRank,
+            "${Localization.t("Reddedildi", lang)} • $reasonPart"
         )
     }
 

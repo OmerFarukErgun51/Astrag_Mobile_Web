@@ -64,8 +64,10 @@ fun LeavesScreen(
                 request.workerName.contains(searchQuery, ignoreCase = true)
     }
     // Kendi izinleri ile yönettiği ekip izinleri AYRI gösterilir (aynı yerde olmasın).
-    val myRequests = filteredList.filter { it.workerName == user.name }
-    val teamRequests = filteredList.filter { it.workerName != user.name }
+    // Yönetici izin talebi açmaz → "Benim İzinlerim" bölümü HİÇ gösterilmez; her şey ekip listesinde.
+    val showMySection = user.role != "manager"
+    val myRequests = if (showMySection) filteredList.filter { it.workerName == user.name } else emptyList()
+    val teamRequests = if (showMySection) filteredList.filter { it.workerName != user.name } else filteredList
     // Takvim yalnızca EKİP izinlerini gösterir (kendi izni çakışma görünümünü kirletmesin).
     val teamCalendar = visibleRequests.filter { it.workerName != user.name }
 

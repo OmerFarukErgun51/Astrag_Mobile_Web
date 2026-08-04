@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.components.GlassCard
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.dashboard.components.ManagerPanel
@@ -53,7 +54,7 @@ fun DashboardScreen(user: User, lang: String) {
                     color = Color.White
                 )
                 Text(
-                    text = "${Localization.t("Giriş Yetkisi", lang)}: ${user.role.uppercase()}",
+                    text = "${Localization.t("Giriş Yetkisi", lang)}: ${roleDisplayName(user.role, lang)}",
                     fontSize = 12.sp,
                     color = Color(0xFFFFA726), // Premium Turuncu Vurgu
                     fontWeight = FontWeight.ExtraBold,

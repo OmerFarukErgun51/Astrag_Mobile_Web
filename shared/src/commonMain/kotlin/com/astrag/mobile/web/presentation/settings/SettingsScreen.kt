@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.components.GlassCard
 import com.astrag.mobile.web.presentation.auth.rememberGoogleAuthClient
 import com.astrag.mobile.web.presentation.navigation.Localization
@@ -158,7 +159,7 @@ fun SettingsScreen(
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (currentLanguage == "en") "User Role:" else "Kullanıcı Rolü:", fontSize = 13.sp, color = Color.Gray)
-                    Text(user.role.uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFA726))
+                    Text(roleDisplayName(user.role, currentLanguage), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFA726))
                 }
             }
         }
