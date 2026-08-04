@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
+import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.navigation.Localization
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -76,9 +77,10 @@ fun LeaveRequestDialog(
     val leaveTypes = listOf("Yıllık İzin", "Mazeret İzni", "Hastalık İzni", "Ücretsiz İzin")
     var selectedType by remember { mutableStateOf<String?>(null) }
 
-    // Başlangıç ve bitiş tarihleri kullanıcı tarafından belirlenir (varsayılan: aynı gün = 1 gün)
-    var start by remember { mutableStateOf(Triple(2026, 8, 1)) } // (yıl, ay, gün)
-    var end by remember { mutableStateOf(Triple(2026, 8, 1)) }
+    // Başlangıç ve bitiş tarihleri: varsayılan olarak BUGÜN (tek gün = 1 gün)
+    val today = remember { currentDate() }
+    var start by remember { mutableStateOf(today) } // (yıl, ay, gün)
+    var end by remember { mutableStateOf(today) }
 
     // Tür seçilmediğinde kullanılan serbest gerekçe
     var reason by remember { mutableStateOf("") }
@@ -142,24 +144,18 @@ fun LeaveRequestDialog(
                     }
                 }
 
-                // 2. BAŞLANGIÇ TARİHİ
-                SectionLabel(Localization.t("Başlangıç Tarihi", lang))
-                DateWheelPicker(
-                    monthNames = monthNames,
-                    initialYear = start.first,
-                    initialMonthIndex = start.second - 1,
-                    initialDay = start.third,
-                    onChanged = { y, mi, d -> start = Triple(y, mi + 1, d) }
+                // 2. TARİH ARALIĞI (dokunmatik takvim: başlangıca ve bitişe dokun)
+                SectionLabel(Localization.t("Tarih Aralığı", lang))
+                Text(
+                    text = Localization.t("Başlangıca, sonra bitişe dokun (tek gün için aynı güne dokun).", lang),
+                    fontSize = 11.sp,
+                    color = Color.Gray
                 )
-
-                // 3. BİTİŞ TARİHİ
-                SectionLabel(Localization.t("Bitiş Tarihi", lang))
-                DateWheelPicker(
-                    monthNames = monthNames,
-                    initialYear = end.first,
-                    initialMonthIndex = end.second - 1,
-                    initialDay = end.third,
-                    onChanged = { y, mi, d -> end = Triple(y, mi + 1, d) }
+                DateRangeCalendarPicker(
+                    lang = lang,
+                    start = start,
+                    end = end,
+                    onRangeChange = { s, e -> start = s; end = e }
                 )
 
                 // 4. TOPLAM GÜN ÖZETİ

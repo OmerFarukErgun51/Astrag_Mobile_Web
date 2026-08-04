@@ -18,6 +18,7 @@ import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.canManageLeaveOf
 import com.astrag.mobile.web.domain.canSeeLeaveCalendar
+import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
@@ -39,6 +40,8 @@ fun LeavesScreen(
     var rejectingRequest by remember { mutableStateOf<LeaveRequest?>(null) }
     // Liste / Takvim görünümü (yalnız yetkili roller takvimi görebilir)
     var calendarView by remember { mutableStateOf(false) }
+    // Aktif izni varken talep açmaya çalışınca uyarı
+    var activeLeaveWarning by remember { mutableStateOf(false) }
 
     // Header'daki "Talep Ekle" davranışı için (yönetici/İK talep açmaz, onaylar)
     val isAdmin = user.role == "manager" || user.role == "hr"
@@ -60,6 +63,20 @@ fun LeavesScreen(
         request.reason.contains(searchQuery, ignoreCase = true) ||
                 request.workerName.contains(searchQuery, ignoreCase = true)
     }
+    // Kendi izinleri ile yönettiği ekip izinleri AYRI gösterilir (aynı yerde olmasın).
+    val myRequests = filteredList.filter { it.workerName == user.name }
+    val teamRequests = filteredList.filter { it.workerName != user.name }
+    // Takvim yalnızca EKİP izinlerini gösterir (kendi izni çakışma görünümünü kirletmesin).
+    val teamCalendar = visibleRequests.filter { it.workerName != user.name }
+
+    // Tekrar talep kuralı: kendi (bekleyen/onaylı) iznin bitiş tarihi geçmeden yeni talep açılamaz.
+    val today = remember { currentDate() }
+    val todayKey = dateKey(today.first, today.second, today.third)
+    val hasActiveLeave = requests.any {
+        it.workerName == user.name &&
+                (it.status == "pending" || it.status == "approved") &&
+                it.endDate >= todayKey
+    }
 
     Column(
         modifier = Modifier
@@ -72,7 +89,9 @@ fun LeavesScreen(
             canExport = canExport,
             lang = lang,
             onExcelClick = { showExcelDialog = true },
-            onAddRequestClick = { showAddDialog = true }
+            onAddRequestClick = {
+                if (hasActiveLeave) activeLeaveWarning = true else showAddDialog = true
+            }
         )
 
         // 2. LİSTE / TAKVİM GEÇİŞİ (yalnız yönetici / İK / mühendis)
@@ -92,7 +111,7 @@ fun LeavesScreen(
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
             ) {
-                LeaveCalendar(requests = visibleRequests, lang = lang)
+                LeaveCalendar(requests = teamCalendar, lang = lang)
             }
         } else {
             // 3b. ARAMA + İZİN GEÇMİŞİ LİSTESİ
@@ -114,15 +133,47 @@ fun LeavesScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(filteredList) { request ->
-                        LeaveHistoryCard(
-                            request = request,
-                            // Onay/ret yalnız yönetebildiği (kendinden düşük seviye) talepte görünür
-                            isAdmin = canManageLeaveOf(user.role, request.role),
-                            lang = lang,
-                            onApprove = { onApprove(request) },
-                            onReject = { rejectingRequest = request } // sebep penceresini aç
-                        )
+                    // Yetkili roller: "Benim İzinlerim" ve "Ekip İzinleri" ayrı bölümler.
+                    if (showCalendarToggle) {
+                        if (myRequests.isNotEmpty()) {
+                            item {
+                                LeaveSectionHeader(if (lang == "en") "My Leaves" else "Benim İzinlerim")
+                            }
+                            items(myRequests) { request ->
+                                LeaveHistoryCard(
+                                    request = request,
+                                    isAdmin = false, // kendi talebini onaylayamaz
+                                    lang = lang,
+                                    onApprove = { onApprove(request) },
+                                    onReject = { rejectingRequest = request }
+                                )
+                            }
+                        }
+                        if (teamRequests.isNotEmpty()) {
+                            item {
+                                LeaveSectionHeader(if (lang == "en") "Team Leaves" else "Ekip İzinleri")
+                            }
+                            items(teamRequests) { request ->
+                                LeaveHistoryCard(
+                                    request = request,
+                                    isAdmin = canManageLeaveOf(user.role, request.role),
+                                    lang = lang,
+                                    onApprove = { onApprove(request) },
+                                    onReject = { rejectingRequest = request }
+                                )
+                            }
+                        }
+                    } else {
+                        // İşçi/formen: sadece kendi izinleri, bölüm başlığı olmadan.
+                        items(filteredList) { request ->
+                            LeaveHistoryCard(
+                                request = request,
+                                isAdmin = false,
+                                lang = lang,
+                                onApprove = { onApprove(request) },
+                                onReject = { rejectingRequest = request }
+                            )
+                        }
                     }
                 }
             }
@@ -155,15 +206,48 @@ fun LeavesScreen(
         )
     }
 
-    // 6. EXCEL DIŞA AKTAR — Aç (görüntüle, klon yok) / İndir (klonlu)
-    //    Tüm kişilerin izinleri aktarılır (arama filtresinden bağımsız).
-    val exportData = requests.sortedWith(compareBy({ it.workerName }, { it.startDate }))
+    // 6. EXCEL DIŞA AKTAR — kapsam role göre (fişlerdeki mantık gibi):
+    //    Yönetici: tümü / işçi+formen / sadece mühendis. Mühendis: sadece işçi+formen.
+    fun exportFor(scope: LeaveExportScope): List<LeaveRequest> {
+        val roles = leaveExportRoles(user.role, scope)
+        return requests.filter { it.role in roles }
+            .sortedWith(compareBy({ it.workerName }, { it.startDate }))
+    }
     if (showExcelDialog) {
         ExcelExportDialog(
             lang = lang,
-            onOpen = { exporter.open(exportData); showExcelDialog = false },
-            onDownload = { exporter.download(exportData); showExcelDialog = false },
+            userRole = user.role,
+            onOpen = { scope -> exporter.open(exportFor(scope)); showExcelDialog = false },
+            onDownload = { scope -> exporter.download(exportFor(scope)); showExcelDialog = false },
             onDismiss = { showExcelDialog = false }
+        )
+    }
+
+    // 8. AKTİF İZİN UYARISI — mevcut izin bitmeden yeni talep açılamaz
+    if (activeLeaveWarning) {
+        AlertDialog(
+            onDismissRequest = { activeLeaveWarning = false },
+            title = {
+                Text(
+                    if (lang == "en") "You already have leave" else "Zaten aktif iznin var",
+                    fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black
+                )
+            },
+            text = {
+                Text(
+                    if (lang == "en")
+                        "You can request new leave only after your current leave has ended."
+                    else
+                        "Yeni izin talebini ancak mevcut iznin bitiş tarihi geçtikten sonra açabilirsin.",
+                    fontSize = 13.sp, color = Color.DarkGray
+                )
+            },
+            confirmButton = {
+                Button(onClick = { activeLeaveWarning = false }) {
+                    Text(Localization.t("Tamam", lang))
+                }
+            },
+            containerColor = Color.White
         )
     }
 
@@ -222,5 +306,39 @@ private fun LeavesViewToggle(
                 fontWeight = if (calendarView) FontWeight.Bold else FontWeight.Normal
             )
         }
+    }
+}
+
+/** Liste bölüm başlığı ("Benim İzinlerim" / "Ekip İzinleri"). */
+@Composable
+private fun LeaveSectionHeader(title: String) {
+    Text(
+        text = title,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFFFFA726),
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+    )
+}
+
+/** "YYYY-AA-GG" anahtarı (endDate ile aynı biçim; kronolojik string karşılaştırması için). */
+private fun dateKey(y: Int, m: Int, d: Int): String {
+    val mm = if (m < 10) "0$m" else "$m"
+    val dd = if (d < 10) "0$d" else "$d"
+    return "$y-$mm-$dd"
+}
+
+/** Excel kapsamına göre hangi talep sahibi rollerinin aktarılacağı (rol yetkisiyle sınırlı). */
+private fun leaveExportRoles(userRole: String, scope: LeaveExportScope): Set<String> {
+    val base = when (userRole) {
+        "manager" -> setOf("worker", "foreman", "engineer", "hr", "manager")
+        "hr" -> setOf("worker", "foreman", "engineer")
+        "engineer" -> setOf("worker", "foreman")
+        else -> emptySet()
+    }
+    return when (scope) {
+        LeaveExportScope.ALL -> base
+        LeaveExportScope.WORKER_FOREMAN -> base intersect setOf("worker", "foreman")
+        LeaveExportScope.ENGINEER -> base intersect setOf("engineer")
     }
 }
