@@ -56,7 +56,7 @@ fun ReceiptScanDialog(
                 // Çok net foto: isim, MAKUL tarih ve toplam okundu → doğrudan kaydet
                 onSave(
                     Receipt(
-                        id = nextReceiptId(),
+                        id = "", // gerçek benzersiz ID App.onAddReceipt'te atanır
                         category = category,
                         date = result.date,
                         amount = result.amount,
@@ -218,7 +218,7 @@ fun ReceiptScanDialog(
                     onClick = {
                         onSave(
                             Receipt(
-                                id = nextReceiptId(),
+                                id = "", // gerçek benzersiz ID App.onAddReceipt'te atanır
                                 category = category,
                                 date = normalizedDate ?: date, // buton yalnız geçerliyken aktif
                                 amount = amount.replace(',', '.').toDoubleOrNull() ?: 0.0,

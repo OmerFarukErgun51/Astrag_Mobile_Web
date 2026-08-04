@@ -1,14 +1,20 @@
 package com.astrag.mobile.web.presentation.receipts
 
-// Oturum boyunca artan sayaç — her çağrıda benzersiz bir değer verir.
-private var receiptCounter = 0
+import com.astrag.mobile.web.domain.model.Receipt
+
+private const val RECEIPT_ID_PREFIX = "FIS-"
 
 /**
- * Her fişe benzersiz bir kimlik üretir (ör. "FIS-00001").
- * Kimlik fişe bir kez atanır ve Receipt.id'de saklanır; bu yüzden Excel, PDF ve
- * uygulama içindeki gösterim hep aynı ID'yi kullanır.
+ * Sıradaki benzersiz fiş kimliğini üretir (ör. "FIS-00001").
+ *
+ * Kimlik, KATEGORİDEN BAĞIMSIZ olarak mevcut TÜM fişlerin en büyük numarasından +1'dir;
+ * böylece kalıcı depodan yüklenen fişlerle çakışmaz ve uygulama kapanıp açılsa bile
+ * numaralar kaldığı yerden artmaya devam eder (eski hatada sayaç sıfırlanıp ID'ler
+ * tekrar ediyordu). Kimlik fişe bir kez atanır; Excel/PDF/uygulama aynı ID'yi kullanır.
  */
-fun nextReceiptId(): String {
-    receiptCounter += 1
-    return "FIS-" + receiptCounter.toString().padStart(5, '0')
+fun nextReceiptId(existing: List<Receipt>): String {
+    val maxNum = existing
+        .mapNotNull { it.id.removePrefix(RECEIPT_ID_PREFIX).toIntOrNull() }
+        .maxOrNull() ?: 0
+    return RECEIPT_ID_PREFIX + (maxNum + 1).toString().padStart(5, '0')
 }

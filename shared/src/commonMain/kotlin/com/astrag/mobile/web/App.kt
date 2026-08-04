@@ -3,6 +3,7 @@ package com.astrag.mobile.web
 import com.astrag.mobile.web.presentation.workers.WorkersScreen
 import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
+import com.astrag.mobile.web.presentation.receipts.nextReceiptId
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -422,7 +423,8 @@ fun App() {
                                     user = currentUser!!,
                                     lang = currentLanguage,
                                     receipts = receipts,
-                                    onAddReceipt = { r -> receipts = listOf(r) + receipts },
+                                    // Benzersiz, kategoriden bağımsız artan ID mevcut listeye göre atanır.
+                                    onAddReceipt = { r -> receipts = listOf(r.copy(id = nextReceiptId(receipts))) + receipts },
                                     onUpdateReceipt = { u -> receipts = receipts.map { if (it.id == u.id) u else it } },
                                     onDeleteReceipt = { r -> receipts = receipts.filterNot { it.id == r.id } }
                                 )
