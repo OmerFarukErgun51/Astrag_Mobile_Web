@@ -17,10 +17,14 @@ import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun ReceiptsScreen(user: User, lang: String) {
-    // Örnek Fiş Kayıtları Veritabanı (bellek içi)
-    var receiptsList by remember { mutableStateOf(mutableListOf<Receipt>()) }
-
+fun ReceiptsScreen(
+    user: User,
+    lang: String,
+    receipts: List<Receipt>,
+    onAddReceipt: (Receipt) -> Unit,
+    onUpdateReceipt: (Receipt) -> Unit,
+    onDeleteReceipt: (Receipt) -> Unit
+) {
     var selectedCategory by remember { mutableStateOf("fuel") } // "fuel" veya "meal"
     var showChart by remember { mutableStateOf(false) } // Liste / Grafik görünümü
     var showScanDialog by remember { mutableStateOf(false) }
@@ -35,7 +39,7 @@ fun ReceiptsScreen(user: User, lang: String) {
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
 
     // Kategori + arama (isim veya ID) filtresi
-    val filteredReceipts = receiptsList.filter { r ->
+    val filteredReceipts = receipts.filter { r ->
         r.category == selectedCategory && (
             searchQuery.isBlank() ||
             r.vendor.contains(searchQuery, ignoreCase = true) ||
@@ -69,7 +73,7 @@ fun ReceiptsScreen(user: User, lang: String) {
         if (showChart) {
             // 3a. GRAFİK GÖRÜNÜMÜ — harcama analizi (tüm kategoriler + ay seçici)
             ExpenseAnalyticsView(
-                receipts = receiptsList,
+                receipts = receipts,
                 lang = lang,
                 modifier = Modifier.weight(1f)
             )
@@ -109,7 +113,7 @@ fun ReceiptsScreen(user: User, lang: String) {
             lang = lang,
             onDismiss = { showScanDialog = false },
             onSave = { newReceipt ->
-                receiptsList = (mutableListOf(newReceipt) + receiptsList).toMutableList()
+                onAddReceipt(newReceipt)
                 showScanDialog = false
             }
         )
@@ -121,11 +125,11 @@ fun ReceiptsScreen(user: User, lang: String) {
             receipt = receipt,
             lang = lang,
             onUpdate = { updated ->
-                receiptsList = receiptsList.map { if (it.id == updated.id) updated else it }.toMutableList()
+                onUpdateReceipt(updated)
                 selectedReceipt = null
             },
             onDelete = {
-                receiptsList = receiptsList.filter { it.id != receipt.id }.toMutableList()
+                onDeleteReceipt(receipt)
                 selectedReceipt = null
             },
             onDismiss = { selectedReceipt = null }
@@ -134,8 +138,8 @@ fun ReceiptsScreen(user: User, lang: String) {
 
     // Dışa aktarma verisi: Genel ise tüm kategoriler, değilse seçili kategori (arama filtresiz),
     // ilk yüklenen en üstte (ID artan).
-    val exportData = if (exportGeneral) receiptsList.sortedBy { it.id }
-        else receiptsList.filter { it.category == selectedCategory }.sortedBy { it.id }
+    val exportData = if (exportGeneral) receipts.sortedBy { it.id }
+        else receipts.filter { it.category == selectedCategory }.sortedBy { it.id }
     val exportLbl = if (exportGeneral) "Genel" else receiptCategoryExportLabel(selectedCategory)
 
     // 5a. DIŞA AKTARMA: kapsam (kategori/genel) + biçim (Excel / PDF)

@@ -1,0 +1,109 @@
+package com.astrag.mobile.web.data
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.astrag.mobile.web.domain.model.LeaveRequest
+import com.astrag.mobile.web.domain.model.Receipt
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val PREFS = "astrag_local_store"
+private const val KEY_RECEIPTS = "receipts"
+private const val KEY_LEAVES = "leaves"
+
+@Composable
+actual fun rememberLocalStore(): LocalStore {
+    val context = LocalContext.current.applicationContext
+    return remember { AndroidLocalStore(context) }
+}
+
+/** SharedPreferences + org.json ile JSON serileştiren yerel depo. org.json alan kaçışını (tırnak, virgül) kendi halleder. */
+private class AndroidLocalStore(context: Context) : LocalStore {
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    override fun loadReceipts(): List<Receipt> {
+        val raw = prefs.getString(KEY_RECEIPTS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                Receipt(
+                    id = o.optString("id"),
+                    category = o.optString("category"),
+                    date = o.optString("date"),
+                    amount = o.optDouble("amount", 0.0),
+                    uploadedBy = o.optString("uploadedBy"),
+                    vendor = o.optString("vendor"),
+                    photoPath = o.optString("photoPath")
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    override fun saveReceipts(list: List<Receipt>) {
+        val arr = JSONArray()
+        list.forEach { r ->
+            arr.put(JSONObject().apply {
+                put("id", r.id)
+                put("category", r.category)
+                put("date", r.date)
+                put("amount", r.amount)
+                put("uploadedBy", r.uploadedBy)
+                put("vendor", r.vendor)
+                put("photoPath", r.photoPath)
+            })
+        }
+        prefs.edit().putString(KEY_RECEIPTS, arr.toString()).apply()
+    }
+
+    override fun loadLeaves(): List<LeaveRequest> {
+        val raw = prefs.getString(KEY_LEAVES, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                LeaveRequest(
+                    id = o.optString("id"),
+                    workerName = o.optString("workerName"),
+                    role = o.optString("role"),
+                    startDate = o.optString("startDate"),
+                    endDate = o.optString("endDate"),
+                    reason = o.optString("reason"),
+                    status = o.optString("status"),
+                    leaveType = o.optString("leaveType", "Yıllık İzin"),
+                    totalDays = o.optInt("totalDays", 1),
+                    rejectionReason = o.optString("rejectionReason"),
+                    decidedBy = o.optString("decidedBy"),
+                    decidedByRole = o.optString("decidedByRole")
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    override fun saveLeaves(list: List<LeaveRequest>) {
+        val arr = JSONArray()
+        list.forEach { l ->
+            arr.put(JSONObject().apply {
+                put("id", l.id)
+                put("workerName", l.workerName)
+                put("role", l.role)
+                put("startDate", l.startDate)
+                put("endDate", l.endDate)
+                put("reason", l.reason)
+                put("status", l.status)
+                put("leaveType", l.leaveType)
+                put("totalDays", l.totalDays)
+                put("rejectionReason", l.rejectionReason)
+                put("decidedBy", l.decidedBy)
+                put("decidedByRole", l.decidedByRole)
+            })
+        }
+        prefs.edit().putString(KEY_LEAVES, arr.toString()).apply()
+    }
+
+    override fun clearAll() {
+        prefs.edit().remove(KEY_RECEIPTS).remove(KEY_LEAVES).apply()
+    }
+}

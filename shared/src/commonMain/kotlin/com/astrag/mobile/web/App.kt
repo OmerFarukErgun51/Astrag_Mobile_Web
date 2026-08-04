@@ -27,10 +27,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.astrag.mobile.web.data.rememberUsersRepository
+import com.astrag.mobile.web.data.rememberLocalStore
 import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.canApproveLeaveOf
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
+import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.domain.model.AppNotification
 import com.astrag.mobile.web.presentation.navigation.ScreenTab
 import com.astrag.mobile.web.presentation.navigation.Localization
@@ -62,11 +64,20 @@ fun App() {
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var currentLanguage by remember { mutableStateOf("tr") }
 
-    // İzin talepleri ve bildirimler uygulama genelinde paylaşılır
-    var leaveRequests by remember { mutableStateOf(listOf<LeaveRequest>()) }
+    // Cihazda yerel kalıcı depo (fiş + izin) — uygulama kapanıp açılınca veriler korunur.
+    val localStore = rememberLocalStore()
+
+    // İzin talepleri ve bildirimler uygulama genelinde paylaşılır.
+    // İzinler ve fişler yerel depodan yüklenir; değiştikçe geri yazılır.
+    var leaveRequests by remember { mutableStateOf(localStore.loadLeaves()) }
+    var receipts by remember { mutableStateOf(localStore.loadReceipts()) }
     var notifications by remember { mutableStateOf(listOf<AppNotification>()) }
     var showNotifications by remember { mutableStateOf(false) }
     var notifCounter by remember { mutableStateOf(0) }
+
+    // Değişiklikleri yerel depoya kaydet (bildirimler kalıcı değil; oturum içi kalır).
+    LaunchedEffect(leaveRequests) { localStore.saveLeaves(leaveRequests) }
+    LaunchedEffect(receipts) { localStore.saveReceipts(receipts) }
 
     var createdWorkspaceName by remember { mutableStateOf<String?>(null) }
     var createdWorkspaceCode by remember { mutableStateOf<String?>(null) }
@@ -407,7 +418,14 @@ fun App() {
                                     onApprove = { req -> decideLeave(req, "approved", "") },
                                     onReject = { req, reason -> decideLeave(req, "rejected", reason) }
                                 )
-                                ScreenTab.RECEIPTS -> ReceiptsScreen(user = currentUser!!, lang = currentLanguage)
+                                ScreenTab.RECEIPTS -> ReceiptsScreen(
+                                    user = currentUser!!,
+                                    lang = currentLanguage,
+                                    receipts = receipts,
+                                    onAddReceipt = { r -> receipts = listOf(r) + receipts },
+                                    onUpdateReceipt = { u -> receipts = receipts.map { if (it.id == u.id) u else it } },
+                                    onDeleteReceipt = { r -> receipts = receipts.filterNot { it.id == r.id } }
+                                )
                                 ScreenTab.WORKERS -> WorkersScreen(
                                     user = currentUser!!,
                                     lang = currentLanguage,
@@ -451,6 +469,14 @@ fun App() {
                                     user = currentUser!!,
                                     currentLanguage = currentLanguage,
                                     onLanguageChange = { currentLanguage = it },
+                                    // Test verilerini temizle: yerel fiş + izin kayıtlarını ve
+                                    // oturum içi bildirimleri sıfırlar (kullanıcı hesapları etkilenmez).
+                                    onClearTestData = {
+                                        leaveRequests = emptyList()
+                                        receipts = emptyList()
+                                        notifications = emptyList()
+                                        localStore.clearAll()
+                                    },
                                     // Hesap değiştir: oturumu kapatmadan profili yeni Google hesabına taşı.
                                     onSwitchAccount = { newEmail, newUid, onResult ->
                                         val cu = currentUser

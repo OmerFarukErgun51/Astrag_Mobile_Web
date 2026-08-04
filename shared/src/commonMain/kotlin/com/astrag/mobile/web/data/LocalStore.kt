@@ -1,0 +1,22 @@
+package com.astrag.mobile.web.data
+
+import androidx.compose.runtime.Composable
+import com.astrag.mobile.web.domain.model.LeaveRequest
+import com.astrag.mobile.web.domain.model.Receipt
+
+/**
+ * Cihazda yerel (offline) kalıcı depo — fiş ve izin kayıtlarını uygulama kapanıp
+ * açılınca korumak için. Bulut DEĞİL; yalnız bu cihazda tutulur (test amaçlı).
+ * Android tarafı SharedPreferences + org.json ile gerçeklenir (ekstra bağımlılık yok).
+ */
+interface LocalStore {
+    fun loadReceipts(): List<Receipt>
+    fun saveReceipts(list: List<Receipt>)
+    fun loadLeaves(): List<LeaveRequest>
+    fun saveLeaves(list: List<LeaveRequest>)
+    /** Tüm yerel test verisini (fiş + izin) siler. */
+    fun clearAll()
+}
+
+@Composable
+expect fun rememberLocalStore(): LocalStore
