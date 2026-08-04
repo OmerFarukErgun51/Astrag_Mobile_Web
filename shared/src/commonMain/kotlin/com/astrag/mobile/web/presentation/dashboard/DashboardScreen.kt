@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.presentation.components.GlassCard
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.dashboard.components.ManagerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.WorkerPanel
@@ -38,13 +39,11 @@ fun DashboardScreen(user: User, lang: String) {
             .padding(16.dp)
             .verticalScroll(rememberScrollState())
     ) {
-        // 1. Karşılama Kartı (Premium Koyu Kart + İnce Çerçeve + Turuncu Vurgu)
-        Card(
+        // 1. Karşılama Kartı (Cam efekti + Turuncu Vurgu)
+        GlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-            border = BorderStroke(1.dp, Color(0xFF333333))
+                .padding(bottom = 16.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
@@ -106,12 +105,10 @@ private fun WeatherWidget(lang: String) {
         }
     }
 
-    Card(
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-        border = BorderStroke(1.dp, Color(0xFF333333))
+            .padding(bottom = 16.dp)
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

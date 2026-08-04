@@ -20,6 +20,7 @@ import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.assignableRolesFor
 import com.astrag.mobile.web.domain.canDeleteWorkers
 import com.astrag.mobile.web.domain.visiblePeopleFor
+import com.astrag.mobile.web.presentation.components.GlassCard
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 private fun roleName(role: String): String = when (role) {
@@ -135,10 +136,9 @@ private fun PersonCard(
         )
     }
 
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-        border = BorderStroke(1.dp, if (isPending) Color(0xFFFFA726) else Color(0xFF333333))
+        accentColor = if (isPending) Color(0xFFFFA726) else null
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(

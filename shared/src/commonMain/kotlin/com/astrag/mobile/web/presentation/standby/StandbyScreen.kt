@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.astrag.mobile.web.presentation.components.GlassCard
 
 @Composable
 fun StandbyScreen(
@@ -24,33 +25,40 @@ fun StandbyScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("⏳", fontSize = 64.sp)
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("Onay Bekleniyor", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Merhaba $userName, kaydın alındı. Yöneticin hesabını onaylayıp rolünü atayınca uygulamaya girebileceksin. Onaylandığında bu ekran otomatik olarak geçecek.",
-            fontSize = 14.sp,
-            color = Color.LightGray,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
-
-        if (shortId.isNotBlank()) {
-            Spacer(modifier = Modifier.height(24.dp))
-            Text("Yöneticine bu kodu ver:", fontSize = 12.sp, color = Color.Gray)
-            Spacer(modifier = Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Text("⏳", fontSize = 64.sp)
+                Spacer(modifier = Modifier.height(16.dp))
+                Text("Onay Bekleniyor", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = shortId,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "Merhaba $userName, kaydın alındı. Yöneticin hesabını onaylayıp rolünü atayınca uygulamaya girebileceksin. Onaylandığında bu ekran otomatik olarak geçecek.",
+                    fontSize = 14.sp,
+                    color = Color.LightGray,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
+
+                if (shortId.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Text("Yöneticine bu kodu ver:", fontSize = 12.sp, color = Color.Gray)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = shortId,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
         }
 

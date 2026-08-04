@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.presentation.components.GlassCard
 import com.astrag.mobile.web.presentation.auth.rememberGoogleAuthClient
 import com.astrag.mobile.web.presentation.navigation.Localization
 
@@ -46,10 +47,8 @@ fun SettingsScreen(
         )
 
         // 1. DİL SEÇİM KARTI
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-            border = BorderStroke(1.dp, Color(0xFF333333))
+        GlassCard(
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
@@ -135,10 +134,8 @@ fun SettingsScreen(
         }
 
         // 2. SİSTEM BİLGİ KARTI
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-            border = BorderStroke(1.dp, Color(0xFF333333))
+        GlassCard(
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -194,10 +191,8 @@ fun SettingsScreen(
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-            border = BorderStroke(1.dp, Color(0xFF333333))
+        GlassCard(
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(

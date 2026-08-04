@@ -3,6 +3,13 @@ package com.astrag.mobile.web
 import com.astrag.mobile.web.presentation.workers.WorkersScreen
 import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -314,7 +321,15 @@ fun App() {
                                 .padding(paddingValues)
                                 .background(MaterialTheme.colorScheme.background)
                         ) {
-                            when (activeTab) {
+                            AnimatedContent(
+                                targetState = activeTab,
+                                transitionSpec = {
+                                    (fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 12 })
+                                        .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { -it / 12 })
+                                },
+                                label = "tabTransition"
+                            ) { tab ->
+                            when (tab) {
                                 ScreenTab.DASHBOARD -> DashboardScreen(user = currentUser!!, lang = currentLanguage)
                                 ScreenTab.LEAVES -> LeavesScreen(
                                     user = currentUser!!,
@@ -374,6 +389,7 @@ fun App() {
                                         }
                                     }
                                 )
+                            }
                             }
                         }
                     }
