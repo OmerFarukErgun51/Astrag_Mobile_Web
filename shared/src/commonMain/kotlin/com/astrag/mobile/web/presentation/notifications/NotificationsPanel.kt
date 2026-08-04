@@ -197,6 +197,12 @@ private fun NotificationRow(
     val nameRank = if (n.workerRole.isNotBlank())
         "${n.workerName} • ${roleNameTr(n.workerRole, lang)}" else n.workerName
     val reasonPart = if (n.message.isNotBlank()) "${Localization.t("Sebep", lang)}: ${n.message}" else n.dateRange
+    // Kararı veren kişi (varsa) alt satırda gösterilir: "• Onaylayan/Reddeden: Ad • Rütbe".
+    fun actorSuffix(label: String): String =
+        if (n.actorName.isNotBlank())
+            " • ${Localization.t(label, lang)}: ${n.actorName}" +
+                (if (n.actorRole.isNotBlank()) " • ${roleNameTr(n.actorRole, lang)}" else "")
+        else ""
 
     val (dotColor, title, subtitle) = when (n.kind) {
         "request" -> Triple(
@@ -207,7 +213,7 @@ private fun NotificationRow(
         "approved" -> Triple(
             Color(0xFF2E7D32),
             nameRank,
-            "${Localization.t("Onaylandı", lang)} • ${n.dateRange}"
+            "${Localization.t("Onaylandı", lang)} • ${n.dateRange}" + actorSuffix("Onaylayan")
         )
         "overturned" -> Triple(
             Color(0xFFC62828),
@@ -229,7 +235,7 @@ private fun NotificationRow(
         else -> Triple(
             Color(0xFFC62828),
             nameRank,
-            "${Localization.t("Reddedildi", lang)} • $reasonPart"
+            "${Localization.t("Reddedildi", lang)} • $reasonPart" + actorSuffix("Reddeden")
         )
     }
 

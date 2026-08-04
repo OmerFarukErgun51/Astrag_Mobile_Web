@@ -17,3 +17,10 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+
+# Antigravity yol-gösterici dokümanlar — GitHub'a gitmesin (README hariç)
+FIREBASE_SETUP_ANTIGRAVITY.md
+implementation_plan.md
+product_recommendations.md
+screen_by_screen_ideas.md
+security_and_concurrency_report.md

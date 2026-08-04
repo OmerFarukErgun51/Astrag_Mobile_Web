@@ -156,18 +156,25 @@ fun App() {
                     }
                 }
 
-                // Bildirim yönlendirmesi rol bazlı:
-                //  - Talep bildirimi ("request") yalnız o talebi ONAYLAYABİLEN role gider
+                // Bildirim yönlendirmesi rol bazlı — TEMEL KURAL: işlemi YAPAN kişi kendi
+                // işleminin bildirimini ALMAZ (actorName == kendi adı ise elenir).
+                //  - Talep bildirimi ("request") o talebi ONAYLAYABİLEN role gider
                 //    (işçi/formen → mühendis+İK+yönetici; mühendis → İK+yönetici; İK → yalnız yönetici).
-                //  - Sonuç bildirimi (approved/rejected) talep sahibine (recipientName) gider.
+                //  - Sonuç bildirimi (approved/rejected): (a) izni ALANA + (b) o izni onaylayabilecek
+                //    DİĞER yetkililere (işlemi yapan hariç) gider — onaylayanın adıyla.
+                //  - Çalışan bildirimi (worker_new/worker_approved): Çalışanlar'ı görebilen roller
+                //    (yönetici/İK/mühendis), işlemi yapan hariç.
                 val notifIsAdmin = canManageWorkers(currentUser!!.role) // panel bilgi amaçlı
                 val myNotifications = notifications.filter { n ->
+                    val isActor = n.actorName.isNotBlank() && n.actorName == currentUser!!.name
                     when (n.category) {
-                        // Çalışan bildirimleri: Çalışanlar sekmesini görebilen roller (yönetici/İK/mühendis).
-                        "worker" -> canManageWorkers(currentUser!!.role)
+                        "worker" -> canManageWorkers(currentUser!!.role) && !isActor
                         else -> when (n.kind) {
                             "request" -> canApproveLeaveOf(currentUser!!.role, n.workerRole)
-                            else -> n.recipientName == currentUser!!.name
+                            "approved", "rejected" ->
+                                n.recipientName == currentUser!!.name ||
+                                    (canApproveLeaveOf(currentUser!!.role, n.workerRole) && !isActor)
+                            else -> n.recipientName == currentUser!!.name // overturned → yalnız orijinal onaylayan
                         }
                     }
                 }
@@ -217,7 +224,8 @@ fun App() {
                     val withoutRequest = notifications.filterNot { it.leaveId == req.id && it.kind == "request" }
 
                     val fresh = mutableListOf<AppNotification>()
-                    // Sonuç bildirimi → talep sahibine
+                    // Sonuç bildirimi → izni ALANA + o izni onaylayabilen DİĞER yetkililere (filtre yönlendirir).
+                    // Karar veren (actor) yazılır: hem "Onaylayan/Reddeden" gösterilir hem actor filtreyle elenir.
                     notifCounter += 1
                     fresh.add(
                         AppNotification(
@@ -228,7 +236,9 @@ fun App() {
                             workerName = req.workerName,
                             workerRole = req.role,
                             dateRange = dateRange,
-                            message = reason
+                            message = reason,
+                            actorName = decider,
+                            actorRole = deciderRole
                         )
                     )
                     // Üst-onay iptali → izni onaylayan kişiye bildirim
