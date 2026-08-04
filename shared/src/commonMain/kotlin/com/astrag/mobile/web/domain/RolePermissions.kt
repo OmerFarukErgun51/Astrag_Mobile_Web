@@ -75,6 +75,16 @@ fun canApproveLeaveOf(viewerRole: String, requesterRole: String): Boolean = when
 }
 
 /**
+ * Onaylı bir izni ÜST makam iptal edip (reddedip) edemeyeceği:
+ * kendinden düşük seviyeli birinin onayını bozabilir.
+ *  - Yönetici: İK ve mühendisin onaylarını iptal edebilir.
+ *  - İK: mühendisin onayını iptal edebilir.
+ *  - Mühendis: kimseninkini iptal edemez.
+ */
+fun canOverrideApproval(viewerRole: String, approverRole: String): Boolean =
+    roleLevel(viewerRole) > roleLevel(approverRole)
+
+/**
  * İzin GÖRÜNÜRLÜĞÜ (kesin matris — onay/ret yetkisinden ayrı):
  *  - İşçi / Formen: yalnız KENDİ izinleri.
  *  - Mühendis: kendi + işçi + formen (başka mühendisi GÖRMEZ).

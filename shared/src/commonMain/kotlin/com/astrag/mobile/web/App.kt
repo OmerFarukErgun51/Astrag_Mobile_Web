@@ -180,24 +180,53 @@ fun App() {
 
                 // Onay / Ret kararı → talebi güncelle, talep bildirimini kaldır, talep sahibine sonuç bildir
                 val decideLeave: (LeaveRequest, String, String) -> Unit = { req, status, reason ->
-                    // Kararı veren kişinin adı da kaydedilir (kartta "Onaylayan/Reddeden" gösterilir).
+                    // Kararı veren kişinin adı/rolü kaydedilir (kartta "Onaylayan/Reddeden • rütbe").
                     val decider = currentUser!!.name
+                    val deciderRole = currentUser!!.role
+                    // Onaylı bir izin reddediliyorsa bu bir ÜST-ONAY İPTALİ'dir; orijinal onaylayana haber ver.
+                    val wasApproved = req.status == "approved"
+                    val originalApprover = req.decidedBy
+                    val dateRange = "${req.startDate} → ${req.endDate}"
+
                     leaveRequests = leaveRequests.map { r ->
-                        if (r.id == req.id) r.copy(status = status, rejectionReason = reason, decidedBy = decider) else r
+                        if (r.id == req.id)
+                            r.copy(status = status, rejectionReason = reason, decidedBy = decider, decidedByRole = deciderRole)
+                        else r
                     }
                     val withoutRequest = notifications.filterNot { it.leaveId == req.id && it.kind == "request" }
+
+                    val fresh = mutableListOf<AppNotification>()
+                    // Sonuç bildirimi → talep sahibine
                     notifCounter += 1
-                    notifications = listOf(
+                    fresh.add(
                         AppNotification(
                             id = "ntf_$notifCounter",
                             leaveId = req.id,
                             kind = status,
                             recipientName = req.workerName,
                             workerName = req.workerName,
-                            dateRange = "${req.startDate} → ${req.endDate}",
+                            workerRole = req.role,
+                            dateRange = dateRange,
                             message = reason
                         )
-                    ) + withoutRequest
+                    )
+                    // Üst-onay iptali → izni onaylayan kişiye bildirim
+                    if (wasApproved && status == "rejected" && originalApprover.isNotBlank() && originalApprover != decider) {
+                        notifCounter += 1
+                        fresh.add(
+                            AppNotification(
+                                id = "ntf_$notifCounter",
+                                leaveId = req.id,
+                                kind = "overturned",
+                                recipientName = originalApprover,
+                                workerName = req.workerName,
+                                workerRole = req.role,
+                                dateRange = dateRange,
+                                message = reason
+                            )
+                        )
+                    }
+                    notifications = fresh + withoutRequest
                 }
 
                 ModalNavigationDrawer(

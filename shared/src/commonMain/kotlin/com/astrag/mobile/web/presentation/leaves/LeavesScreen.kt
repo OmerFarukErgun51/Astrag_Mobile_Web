@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.canApproveLeaveOf
+import com.astrag.mobile.web.domain.canOverrideApproval
 import com.astrag.mobile.web.domain.canSeeLeaveOf
 import com.astrag.mobile.web.domain.canSeeLeaveCalendar
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
@@ -133,46 +134,53 @@ fun LeavesScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Yetkili roller: "Benim İzinlerim" ve "Ekip İzinleri" ayrı bölümler.
                     if (showCalendarToggle) {
+                        // Benim İzinlerim (yalnız kendi talebi olanlar — İK/mühendis; yöneticide boş).
                         if (myRequests.isNotEmpty()) {
-                            item {
-                                LeaveSectionHeader(if (lang == "en") "My Leaves" else "Benim İzinlerim")
-                            }
+                            item { LeaveSectionHeader(if (lang == "en") "My Leaves" else "Benim İzinlerim") }
                             items(myRequests) { request ->
-                                LeaveHistoryCard(
-                                    request = request,
-                                    isAdmin = false, // kendi talebini onaylayamaz
-                                    lang = lang,
+                                LeaveListCard(request, user.role, isOwn = true, lang,
                                     onApprove = { onApprove(request) },
-                                    onReject = { rejectingRequest = request }
-                                )
+                                    onReject = { rejectingRequest = request })
                             }
                         }
+                        // Çalışanların İzinleri — onaylanan ve reddedilen AYRI gruplarda.
+                        val teamPending = teamRequests.filter { it.status == "pending" }
+                        val teamApproved = teamRequests.filter { it.status == "approved" }
+                        val teamRejected = teamRequests.filter { it.status == "rejected" }
                         if (teamRequests.isNotEmpty()) {
-                            item {
-                                LeaveSectionHeader(if (lang == "en") "Team Leaves" else "Ekip İzinleri")
-                            }
-                            items(teamRequests) { request ->
-                                LeaveHistoryCard(
-                                    request = request,
-                                    isAdmin = canApproveLeaveOf(user.role, request.role),
-                                    lang = lang,
+                            item { LeaveSectionHeader(if (lang == "en") "Employees' Leaves" else "Çalışanların İzinleri") }
+                        }
+                        if (teamPending.isNotEmpty()) {
+                            item { LeaveSubHeader(if (lang == "en") "Pending" else "Onay Bekleyenler") }
+                            items(teamPending) { request ->
+                                LeaveListCard(request, user.role, isOwn = false, lang,
                                     onApprove = { onApprove(request) },
-                                    onReject = { rejectingRequest = request }
-                                )
+                                    onReject = { rejectingRequest = request })
+                            }
+                        }
+                        if (teamApproved.isNotEmpty()) {
+                            item { LeaveSubHeader(if (lang == "en") "Approved" else "Onaylananlar") }
+                            items(teamApproved) { request ->
+                                LeaveListCard(request, user.role, isOwn = false, lang,
+                                    onApprove = { onApprove(request) },
+                                    onReject = { rejectingRequest = request })
+                            }
+                        }
+                        if (teamRejected.isNotEmpty()) {
+                            item { LeaveSubHeader(if (lang == "en") "Rejected" else "Reddedilenler") }
+                            items(teamRejected) { request ->
+                                LeaveListCard(request, user.role, isOwn = false, lang,
+                                    onApprove = { onApprove(request) },
+                                    onReject = { rejectingRequest = request })
                             }
                         }
                     } else {
                         // İşçi/formen: sadece kendi izinleri, bölüm başlığı olmadan.
                         items(filteredList) { request ->
-                            LeaveHistoryCard(
-                                request = request,
-                                isAdmin = false,
-                                lang = lang,
+                            LeaveListCard(request, user.role, isOwn = true, lang,
                                 onApprove = { onApprove(request) },
-                                onReject = { rejectingRequest = request }
-                            )
+                                onReject = { rejectingRequest = request })
                         }
                     }
                 }
@@ -210,7 +218,8 @@ fun LeavesScreen(
     //    Yönetici: tümü / işçi+formen / sadece mühendis. Mühendis: sadece işçi+formen.
     fun exportFor(scope: LeaveExportScope): List<LeaveRequest> {
         val roles = leaveExportRoles(user.role, scope)
-        return requests.filter { it.role in roles }
+        // Excel'e YALNIZCA onaylanan izinler girer; reddedilenler sadece uygulamada görünür.
+        return requests.filter { it.role in roles && it.status == "approved" }
             .sortedWith(compareBy({ it.workerName }, { it.startDate }))
     }
     if (showExcelDialog) {
@@ -309,7 +318,7 @@ private fun LeavesViewToggle(
     }
 }
 
-/** Liste bölüm başlığı ("Benim İzinlerim" / "Ekip İzinleri"). */
+/** Liste bölüm başlığı ("Benim İzinlerim" / "Çalışanların İzinleri"). */
 @Composable
 private fun LeaveSectionHeader(title: String) {
     Text(
@@ -318,6 +327,38 @@ private fun LeaveSectionHeader(title: String) {
         fontWeight = FontWeight.Bold,
         color = Color(0xFFFFA726),
         modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+    )
+}
+
+/** Durum alt başlığı ("Onay Bekleyenler" / "Onaylananlar" / "Reddedilenler"). */
+@Composable
+private fun LeaveSubHeader(title: String) {
+    Text(
+        text = title,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Color(0xFF9E9E9E),
+        modifier = Modifier.padding(top = 2.dp)
+    )
+}
+
+/** Liste kartı: role göre onay/ret ve üst-onay iptali yetkisini hesaplayıp karta geçirir. */
+@Composable
+private fun LeaveListCard(
+    request: LeaveRequest,
+    viewerRole: String,
+    isOwn: Boolean,
+    lang: String,
+    onApprove: () -> Unit,
+    onReject: () -> Unit
+) {
+    LeaveHistoryCard(
+        request = request,
+        isAdmin = if (isOwn) false else canApproveLeaveOf(viewerRole, request.role),
+        lang = lang,
+        onApprove = onApprove,
+        onReject = onReject,
+        canOverride = if (isOwn) false else canOverrideApproval(viewerRole, request.decidedByRole)
     )
 }
 

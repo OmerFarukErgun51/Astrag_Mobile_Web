@@ -38,7 +38,7 @@ fun RejectReasonDialog(
         text = {
             Column {
                 Text(
-                    text = "$workerName ${Localization.t("adlı çalışanın talebini reddediyorsunuz. Sebebini yazın; çalışan bu mesajı görecek.", lang)}",
+                    text = "$workerName ${Localization.t("adlı çalışanın talebini reddediyorsunuz. İstersen sebep yaz (zorunlu değil); çalışan bu mesajı görecek.", lang)}",
                     fontSize = 12.sp,
                     color = Color.Gray,
                     modifier = Modifier.padding(bottom = 10.dp)
@@ -61,9 +61,8 @@ fun RejectReasonDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (reason.isNotBlank()) onConfirm(reason.trim()) },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
-                enabled = reason.isNotBlank()
+                onClick = { onConfirm(reason.trim()) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))
             ) {
                 Text(Localization.t("Reddet", lang), fontWeight = FontWeight.Bold)
             }

@@ -175,6 +175,12 @@ private fun NotificationRow(
             Localization.t("İzin talebiniz onaylandı", lang),
             n.dateRange
         )
+        "overturned" -> Triple(
+            Color(0xFFC62828),
+            Localization.t("Onayladığın izin reddedildi", lang),
+            if (n.message.isNotBlank()) "${n.workerName} • ${Localization.t("Sebep", lang)}: ${n.message}"
+            else "${n.workerName} • ${n.dateRange}"
+        )
         else -> Triple(
             Color(0xFFC62828),
             Localization.t("İzin talebiniz reddedildi", lang),

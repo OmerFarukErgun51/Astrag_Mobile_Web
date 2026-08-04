@@ -38,7 +38,8 @@ fun LeaveHistoryCard(
     isAdmin: Boolean,
     lang: String,
     onApprove: () -> Unit,
-    onReject: () -> Unit
+    onReject: () -> Unit,
+    canOverride: Boolean = false // onaylı izni üst makam reddedebilir mi
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -173,20 +174,34 @@ fun LeaveHistoryCard(
                             .fillMaxWidth()
                             .background(barColor.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
                             .border(1.dp, barColor.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 10.dp, horizontal = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(barText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = barColor)
                         if (request.decidedBy.isNotBlank()) {
                             val whoLabel = if (request.status == "approved")
                                 Localization.t("Onaylayan", lang) else Localization.t("Reddeden", lang)
+                            val rankSuffix = if (request.decidedByRole.isNotBlank())
+                                " • ${roleNameTr(request.decidedByRole)}" else ""
                             Text(
-                                text = "$whoLabel: ${request.decidedBy}",
+                                text = "$whoLabel: ${request.decidedBy}$rankSuffix",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = barColor.copy(alpha = 0.85f),
                                 modifier = Modifier.padding(top = 2.dp)
                             )
+                        }
+                        // Üst makam: onaylı izni reddedebilir (gerekçeli/gerekçesiz)
+                        if (request.status == "approved" && canOverride) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = onReject,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(Localization.t("Reddet", lang), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
