@@ -1,5 +1,8 @@
 package com.astrag.mobile.web.presentation.receipts
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -26,13 +29,16 @@ fun ReceiptScanDialog(
     // 2: Kamera/OCR çalışıyor, 3: Elle giriş/düzeltme, 4: Okunamadı uyarısı
     var scanStep by remember { mutableStateOf(2) }
 
+    // Cihazın bugünü: varsayılan tarih + makul yıl penceresi (2026'ya yakınlık) için
+    val today = remember { currentDate() }
+    val currentYr = today.first
+
     var vendor by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf("") }
+    // Tarih artık ELLE YAZILMAZ; dokunmatik takvimden seçilir. Varsayılan: bugün.
+    var date by remember { mutableStateOf(tripleToDdmmyyyy(today)) }
     var amount by remember { mutableStateOf("") }
     var photoPath by remember { mutableStateOf("") }
-
-    // Makul tarih penceresi için cihazın güncel yılı (ör. 2026'ya yakınlık kontrolü)
-    val currentYr = remember { currentDate().first }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     // Platforma özel gerçek kamera + ML Kit OCR tarayıcısı
     val startScan = rememberReceiptScanner { result ->
@@ -42,7 +48,8 @@ fun ReceiptScanDialog(
             scanStep = 4
         } else {
             vendor = result.vendor ?: ""
-            date = result.date ?: "" // Makul değilse null gelir → alan boş kalır, elle girilir
+            // Makul tarih okunduysa kullan; okunamadıysa varsayılan (bugün) kalır, takvimden değiştirilir.
+            date = result.date ?: date
             amount = result.amount?.let { formatAmount(it) } ?: ""
             photoPath = result.imagePath ?: ""
             if (result.date != null && result.amount != null && !result.vendor.isNullOrBlank()) {
@@ -104,7 +111,6 @@ fun ReceiptScanDialog(
                     }
                     3 -> {
                         // Elle giriş / düzeltme
-                        val dateValid = normalizeReceiptDate(date, currentYr) != null
                         Text(
                             text = if (lang == "en") "Enter the receipt details:" else "Fiş bilgilerini girin:",
                             fontSize = 12.sp,
@@ -120,27 +126,41 @@ fun ReceiptScanDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = date,
-                            onValueChange = { date = it },
-                            label = { Text(Localization.t("Fiş Tarihi (gg.AA.yyyy)", lang)) },
-                            singleLine = true,
-                            isError = date.isNotBlank() && !dateValid,
-                            colors = receiptFieldColors(),
-                            modifier = Modifier.fillMaxWidth()
+                        // TARİH: elle yazılmaz — dokununca takvim açılır (yıl/ay gezinme + güne dokun)
+                        Text(
+                            text = Localization.t("Fiş Tarihi", lang),
+                            fontSize = 11.sp,
+                            color = Color.Gray,
+                            modifier = Modifier.padding(bottom = 4.dp).align(Alignment.Start)
                         )
-                        // Tarih okunamadı/geçersizse: düzgün tarih girme uyarısı
-                        if (!dateValid) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = if (lang == "en")
-                                    "Date couldn't be read. Please enter a valid date like gg.AA.$currentYr."
-                                else
-                                    "Tarih okunamadı. Lütfen gg.AA.$currentYr gibi düzgün bir tarih girin.",
-                                fontSize = 11.sp,
-                                color = Color(0xFFD32F2F)
-                            )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color(0xFFBDBDBD), RoundedCornerShape(4.dp))
+                                .background(Color.White, RoundedCornerShape(4.dp))
+                                .clickable { showDatePicker = true }
+                                .padding(horizontal = 14.dp, vertical = 16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = date.ifBlank { "gg.AA.yyyy" },
+                                    fontSize = 15.sp,
+                                    color = if (date.isBlank()) Color.Gray else Color.Black
+                                )
+                                Text("📅", fontSize = 18.sp)
+                            }
                         }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (lang == "en") "Tap to pick the date from the calendar."
+                                else "Tarihi takvimden seçmek için dokun.",
+                            fontSize = 11.sp,
+                            color = Color.Gray
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
                             value = amount,
@@ -222,6 +242,35 @@ fun ReceiptScanDialog(
         },
         containerColor = Color.White
     )
+
+    // Dokunmatik takvim (fiş tarihi) — yıl [currentYr-1..currentYr+1] aralığında
+    if (showDatePicker) {
+        ReceiptDatePickerDialog(
+            lang = lang,
+            initial = ddmmyyyyToTriple(date) ?: today,
+            minYear = currentYr - 1,
+            maxYear = currentYr + 1,
+            onPick = { picked -> date = tripleToDdmmyyyy(picked); showDatePicker = false },
+            onDismiss = { showDatePicker = false }
+        )
+    }
+}
+
+/** Triple(yıl, ay, gün) -> "gg.AA.yyyy" */
+private fun tripleToDdmmyyyy(t: Triple<Int, Int, Int>): String {
+    val dd = t.third.toString().padStart(2, '0')
+    val mm = t.second.toString().padStart(2, '0')
+    return "$dd.$mm.${t.first}"
+}
+
+/** "gg.AA.yyyy" -> Triple(yıl, ay, gün); ayrıştırılamazsa null. */
+private fun ddmmyyyyToTriple(s: String): Triple<Int, Int, Int>? {
+    val p = s.split(".")
+    if (p.size != 3) return null
+    val d = p[0].toIntOrNull() ?: return null
+    val m = p[1].toIntOrNull() ?: return null
+    val y = p[2].toIntOrNull() ?: return null
+    return Triple(y, m, d)
 }
 
 /** 1850.0 -> "1850.00" düzenlenebilir metin alanı için sade gösterim */
