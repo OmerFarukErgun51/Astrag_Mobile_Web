@@ -25,14 +25,13 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
 fun LeavesScreen(
-
-
     user: User,
     lang: String,
     requests: List<LeaveRequest>,
     onSubmit: (LeaveRequest) -> Unit,
     onApprove: (LeaveRequest) -> Unit,
-    onReject: (LeaveRequest, String) -> Unit
+    onReject: (LeaveRequest, String) -> Unit,
+    onUpdate: (LeaveRequest, Int) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -40,6 +39,8 @@ fun LeavesScreen(
     var exportMessage by remember { mutableStateOf<String?>(null) }
     // Reddetme sebebi penceresi için seçili talep
     var rejectingRequest by remember { mutableStateOf<LeaveRequest?>(null) }
+    // Düzenlenen izin talebi
+    var editingLeaveRequest by remember { mutableStateOf<LeaveRequest?>(null) }
     // Liste / Takvim görünümü (yalnız yetkili roller takvimi görebilir)
     var calendarView by remember { mutableStateOf(false) }
     // Aktif izni varken talep açmaya çalışınca uyarı
@@ -150,7 +151,8 @@ fun LeavesScreen(
                             items(myRequests) { request ->
                                 LeaveListCard(request, user.role, isOwn = true, lang,
                                     onApprove = { onApprove(request) },
-                                    onReject = { rejectingRequest = request })
+                                    onReject = { rejectingRequest = request },
+                                    onEdit = { editingLeaveRequest = request })
                             }
                         }
                         // Çalışanların İzinleri — onaylanan ve reddedilen AYRI gruplarda.
@@ -189,7 +191,8 @@ fun LeavesScreen(
                         items(filteredList) { request ->
                             LeaveListCard(request, user.role, isOwn = true, lang,
                                 onApprove = { onApprove(request) },
-                                onReject = { rejectingRequest = request })
+                                onReject = { rejectingRequest = request },
+                                onEdit = { editingLeaveRequest = request })
                         }
                     }
                 }
@@ -206,6 +209,19 @@ fun LeavesScreen(
             onSend = { newRequest ->
                 onSubmit(newRequest)
                 showAddDialog = false
+            }
+        )
+    }
+
+    // 4b. İZİN DÜZENLEME PENCERESİ
+    editingLeaveRequest?.let { target ->
+        LeaveEditDialog(
+            request = target,
+            lang = lang,
+            onDismiss = { editingLeaveRequest = null },
+            onConfirm = { startDate, endDate, totalDays ->
+                onUpdate(target.copy(startDate = startDate, endDate = endDate, totalDays = totalDays), target.totalDays)
+                editingLeaveRequest = null
             }
         )
     }
@@ -359,7 +375,8 @@ private fun LeaveListCard(
     isOwn: Boolean,
     lang: String,
     onApprove: () -> Unit,
-    onReject: () -> Unit
+    onReject: () -> Unit,
+    onEdit: (() -> Unit)? = null
 ) {
     LeaveHistoryCard(
         request = request,
@@ -367,7 +384,8 @@ private fun LeaveListCard(
         lang = lang,
         onApprove = onApprove,
         onReject = onReject,
-        canOverride = if (isOwn) false else canOverrideApproval(viewerRole, request.decidedByRole)
+        canOverride = if (isOwn) false else canOverrideApproval(viewerRole, request.decidedByRole),
+        onEdit = onEdit
     )
 }
 

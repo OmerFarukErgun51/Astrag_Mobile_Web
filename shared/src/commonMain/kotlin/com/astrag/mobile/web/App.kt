@@ -245,6 +245,44 @@ fun App() {
                     ) + notifications
                 }
 
+                // İzin güncelleme (düzenleme) → veritabanına kaydet + yetkiliye bildirim üret
+                val updateLeave: (LeaveRequest, Int) -> Unit = { req, originalDays ->
+                    val isLengthened = req.totalDays > originalDays
+                    val updatedReq = if (isLengthened) {
+                        req.copy(
+                            status = "pending",
+                            decidedBy = "",
+                            decidedByEmail = "",
+                            decidedByRole = ""
+                        )
+                    } else {
+                        req
+                    }
+                    leavesRepo.saveLeave(updatedReq) { _, _ -> }
+
+                    val activityMsg = if (isLengthened) {
+                        "${req.workerName} iznini ${req.totalDays} güne uzattı (Onay Bekliyor)"
+                    } else {
+                        "${req.workerName} iznini kısaltarak ${req.totalDays} güne düşürdü"
+                    }
+                    pushActivity("leave_request", activityMsg, req.workerEmail)
+
+                    notifCounter += 1
+                    notifications = listOf(
+                        AppNotification(
+                            id = "ntf_$notifCounter",
+                            leaveId = req.id,
+                            kind = if (isLengthened) "request" else "info",
+                            recipientName = "",
+                            workerName = req.workerName,
+                            workerRole = req.role,
+                            dateRange = "${req.startDate} → ${req.endDate}",
+                            message = activityMsg,
+                            actorEmail = req.workerEmail
+                        )
+                    ) + notifications
+                }
+
                 // Onay / Ret kararı → talebi güncelle, talep bildirimini kaldır, talep sahibine sonuç bildir
                 val decideLeave: (LeaveRequest, String, String) -> Unit = { req, status, reason ->
                     // Kararı veren kişinin adı/rolü kaydedilir (kartta "Onaylayan/Reddeden • rütbe").
@@ -472,7 +510,8 @@ fun App() {
                                     requests = leaveRequests,
                                     onSubmit = submitLeave,
                                     onApprove = { req -> decideLeave(req, "approved", "") },
-                                    onReject = { req, reason -> decideLeave(req, "rejected", reason) }
+                                    onReject = { req, reason -> decideLeave(req, "rejected", reason) },
+                                    onUpdate = updateLeave
                                 )
                                 ScreenTab.RECEIPTS -> ReceiptsScreen(
                                     user = currentUser!!,

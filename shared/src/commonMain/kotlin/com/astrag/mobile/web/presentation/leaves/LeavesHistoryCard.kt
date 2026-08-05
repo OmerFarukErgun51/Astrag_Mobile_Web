@@ -40,7 +40,8 @@ fun LeaveHistoryCard(
     lang: String,
     onApprove: () -> Unit,
     onReject: () -> Unit,
-    canOverride: Boolean = false // onaylı izni üst makam reddedebilir mi
+    canOverride: Boolean = false, // onaylı izni üst makam reddedebilir mi
+    onEdit: (() -> Unit)? = null
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -219,6 +220,18 @@ fun LeaveHistoryCard(
                     ) {
                         Text(Localization.t("Onay bekleniyor", lang), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFA726))
                     }
+                }
+            }
+
+            if (onEdit != null && (request.status == "pending" || request.status == "approved")) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = onEdit,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (lang == "en") "Edit Leave Dates" else "İzin Tarihlerini Düzenle", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
