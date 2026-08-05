@@ -15,11 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,7 +25,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -150,9 +144,6 @@ fun LoginScreen(
                         isRegisterMode = true
                     }
                 )
-
-                Spacer(modifier = Modifier.height(28.dp))
-                FeatureHighlights()
             }
 
             Spacer(modifier = Modifier.height(28.dp))
@@ -184,30 +175,54 @@ private fun LoginBackdrop() {
         label = "phase"
     )
 
+    val twoPi = 2f * PI.toFloat()
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val amp = h * 0.02f
-        val steps = 64
-        val lineCount = 4
+        val amp = h * 0.05f          // daha büyük dalgalar
+        val steps = 90
+        val lineCount = 6
 
         for (line in 0 until lineCount) {
-            val baseY = h * (0.06f + 0.06f * line)
-            val freq = 1.2f + line * 0.3f
-            val phaseOffset = line * 0.8f
+            val baseY = h * (0.10f + 0.145f * line)   // ekranın geneline yayılır
+            val freq = 1.1f + line * 0.35f
+            val phaseOffset = line * 0.9f
+            // Dalga zamanla yatay kayar → akan enerji hissi
+            val travel = phase * twoPi
 
             val path = Path()
             for (i in 0..steps) {
                 val x = w * i / steps
-                val y = baseY + amp * sin((i.toFloat() / steps) * 2f * PI.toFloat() * freq + phaseOffset)
+                val y = baseY + amp * sin((i.toFloat() / steps) * twoPi * freq + phaseOffset + travel)
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
-            drawPath(path = path, color = FiberSoft.copy(alpha = 0.10f), style = Stroke(width = 2f))
+            // Daha belirgin: enine gradyanlı, kalın çizgi
+            drawPath(
+                path = path,
+                brush = Brush.horizontalGradient(
+                    listOf(
+                        FiberSoft.copy(alpha = 0.10f),
+                        AccentBlue.copy(alpha = 0.32f),
+                        FiberSoft.copy(alpha = 0.10f)
+                    )
+                ),
+                style = Stroke(width = 3.5f)
+            )
 
-            val p = (phase + line * 0.2f) % 1f
+            // Hat boyunca akan parlak ışık noktası (parıltılı)
+            val p = (phase + line * 0.16f) % 1f
             val gx = w * p
-            val gy = baseY + amp * sin(p * 2f * PI.toFloat() * freq + phaseOffset)
-            drawCircle(color = AccentBlue.copy(alpha = 0.28f), radius = 3.5f, center = Offset(gx, gy))
+            val gy = baseY + amp * sin(p * twoPi * freq + phaseOffset + travel)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(AccentBlue.copy(alpha = 0.55f), Color.Transparent),
+                    center = Offset(gx, gy),
+                    radius = 24f
+                ),
+                radius = 24f,
+                center = Offset(gx, gy)
+            )
+            drawCircle(color = AccentBlue, radius = 4.5f, center = Offset(gx, gy))
         }
     }
 }
@@ -262,45 +277,6 @@ private fun GoogleButton(
             )
         }
     }
-}
-
-/** Girişteki boşluğu dolduran, uygulamanın ne sunduğunu gösteren düzenli özellik listesi. */
-@Composable
-private fun FeatureHighlights() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(FieldBg)
-            .border(1.dp, LineSoft, RoundedCornerShape(18.dp))
-            .padding(vertical = 6.dp)
-    ) {
-        FeatureRow(Icons.Default.DateRange, Color(0xFF1E88E5), "İzin & Puantaj Takvimi", "Ekip izinlerini takip et")
-        FeatureRow(Icons.Default.ShoppingCart, Color(0xFF43A047), "Fiş & Harcama Takibi", "Gider fişlerini kaydet, dışa aktar")
-        FeatureRow(Icons.Default.Person, Color(0xFFFB8C00), "Çalışan Yönetimi", "Personel dizini ve onaylar")
-        FeatureRow(Icons.Default.Info, BrandRed, "Canlı Şantiye Akışı", "Sahadaki hareketleri anında gör", last = true)
-    }
-}
-
-@Composable
-private fun FeatureRow(icon: ImageVector, tint: Color, title: String, subtitle: String, last: Boolean = false) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text(subtitle, fontSize = 12.sp, color = InkSoft)
-        }
-    }
-    if (!last) HorizontalDivider(color = LineSoft, modifier = Modifier.padding(horizontal = 14.dp))
 }
 
 @Composable
