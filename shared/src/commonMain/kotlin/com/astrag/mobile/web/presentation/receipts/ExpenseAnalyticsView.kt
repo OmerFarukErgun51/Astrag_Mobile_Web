@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Receipt
-import com.astrag.mobile.web.presentation.components.GlassCard
+import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 private val AstragBlue = Color(0xFF1E88E5)
@@ -73,7 +73,7 @@ fun ExpenseAnalyticsView(
         )
 
         // 2. KATEGORİ DAĞILIMI (HALKA)
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        AppCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 SectionTitle(Localization.t("Kategori Dağılımı", lang))
                 Spacer(Modifier.height(12.dp))
@@ -94,7 +94,7 @@ fun ExpenseAnalyticsView(
         }
 
         // 3. AYLIK TREND (BAR)
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        AppCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 SectionTitle(Localization.t("Aylık Trend", lang))
                 Spacer(Modifier.height(4.dp))

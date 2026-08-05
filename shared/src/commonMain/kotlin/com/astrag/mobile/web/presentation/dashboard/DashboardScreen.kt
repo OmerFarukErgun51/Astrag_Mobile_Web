@@ -27,7 +27,7 @@ import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.ActivityEvent
 import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.roleDisplayName
-import com.astrag.mobile.web.presentation.components.GlassCard
+import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.dashboard.components.ActivityFeedCard
 import com.astrag.mobile.web.presentation.dashboard.components.ManagerPanel
@@ -44,7 +44,7 @@ fun DashboardScreen(user: User, lang: String, activityEvents: List<ActivityEvent
             .verticalScroll(rememberScrollState())
     ) {
         // 1. Karşılama Kartı (Cam efekti + Turuncu Vurgu)
-        GlassCard(
+        AppCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp)
@@ -115,7 +115,7 @@ private fun WeatherWidget(lang: String) {
         }
     }
 
-    GlassCard(
+    AppCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp)

@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.roleDisplayName
-import com.astrag.mobile.web.presentation.components.GlassCard
+import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.auth.rememberGoogleAuthClient
 import com.astrag.mobile.web.presentation.navigation.Localization
 
@@ -50,7 +50,7 @@ fun SettingsScreen(
         )
 
         // 1. DİL SEÇİM KARTI
-        GlassCard(
+        AppCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -137,7 +137,7 @@ fun SettingsScreen(
         }
 
         // 2. SİSTEM BİLGİ KARTI
-        GlassCard(
+        AppCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,7 +194,7 @@ fun SettingsScreen(
             }
         }
 
-        GlassCard(
+        AppCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,7 +258,7 @@ fun SettingsScreen(
 
         // 4. TEST VERİLERİNİ TEMİZLE KARTI (yerel fiş + izin kayıtları)
         var showClearConfirm by remember { mutableStateOf(false) }
-        GlassCard(
+        AppCard(
             modifier = Modifier.fillMaxWidth(),
             accentColor = MaterialTheme.colorScheme.error
         ) {

@@ -10,7 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.ActivityEvent
-import com.astrag.mobile.web.presentation.components.GlassCard
+import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 /**
@@ -48,7 +48,7 @@ private fun iconFor(kind: String): String = when (kind) {
 @Composable
 fun ActivityFeedCard(events: List<ActivityEvent>, lang: String) {
     val now = nowMillis()
-    GlassCard(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+    AppCard(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = Localization.t("Canlı Şantiye Akışı", lang),

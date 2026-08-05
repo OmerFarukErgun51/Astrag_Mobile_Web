@@ -15,7 +15,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.LeaveRequest
-import com.astrag.mobile.web.presentation.components.GlassCard
+import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.dashboard.components.getDaysInMonth
 import com.astrag.mobile.web.presentation.dashboard.components.getFirstDayOfWeek
@@ -68,7 +68,7 @@ fun LeaveCalendar(requests: List<LeaveRequest>, lang: String) {
     val daysInMonth = getDaysInMonth(month, year)
     val offset = getFirstDayOfWeek(month, year) // 0 = Pazartesi
 
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
+    AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Ay başlığı + gezinme
             Row(
