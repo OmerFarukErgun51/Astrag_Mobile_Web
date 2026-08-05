@@ -77,10 +77,14 @@ fun DashboardScreen(user: User, lang: String, activityEvents: List<ActivityEvent
             else -> WorkerPanel(user = user, lang = lang)
         }
 
-        // 4. Canlı Şantiye Akışı — yalnız yönetici / İK / mühendis
+        // 4. Canlı Şantiye Akışı — yalnız yönetici / İK / mühendis.
+        //    Kişi KENDİ yaptığı olayı kendi akışında görmez (actorEmail == kendi e-postası ise elenir).
         if (canManageWorkers(user.role)) {
             Spacer(modifier = Modifier.height(16.dp))
-            ActivityFeedCard(events = activityEvents, lang = lang)
+            val feedEvents = activityEvents.filterNot {
+                it.actorEmail.isNotBlank() && it.actorEmail.equals(user.email, ignoreCase = true)
+            }
+            ActivityFeedCard(events = feedEvents, lang = lang)
         }
     }
 }

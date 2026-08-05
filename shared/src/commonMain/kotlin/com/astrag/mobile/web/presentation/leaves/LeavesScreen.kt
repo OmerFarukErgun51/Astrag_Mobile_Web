@@ -53,10 +53,17 @@ fun LeavesScreen(
     // Platforma özel dışa aktarıcı (Aç = görüntüle, İndir = İndirilenler klasörü)
     val exporter = rememberLeaveExporter { _, message -> if (message.isNotBlank()) exportMessage = message }
 
+    // Sahiplik E-POSTA ile belirlenir (ad tekil değil — aynı adlı kişiler karışmasın).
+    // Eski kayıtlarda (workerEmail boş) ada düşer.
+    val isMine: (LeaveRequest) -> Boolean = { r ->
+        if (r.workerEmail.isNotBlank()) r.workerEmail.equals(user.email, ignoreCase = true)
+        else r.workerName == user.name
+    }
+
     // Rol bazlı görünürlük (kesin matris): işçi/formen sadece kendi; mühendis kendi+işçi+formen;
     // İK kendi+mühendis+formen+işçi; yönetici TÜM kullanıcılar.
     val visibleRequests = requests.filter { request ->
-        canSeeLeaveOf(user.role, request.role, isOwn = request.workerName == user.name)
+        canSeeLeaveOf(user.role, request.role, isOwn = isMine(request))
     }
     // Arama filtresi (Kapsam dışı kalmaması için Column dışındadır)
     val filteredList = visibleRequests.filter { request ->
@@ -66,16 +73,16 @@ fun LeavesScreen(
     // Kendi izinleri ile yönettiği ekip izinleri AYRI gösterilir (aynı yerde olmasın).
     // Yönetici izin talebi açmaz → "Benim İzinlerim" bölümü HİÇ gösterilmez; her şey ekip listesinde.
     val showMySection = user.role != "manager"
-    val myRequests = if (showMySection) filteredList.filter { it.workerName == user.name } else emptyList()
-    val teamRequests = if (showMySection) filteredList.filter { it.workerName != user.name } else filteredList
+    val myRequests = if (showMySection) filteredList.filter { isMine(it) } else emptyList()
+    val teamRequests = if (showMySection) filteredList.filter { !isMine(it) } else filteredList
     // Takvim yalnızca EKİP izinlerini gösterir (kendi izni çakışma görünümünü kirletmesin).
-    val teamCalendar = visibleRequests.filter { it.workerName != user.name }
+    val teamCalendar = visibleRequests.filter { !isMine(it) }
 
     // Tekrar talep kuralı: kendi (bekleyen/onaylı) iznin bitiş tarihi geçmeden yeni talep açılamaz.
     val today = remember { currentDate() }
     val todayKey = dateKey(today.first, today.second, today.third)
     val hasActiveLeave = requests.any {
-        it.workerName == user.name &&
+        isMine(it) &&
                 (it.status == "pending" || it.status == "approved") &&
                 it.endDate >= todayKey
     }

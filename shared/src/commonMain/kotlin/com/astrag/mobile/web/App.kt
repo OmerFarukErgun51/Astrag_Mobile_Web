@@ -94,9 +94,10 @@ fun App() {
     LaunchedEffect(activityEvents) { localStore.saveActivity(activityEvents) }
 
     // Canlı Şantiye Akışı'na olay ekler (en yeni üstte, en fazla 50 olay tutulur).
-    val pushActivity: (String, String) -> Unit = { kind, message ->
+    // actorEmail = olayı yapan kişi → kendi olayını kendi akışında GÖRMEZ (Dashboard'da elenir).
+    val pushActivity: (String, String, String) -> Unit = { kind, message, actorEmail ->
         activityCounter += 1
-        val ev = ActivityEvent("act_${nowMillis()}_$activityCounter", kind, message, nowMillis())
+        val ev = ActivityEvent("act_${nowMillis()}_$activityCounter", kind, message, nowMillis(), actorEmail)
         activityEvents = (listOf(ev) + activityEvents).take(50)
     }
 
@@ -139,10 +140,11 @@ fun App() {
                                     workerRole = "",
                                     dateRange = user.shortId,
                                     message = "",
-                                    category = "worker"
+                                    category = "worker",
+                                    actorEmail = user.email
                                 )
                             ) + notifications
-                            pushActivity("worker_new", "${"${user.name} ${user.surname}".trim()} sisteme kaydoldu (onay bekliyor)")
+                            pushActivity("worker_new", "${"${user.name} ${user.surname}".trim()} sisteme kaydoldu (onay bekliyor)", user.email)
                         }
                         currentUser = toSave.copy(workspaceId = "w_astrag")
                     },
@@ -190,16 +192,19 @@ fun App() {
                 //  - Çalışan bildirimi (worker_new/worker_approved): Çalışanlar'ı görebilen roller
                 //    (yönetici/İK/mühendis), işlemi yapan hariç.
                 val notifIsAdmin = canManageWorkers(currentUser!!.role) // panel bilgi amaçlı
+                // Kimlik e-POSTA ile eşleştirilir (ad tekil değil — aynı adlı kişiler karışmasın).
+                val myEmail = currentUser!!.email
                 val myNotifications = notifications.filter { n ->
-                    val isActor = n.actorName.isNotBlank() && n.actorName == currentUser!!.name
+                    val isActor = n.actorEmail.isNotBlank() && n.actorEmail.equals(myEmail, ignoreCase = true)
+                    val isRecipient = n.recipientEmail.isNotBlank() && n.recipientEmail.equals(myEmail, ignoreCase = true)
                     when (n.category) {
                         "worker" -> canManageWorkers(currentUser!!.role) && !isActor
                         else -> when (n.kind) {
-                            "request" -> canApproveLeaveOf(currentUser!!.role, n.workerRole)
+                            "request" -> canApproveLeaveOf(currentUser!!.role, n.workerRole) && !isActor
                             "approved", "rejected" ->
-                                n.recipientName == currentUser!!.name ||
+                                isRecipient ||
                                     (canApproveLeaveOf(currentUser!!.role, n.workerRole) && !isActor)
-                            else -> n.recipientName == currentUser!!.name // overturned → yalnız orijinal onaylayan
+                            else -> isRecipient // overturned → yalnız orijinal onaylayan
                         }
                     }
                 }
@@ -214,9 +219,12 @@ fun App() {
                 }
 
                 // Yeni izin talebi → listeye ekle + yönetici/İK'ya bildirim üret
-                val submitLeave: (LeaveRequest) -> Unit = { req ->
+                val submitLeave: (LeaveRequest) -> Unit = { raw ->
+                    // Benzersiz ID (zaman + sayaç) — random çakışması yok.
+                    activityCounter += 1
+                    val req = raw.copy(id = "lv_${nowMillis()}_$activityCounter")
                     leaveRequests = listOf(req) + leaveRequests
-                    pushActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti")
+                    pushActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
                     notifCounter += 1
                     notifications = listOf(
                         AppNotification(
@@ -227,7 +235,8 @@ fun App() {
                             workerName = req.workerName,
                             workerRole = req.role,
                             dateRange = "${req.startDate} → ${req.endDate}",
-                            message = req.reason
+                            message = req.reason,
+                            actorEmail = req.workerEmail
                         )
                     ) + notifications
                 }
@@ -237,20 +246,22 @@ fun App() {
                     // Kararı veren kişinin adı/rolü kaydedilir (kartta "Onaylayan/Reddeden • rütbe").
                     val decider = currentUser!!.name
                     val deciderRole = currentUser!!.role
+                    val deciderEmail = currentUser!!.email
                     // Onaylı bir izin reddediliyorsa bu bir ÜST-ONAY İPTALİ'dir; orijinal onaylayana haber ver.
                     val wasApproved = req.status == "approved"
-                    val originalApprover = req.decidedBy
+                    val originalApproverEmail = req.decidedByEmail
                     val dateRange = "${req.startDate} → ${req.endDate}"
 
                     leaveRequests = leaveRequests.map { r ->
                         if (r.id == req.id)
-                            r.copy(status = status, rejectionReason = reason, decidedBy = decider, decidedByRole = deciderRole)
+                            r.copy(status = status, rejectionReason = reason, decidedBy = decider, decidedByEmail = deciderEmail, decidedByRole = deciderRole)
                         else r
                     }
                     val decisionWord = if (status == "approved") "onayladı" else "reddetti"
                     pushActivity(
                         if (status == "approved") "leave_approved" else "leave_rejected",
-                        "$decider, ${req.workerName} adlı çalışanın iznini $decisionWord"
+                        "$decider, ${req.workerName} adlı çalışanın iznini $decisionWord",
+                        deciderEmail
                     )
                     val withoutRequest = notifications.filterNot { it.leaveId == req.id && it.kind == "request" }
 
@@ -264,23 +275,26 @@ fun App() {
                             leaveId = req.id,
                             kind = status,
                             recipientName = req.workerName,
+                            recipientEmail = req.workerEmail,
                             workerName = req.workerName,
                             workerRole = req.role,
                             dateRange = dateRange,
                             message = reason,
                             actorName = decider,
+                            actorEmail = deciderEmail,
                             actorRole = deciderRole
                         )
                     )
-                    // Üst-onay iptali → izni onaylayan kişiye bildirim
-                    if (wasApproved && status == "rejected" && originalApprover.isNotBlank() && originalApprover != decider) {
+                    // Üst-onay iptali → izni onaylayan kişiye bildirim (e-posta ile hedeflenir)
+                    if (wasApproved && status == "rejected" && originalApproverEmail.isNotBlank() && !originalApproverEmail.equals(deciderEmail, ignoreCase = true)) {
                         notifCounter += 1
                         fresh.add(
                             AppNotification(
                                 id = "ntf_$notifCounter",
                                 leaveId = req.id,
                                 kind = "overturned",
-                                recipientName = originalApprover,
+                                recipientName = req.decidedBy,
+                                recipientEmail = originalApproverEmail,
                                 workerName = req.workerName,
                                 workerRole = req.role,
                                 dateRange = dateRange,
@@ -453,7 +467,7 @@ fun App() {
                                     // Benzersiz, kategoriden bağımsız artan ID mevcut listeye göre atanır.
                                     onAddReceipt = { r ->
                                         receipts = listOf(r.copy(id = nextReceiptId(receipts))) + receipts
-                                        pushActivity("receipt", "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)")
+                                        pushActivity("receipt", "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)", currentUser!!.email)
                                     },
                                     onUpdateReceipt = { u -> receipts = receipts.map { if (it.id == u.id) u else it } },
                                     onDeleteReceipt = { r -> receipts = receipts.filterNot { it.id == r.id } }
@@ -487,12 +501,14 @@ fun App() {
                                                 message = "",
                                                 category = "worker",
                                                 actorName = currentUser!!.name,
+                                                actorEmail = currentUser!!.email,
                                                 actorRole = currentUser!!.role
                                             )
                                         ) + withoutNew
                                         pushActivity(
                                             "worker_approved",
-                                            "${currentUser!!.name}, ${"${person.name} ${person.surname}".trim()} adlı çalışanı ${roleDisplayName(role, "tr")} olarak onayladı"
+                                            "${currentUser!!.name}, ${"${person.name} ${person.surname}".trim()} adlı çalışanı ${roleDisplayName(role, "tr")} olarak onayladı",
+                                            currentUser!!.email
                                         )
                                     },
                                     onDelete = { person ->

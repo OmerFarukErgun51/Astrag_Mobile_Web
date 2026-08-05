@@ -204,8 +204,9 @@ fun LeaveRequestDialog(
                     if (canSend) {
                         onSend(
                             LeaveRequest(
-                                id = "lv_${(1000..9999).random()}",
+                                id = "", // benzersiz ID App.kt'de atanır (çakışmasız)
                                 workerName = user.name,
+                                workerEmail = user.email,
                                 role = user.role,
                                 startDate = formatDate(start.first, start.second, start.third),
                                 endDate = formatDate(end.first, end.second, end.third),

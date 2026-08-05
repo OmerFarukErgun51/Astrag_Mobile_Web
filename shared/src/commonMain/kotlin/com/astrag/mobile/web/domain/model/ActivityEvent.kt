@@ -10,5 +10,6 @@ data class ActivityEvent(
     val id: String,
     val kind: String,
     val message: String,
-    val timeMillis: Long
+    val timeMillis: Long,
+    val actorEmail: String = "" // olayı YAPAN kişinin kimliği — kendi olayını kendi akışında görmesin diye
 )

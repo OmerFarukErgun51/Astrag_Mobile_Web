@@ -3,6 +3,7 @@ package com.astrag.mobile.web.domain.model
 data class LeaveRequest(
     val id: String,
     val workerName: String,
+    val workerEmail: String = "", // talep sahibinin BENZERSİZ kimliği (ad tekil değil; sahiplik bununla belirlenir)
     val role: String,
     val startDate: String,
     val endDate: String,
@@ -12,5 +13,6 @@ data class LeaveRequest(
     val totalDays: Int = 1, // toplam izin günü (başlangıç–bitiş dahil)
     var rejectionReason: String = "", // reddedilince yöneticinin yazdığı sebep
     var decidedBy: String = "", // onaylayan/reddeden kişinin adı
+    var decidedByEmail: String = "", // onaylayan/reddeden kişinin e-postası (üst-onay iptali bildirimini doğru kişiye yollamak için)
     var decidedByRole: String = "" // onaylayan/reddeden kişinin rolü (rütbe gösterimi + üst-onay iptali için)
 )
