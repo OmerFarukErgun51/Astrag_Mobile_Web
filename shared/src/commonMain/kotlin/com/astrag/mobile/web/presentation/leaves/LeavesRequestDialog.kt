@@ -49,6 +49,50 @@ private fun formatDate(year: Int, month: Int, day: Int): String {
     return "$year-$m-$d"
 }
 
+private fun isSunday(year: Int, month: Int, day: Int): Boolean {
+    var m = month
+    var y = year
+    if (m < 3) {
+        m += 12
+        y -= 1
+    }
+    val k = y % 100
+    val j = y / 100
+    val h = (day + (13 * (m + 1)) / 5 + k + k / 4 + j / 4 + 5 * j) % 7
+    return h == 1
+}
+
+private fun calculateWorkingDays(start: Triple<Int, Int, Int>, end: Triple<Int, Int, Int>): Int {
+    val startAbs = absoluteDay(start.first, start.second, start.third)
+    val endAbs = absoluteDay(end.first, end.second, end.third)
+    if (endAbs < startAbs) return 0
+    
+    var count = 0
+    var currY = start.first
+    var currM = start.second
+    var currD = start.third
+    
+    val totalSteps = endAbs - startAbs + 1
+    for (i in 0 until totalSteps) {
+        if (!isSunday(currY, currM, currD)) {
+            count++
+        }
+        val maxDays = getDaysInMonth(currM, currY)
+        if (currD < maxDays) {
+            currD++
+        } else {
+            currD = 1
+            if (currM < 12) {
+                currM++
+            } else {
+                currM = 1
+                currY++
+            }
+        }
+    }
+    return count
+}
+
 /** Bir tekerlek listesinin ortadaki (seçili) elemanının endeksi. */
 private fun centerIndex(state: LazyListState, fallback: Int): Int {
     val info = state.layoutInfo
@@ -85,10 +129,11 @@ fun LeaveRequestDialog(
     // Tür seçilmediğinde kullanılan serbest gerekçe
     var reason by remember { mutableStateOf("") }
 
-    // Toplam gün (başlangıç ve bitiş dahil). Bitiş başlangıçtan önceyse geçersiz.
-    val totalDays = absoluteDay(end.first, end.second, end.third) -
-            absoluteDay(start.first, start.second, start.third) + 1
-    val validRange = totalDays >= 1
+    // Toplam gün (başlangıç ve bitiş dahil, Pazar günleri hariç). Bitiş başlangıçtan önceyse geçersiz.
+    val totalDays = calculateWorkingDays(start, end)
+    val startAbs = absoluteDay(start.first, start.second, start.third)
+    val endAbs = absoluteDay(end.first, end.second, end.third)
+    val validRange = endAbs >= startAbs && totalDays >= 1
     // Bir tür seçilmişse (eski mantık) ya da serbest gerekçe yazılmışsa gönderilebilir
     val canSend = validRange && (selectedType != null || reason.isNotBlank())
 
@@ -174,8 +219,11 @@ fun LeaveRequestDialog(
                     ) {
                         Text(Localization.t("Toplam İzin", lang), fontSize = 12.sp, color = Color.Gray)
                         Text(
-                            text = if (validRange) "$totalDays ${Localization.t("gün", lang)}"
-                            else Localization.t("Bitiş, başlangıçtan önce olamaz", lang),
+                            text = when {
+                                endAbs < startAbs -> Localization.t("Bitiş, başlangıçtan önce olamaz", lang)
+                                totalDays == 0 -> Localization.t("Seçili tarihlerde çalışma günü bulunmamaktadır (Pazar günleri hariç)", lang)
+                                else -> "$totalDays ${Localization.t("gün", lang)}"
+                            },
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (validRange) Color(0xFF2E7D32) else Color(0xFFC62828)

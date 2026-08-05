@@ -451,7 +451,13 @@ fun App() {
                                 label = "tabTransition"
                             ) { tab ->
                             when (tab) {
-                                ScreenTab.DASHBOARD -> DashboardScreen(user = currentUser!!, lang = currentLanguage, activityEvents = activityEvents)
+                                ScreenTab.DASHBOARD -> DashboardScreen(
+                                    user = currentUser!!,
+                                    lang = currentLanguage,
+                                    activityEvents = activityEvents,
+                                    registeredUsers = registeredUsers,
+                                    receipts = receipts
+                                )
                                 ScreenTab.LEAVES -> LeavesScreen(
                                     user = currentUser!!,
                                     lang = currentLanguage,

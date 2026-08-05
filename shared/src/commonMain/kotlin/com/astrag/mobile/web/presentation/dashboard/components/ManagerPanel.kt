@@ -11,8 +11,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.presentation.navigation.Localization
 
+import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.model.Receipt
+
 @Composable
-fun ManagerPanel(lang: String) {
+fun ManagerPanel(
+    lang: String,
+    registeredUsers: List<User> = emptyList(),
+    receipts: List<Receipt> = emptyList()
+) {
+    val activeWorkersCount = registeredUsers.count { it.workspaceStatus == "approved" && it.role != "manager" }
+    val pendingReceiptsCount = receipts.size
+
+    val workersLabel = Localization.t("Aktif Çalışan Personel", lang)
+    val peopleLabel = Localization.t("Kişi", lang)
+    val receiptsLabel = Localization.t("Onay Bekleyen Gider Fişi", lang)
+    val receiptsUnit = Localization.t("Fiş", lang)
+
     Column {
         Text(
             text = Localization.t("Yönetici Özet Raporu", lang),
@@ -28,8 +43,16 @@ fun ManagerPanel(lang: String) {
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text(Localization.t("Aktif Çalışan Personel: 5 Kişi", lang), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text(Localization.t("Onay Bekleyen Gider Fişi: 3 Fiş", lang), fontSize = 14.sp, color = Color(0xFFFFA726))
+                Text(
+                    text = "$workersLabel: $activeWorkersCount $peopleLabel",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "$receiptsLabel: $pendingReceiptsCount $receiptsUnit",
+                    fontSize = 14.sp,
+                    color = Color(0xFFFFA726)
+                )
             }
         }
 

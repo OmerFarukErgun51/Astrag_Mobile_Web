@@ -35,8 +35,16 @@ import com.astrag.mobile.web.presentation.dashboard.components.WorkerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.ForemanPanel
 import com.astrag.mobile.web.presentation.dashboard.components.EngineerPanel
 
+import com.astrag.mobile.web.domain.model.Receipt
+
 @Composable
-fun DashboardScreen(user: User, lang: String, activityEvents: List<ActivityEvent>) {
+fun DashboardScreen(
+    user: User,
+    lang: String,
+    activityEvents: List<ActivityEvent>,
+    registeredUsers: List<User> = emptyList(),
+    receipts: List<Receipt> = emptyList()
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -71,7 +79,11 @@ fun DashboardScreen(user: User, lang: String, activityEvents: List<ActivityEvent
 
         // 3. Modüler Rol Yönlendirmesi
         when (user.role) {
-            "manager" -> ManagerPanel(lang = lang)
+            "manager" -> ManagerPanel(
+                lang = lang,
+                registeredUsers = registeredUsers,
+                receipts = receipts
+            )
             "foreman" -> ForemanPanel(user = user, lang = lang)
             "engineer" -> EngineerPanel(user = user, lang = lang)
             else -> WorkerPanel(user = user, lang = lang)
