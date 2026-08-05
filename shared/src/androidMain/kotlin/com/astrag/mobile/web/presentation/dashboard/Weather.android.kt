@@ -3,7 +3,9 @@ package com.astrag.mobile.web.presentation.dashboard
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Settings
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
@@ -87,6 +89,27 @@ actual fun rememberDeviceLocationOn(): Boolean {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     return enabled
+}
+
+@Composable
+actual fun rememberOpenLocationSettings(): () -> Unit {
+    val context = LocalContext.current
+    return {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            // Konum ayarı ekranı açılamazsa genel ayarları aç
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
 }
 
 private suspend fun fetchWeather(context: Context, onResult: (WeatherInfo?) -> Unit) {

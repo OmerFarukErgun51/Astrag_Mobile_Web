@@ -106,12 +106,17 @@ private fun WeatherWidget(lang: String) {
     }
 
     val locationOn = rememberDeviceLocationOn()
-    // Konum kapanınca hava durumu gösterimini temizle
+    val openLocationSettings = rememberOpenLocationSettings()
+    // Konum kapanınca temizle; açıldığında (ayarlardan dönünce) otomatik hava durumu getir.
     LaunchedEffect(locationOn) {
         if (!locationOn) {
             weather = null
             loading = false
             failed = false
+        } else if (weather == null && !loading) {
+            loading = true
+            failed = false
+            fetchWeather()
         }
     }
 
@@ -179,7 +184,25 @@ private fun WeatherWidget(lang: String) {
                 }
             }
 
-            if (locationOn && !loading) {
+            if (!locationOn) {
+                // Konum kapalı → telefonun konum ayarlarına yönlendir
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = { openLocationSettings() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFA726)),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Text(
+                        text = Localization.t("Konum Aç", lang),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        maxLines = 1
+                    )
+                }
+            } else if (!loading) {
+                // Konum açık → hava durumunu getir / yenile
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
@@ -192,7 +215,7 @@ private fun WeatherWidget(lang: String) {
                     modifier = Modifier.height(36.dp)
                 ) {
                     Text(
-                        text = if (weather == null) Localization.t("Konum Aç", lang) else Localization.t("Yenile", lang),
+                        text = if (weather == null) Localization.t("Getir", lang) else Localization.t("Yenile", lang),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black,

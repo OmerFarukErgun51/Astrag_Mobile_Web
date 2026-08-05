@@ -24,3 +24,11 @@ expect fun rememberWeatherFetcher(onResult: (WeatherInfo?) -> Unit): () -> Unit
  */
 @Composable
 expect fun rememberDeviceLocationOn(): Boolean
+
+/**
+ * Telefonun konum ayarları ekranını açan bir eylem döner. Kullanıcı "Konum Aç"a
+ * basınca sistem konum ayarlarına yönlendirilir; oradan konumu açıp geri döndüğünde
+ * [rememberDeviceLocationOn] güncellenir ve hava durumu otomatik getirilir.
+ */
+@Composable
+expect fun rememberOpenLocationSettings(): () -> Unit
