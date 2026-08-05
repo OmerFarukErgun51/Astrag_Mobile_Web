@@ -15,6 +15,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +30,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,17 +44,15 @@ import kotlin.math.sin
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.presentation.auth.rememberGoogleAuthClient
 
-// Giriş ekranı marka renkleri (elektrik/fiber teması) — tema toggle'ından bağımsız,
-// giriş her zaman koyu markalı arka planda gösterilir.
-private val BgTop = Color(0xFF0A1E30)      // derin elektrik lacivert
-private val BgBottom = Color(0xFF050D16)   // neredeyse siyah
-private val FiberCyan = Color(0xFF29B6F6)  // fiber/enerji hattı
-private val FiberGlow = Color(0xFF64FFDA)  // akan ışık parıltısı
+// Giriş ekranı BEYAZ arka planlı; marka + fiber/elektrik kimliği açık tonlarda korunur.
+private val PageBg = Color(0xFFFFFFFF)
+private val Ink = Color(0xFF10222F)        // ana koyu metin
+private val InkSoft = Color(0xFF5B7183)    // ikincil metin
+private val AccentBlue = Color(0xFF0288D1) // elektrik mavisi
+private val FiberSoft = Color(0xFF29B6F6)  // arka plan fiber çizgisi (düşük alpha)
 private val BrandRed = Color(0xFFFF2E00)   // AstraG kırmızısı
-private val PanelBg = Color(0xFF0E2033)    // form paneli (düz, cam değil)
-private val PanelBorder = Color(0xFF1E4460)
-private val TextPrimary = Color(0xFFECF4FB)
-private val TextSecondary = Color(0xFF8FA9BE)
+private val FieldBg = Color(0xFFF3F6F9)
+private val LineSoft = Color(0xFFE1E8EE)
 
 // Kısa, benzersiz, aranabilir kullanıcı kodu (6 hane). Karışan 0/O/1/I çıkarıldı.
 private fun generateShortId(): String {
@@ -68,28 +72,27 @@ fun LoginScreen(
     var prefillFirstName by remember { mutableStateOf("") }
     var prefillLastName by remember { mutableStateOf("") }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        ElectricBackground()
+    Box(modifier = Modifier.fillMaxSize().background(PageBg)) {
+        LoginBackdrop()
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (isRegisterMode) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(24.dp),
+                .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            // Giriş modunda içerik dikeyde ortalanır; kayıt modunda üstten (kaydırılabilir).
-            verticalArrangement = if (isRegisterMode) Arrangement.Top else Arrangement.Center
+            verticalArrangement = Arrangement.Center
         ) {
-            if (isRegisterMode) Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(40.dp))
 
-            // Marka amblemi (gerçek logo) — hafif kırmızı halka parıltısıyla
+            // Marka amblemi (gerçek logo) — yumuşak kırmızı halka parıltısıyla
             Box(
                 modifier = Modifier
-                    .size(112.dp)
+                    .size(168.dp)
                     .background(
                         brush = Brush.radialGradient(
-                            colors = listOf(BrandRed.copy(alpha = 0.28f), Color.Transparent)
+                            colors = listOf(BrandRed.copy(alpha = 0.14f), Color.Transparent)
                         ),
                         shape = CircleShape
                     ),
@@ -98,145 +101,125 @@ fun LoginScreen(
                 Image(
                     painter = painterResource(Res.drawable.astrag_logo),
                     contentDescription = "AstraG",
-                    modifier = Modifier.size(88.dp),
+                    modifier = Modifier.size(140.dp),
                     contentScale = ContentScale.Fit
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = "AstraG",
-                fontSize = 40.sp,
+                fontSize = 52.sp,
                 fontWeight = FontWeight.Black,
-                color = TextPrimary,
+                color = Ink,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = "Elektrik · Fiber · Metro Altyapı",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = FiberGlow,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = AccentBlue,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 6.dp)
             )
             Text(
                 text = if (isRegisterMode) "Kayıt Ol" else "Şantiye Yönetim Sistemi",
                 fontSize = 14.sp,
-                color = TextSecondary,
-                modifier = Modifier.padding(top = 4.dp, bottom = 28.dp)
+                color = InkSoft,
+                modifier = Modifier.padding(top = 4.dp)
             )
 
-            // Form paneli (düz koyu panel — cam değil)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(PanelBg)
-                    .border(1.dp, PanelBorder, RoundedCornerShape(18.dp))
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (isRegisterMode) {
-                    RegisterForm(
-                        initialEmail = prefillEmail,
-                        initialFirstName = prefillFirstName,
-                        initialLastName = prefillLastName,
-                        onRegister = onRegister,
-                        onBackToLogin = { isRegisterMode = false }
-                    )
-                } else {
-                    LoginForm(
-                        registeredUsers = registeredUsers,
-                        onLoginSuccess = onLoginSuccess,
-                        onNeedRegister = { email, firstName, lastName ->
-                            prefillEmail = email
-                            prefillFirstName = firstName
-                            prefillLastName = lastName
-                            isRegisterMode = true
-                        }
-                    )
-                }
+            Spacer(modifier = Modifier.height(28.dp))
+
+            if (isRegisterMode) {
+                RegisterForm(
+                    initialEmail = prefillEmail,
+                    initialFirstName = prefillFirstName,
+                    initialLastName = prefillLastName,
+                    onRegister = onRegister,
+                    onBackToLogin = { isRegisterMode = false }
+                )
+            } else {
+                GoogleButton(
+                    registeredUsers = registeredUsers,
+                    onLoginSuccess = onLoginSuccess,
+                    onNeedRegister = { email, firstName, lastName ->
+                        prefillEmail = email
+                        prefillFirstName = firstName
+                        prefillLastName = lastName
+                        isRegisterMode = true
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(28.dp))
+                FeatureHighlights()
             }
+
+            Spacer(modifier = Modifier.height(28.dp))
+            Text(
+                text = "Metro projelerinde elektrik & fiber altyapı",
+                fontSize = 11.sp,
+                color = InkSoft,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
 /**
- * Elektrik/fiber temalı arka plan: koyu gradyan üzerinde akan enerji hatları (sinüs
- * eğrileri) ve hatlar boyunca kayan parlak ışık noktaları. Kablolardan geçen elektriği/
- * fiber optik veri akışını çağrıştırır. Hafif ve sürekli animasyonlu.
+ * Beyaz zemin üzerinde çok hafif fiber/enerji motifi: üst bölgede soluk mavi
+ * dalgalar ve yavaşça akan küçük ışık noktaları. Marka kimliğini korur, sade kalır.
  */
 @Composable
-private fun ElectricBackground() {
+private fun LoginBackdrop() {
     val transition = rememberInfiniteTransition(label = "flow")
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = LinearEasing),
+            animation = tween(durationMillis = 6000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "phase"
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BgTop, BgBottom)))
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val lineCount = 6
-            val amp = h * 0.035f
-            val steps = 64
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val amp = h * 0.02f
+        val steps = 64
+        val lineCount = 4
 
-            for (line in 0 until lineCount) {
-                val baseY = h * (0.12f + 0.15f * line)
-                val freq = 1.4f + line * 0.25f
-                val phaseOffset = line * 0.7f
+        for (line in 0 until lineCount) {
+            val baseY = h * (0.06f + 0.06f * line)
+            val freq = 1.2f + line * 0.3f
+            val phaseOffset = line * 0.8f
 
-                // Hat (soluk fiber çizgisi)
-                val path = Path()
-                for (i in 0..steps) {
-                    val x = w * i / steps
-                    val y = baseY + amp * sin((i.toFloat() / steps) * 2f * PI.toFloat() * freq + phaseOffset)
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                drawPath(
-                    path = path,
-                    color = FiberCyan.copy(alpha = 0.14f),
-                    style = Stroke(width = 2f)
-                )
-
-                // Kayan parlak ışık noktası (elektrik/veri akışı)
-                val p = (phase + line * 0.16f) % 1f
-                val gx = w * p
-                val gy = baseY + amp * sin(p * 2f * PI.toFloat() * freq + phaseOffset)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(FiberGlow.copy(alpha = 0.9f), Color.Transparent),
-                        center = Offset(gx, gy),
-                        radius = 26f
-                    ),
-                    radius = 26f,
-                    center = Offset(gx, gy)
-                )
-                drawCircle(color = FiberGlow, radius = 3f, center = Offset(gx, gy))
+            val path = Path()
+            for (i in 0..steps) {
+                val x = w * i / steps
+                val y = baseY + amp * sin((i.toFloat() / steps) * 2f * PI.toFloat() * freq + phaseOffset)
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
+            drawPath(path = path, color = FiberSoft.copy(alpha = 0.10f), style = Stroke(width = 2f))
+
+            val p = (phase + line * 0.2f) % 1f
+            val gx = w * p
+            val gy = baseY + amp * sin(p * 2f * PI.toFloat() * freq + phaseOffset)
+            drawCircle(color = AccentBlue.copy(alpha = 0.28f), radius = 3.5f, center = Offset(gx, gy))
         }
     }
 }
 
 @Composable
-private fun LoginForm(
+private fun GoogleButton(
     registeredUsers: List<User>,
     onLoginSuccess: (User) -> Unit,
     onNeedRegister: (email: String, firstName: String, lastName: String) -> Unit
 ) {
     var errorMessage by remember { mutableStateOf("") }
 
-    // Google ile giriş: başarıda kayıtlılarla eşle; yoksa kayıt formuna yönlendir.
     val googleAuth = rememberGoogleAuthClient { authUser, error ->
         when {
             error != null -> errorMessage = error
@@ -259,24 +242,65 @@ private fun LoginForm(
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Button(
             onClick = { errorMessage = ""; googleAuth.signIn() },
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F))
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(12.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, LineSoft),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink)
         ) {
-            Text("G", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color(0xFF4285F4))
-            Spacer(modifier = Modifier.width(10.dp))
-            Text("Google ile Giriş Yap", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("G", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF4285F4))
+            Spacer(modifier = Modifier.width(12.dp))
+            Text("Google ile Giriş Yap", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
 
         if (errorMessage.isNotEmpty()) {
             Text(
                 text = errorMessage,
-                color = Color(0xFFFF8A80),
+                color = Color(0xFFD32F2F),
                 fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.Start).padding(top = 10.dp)
             )
         }
     }
+}
+
+/** Girişteki boşluğu dolduran, uygulamanın ne sunduğunu gösteren düzenli özellik listesi. */
+@Composable
+private fun FeatureHighlights() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(FieldBg)
+            .border(1.dp, LineSoft, RoundedCornerShape(18.dp))
+            .padding(vertical = 6.dp)
+    ) {
+        FeatureRow(Icons.Default.DateRange, Color(0xFF1E88E5), "İzin & Puantaj Takvimi", "Ekip izinlerini takip et")
+        FeatureRow(Icons.Default.ShoppingCart, Color(0xFF43A047), "Fiş & Harcama Takibi", "Gider fişlerini kaydet, dışa aktar")
+        FeatureRow(Icons.Default.Person, Color(0xFFFB8C00), "Çalışan Yönetimi", "Personel dizini ve onaylar")
+        FeatureRow(Icons.Default.Info, BrandRed, "Canlı Şantiye Akışı", "Sahadaki hareketleri anında gör", last = true)
+    }
+}
+
+@Composable
+private fun FeatureRow(icon: ImageVector, tint: Color, title: String, subtitle: String, last: Boolean = false) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(subtitle, fontSize = 12.sp, color = InkSoft)
+        }
+    }
+    if (!last) HorizontalDivider(color = LineSoft, modifier = Modifier.padding(horizontal = 14.dp))
 }
 
 @Composable
@@ -295,19 +319,19 @@ private fun RegisterForm(
     val email = initialEmail
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = TextPrimary,
-        unfocusedTextColor = TextPrimary,
-        disabledTextColor = TextSecondary,
-        focusedBorderColor = FiberCyan,
-        unfocusedBorderColor = PanelBorder,
-        disabledBorderColor = PanelBorder,
-        focusedLabelColor = FiberCyan,
-        unfocusedLabelColor = TextSecondary,
-        disabledLabelColor = TextSecondary,
-        cursorColor = FiberCyan,
-        focusedContainerColor = Color(0xFF0B1A29),
-        unfocusedContainerColor = Color(0xFF0B1A29),
-        disabledContainerColor = Color(0xFF0B1A29)
+        focusedTextColor = Ink,
+        unfocusedTextColor = Ink,
+        disabledTextColor = InkSoft,
+        focusedBorderColor = AccentBlue,
+        unfocusedBorderColor = LineSoft,
+        disabledBorderColor = LineSoft,
+        focusedLabelColor = AccentBlue,
+        unfocusedLabelColor = InkSoft,
+        disabledLabelColor = InkSoft,
+        cursorColor = AccentBlue,
+        focusedContainerColor = FieldBg,
+        unfocusedContainerColor = FieldBg,
+        disabledContainerColor = Color(0xFFEDF1F4)
     )
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -338,13 +362,13 @@ private fun RegisterForm(
         Text(
             text = "Rolünü ve onayını yöneticin verecek. Kayıt sonrası onay bekleme ekranına yönlendirileceksin.",
             fontSize = 12.sp,
-            color = TextSecondary
+            color = InkSoft
         )
 
         if (errorMessage.isNotEmpty()) {
             Text(
                 text = errorMessage,
-                color = Color(0xFFFF8A80),
+                color = Color(0xFFD32F2F),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 8.dp)
             )
@@ -373,13 +397,13 @@ private fun RegisterForm(
                     )
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(10.dp)
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(12.dp)
         ) {
-            Text("Kayıt Ol", fontWeight = FontWeight.Bold)
+            Text("Kayıt Ol", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
         TextButton(onClick = onBackToLogin, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Girişe dön", color = FiberGlow)
+            Text("Girişe dön", color = AccentBlue)
         }
     }
 }
