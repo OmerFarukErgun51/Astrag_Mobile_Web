@@ -228,7 +228,7 @@ fun LeavesScreen(
     fun exportFor(scope: LeaveExportScope): List<LeaveRequest> {
         val roles = leaveExportRoles(user.role, scope)
         // Excel'e YALNIZCA onaylanan izinler girer; reddedilenler sadece uygulamada görünür.
-        return requests.filter { it.role in roles && it.status == "approved" }
+        return visibleRequests.filter { it.role in roles && it.status == "approved" }
             .sortedWith(compareBy({ it.workerName }, { it.startDate }))
     }
     if (showExcelDialog) {
@@ -382,8 +382,8 @@ private fun dateKey(y: Int, m: Int, d: Int): String {
 private fun leaveExportRoles(userRole: String, scope: LeaveExportScope): Set<String> {
     val base = when (userRole) {
         "manager" -> setOf("worker", "foreman", "engineer", "hr", "manager")
-        "hr" -> setOf("worker", "foreman", "engineer")
-        "engineer" -> setOf("worker", "foreman")
+        "hr" -> setOf("worker", "foreman", "engineer", "hr")
+        "engineer" -> setOf("worker", "foreman", "engineer")
         else -> emptySet()
     }
     return when (scope) {
