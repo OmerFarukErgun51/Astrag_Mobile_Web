@@ -74,11 +74,14 @@ fun LoginScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .then(if (isRegisterMode) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .imePadding()
                 .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            // Giriş modunda içerik dikeyde ortalanır; kayıt modunda üstten (kaydırılabilir).
+            verticalArrangement = if (isRegisterMode) Arrangement.Top else Arrangement.Center
         ) {
-            Spacer(modifier = Modifier.height(48.dp))
+            if (isRegisterMode) Spacer(modifier = Modifier.height(32.dp))
 
             // Marka amblemi (gerçek logo) — hafif kırmızı halka parıltısıyla
             Box(
@@ -154,15 +157,6 @@ fun LoginScreen(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = "Güvenli giriş: yalnızca Google hesabıyla.",
-                fontSize = 11.sp,
-                color = TextSecondary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -263,14 +257,6 @@ private fun LoginForm(
     }
 
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = "Devam etmek için Google hesabınla giriş yap. Kayıtlı değilsen bir sonraki adımda hesabın oluşturulur.",
-            fontSize = 12.sp,
-            color = TextSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(bottom = 16.dp)
-        )
-
         Button(
             onClick = { errorMessage = ""; googleAuth.signIn() },
             modifier = Modifier.fillMaxWidth().height(50.dp),
@@ -370,7 +356,8 @@ private fun RegisterForm(
                 val mail = email.trim()
                 when {
                     firstName.isBlank() || lastName.isBlank() -> errorMessage = "İsim ve soyisim zorunludur."
-                    !mail.endsWith("@gmail.com") -> errorMessage = "Geçerli bir Google hesabı gerekli."
+                    !(mail.endsWith("@gmail.com") || mail.endsWith("@astrag.com.tr")) ->
+                        errorMessage = "Geçerli bir Google hesabı gerekli (@gmail.com veya @astrag.com.tr)."
                     phone.isBlank() -> errorMessage = "Telefon numarası zorunludur."
                     else -> onRegister(
                         User(
