@@ -30,9 +30,7 @@ fun SettingsScreen(
     currentLanguage: String,
     onLanguageChange: (String) -> Unit,
     // Yeni Google hesabı seçilince çağrılır; App profili taşır, sonucu geri bildirir.
-    onSwitchAccount: (newEmail: String, newUid: String, onResult: (Boolean, String?) -> Unit) -> Unit,
-    // Yerel test verilerini (fiş + izin + oturum içi bildirimler) siler.
-    onClearTestData: () -> Unit
+    onSwitchAccount: (newEmail: String, newUid: String, onResult: (Boolean, String?) -> Unit) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -256,75 +254,5 @@ fun SettingsScreen(
             }
         }
 
-        // 4. TEST VERİLERİNİ TEMİZLE KARTI (yerel fiş + izin kayıtları)
-        var showClearConfirm by remember { mutableStateOf(false) }
-        AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            accentColor = MaterialTheme.colorScheme.error
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = if (currentLanguage == "en") "Test Data" else "Test Verileri",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = if (currentLanguage == "en")
-                        "Deletes all receipts and leave requests stored on this device. User accounts are not affected."
-                    else
-                        "Bu cihazda saklanan tüm fiş ve izin kayıtlarını siler. Kullanıcı hesapları etkilenmez.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Button(
-                    onClick = { showClearConfirm = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text(
-                        if (currentLanguage == "en") "Clear Test Data" else "Test Verilerini Temizle",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        if (showClearConfirm) {
-            AlertDialog(
-                onDismissRequest = { showClearConfirm = false },
-                title = {
-                    Text(
-                        if (currentLanguage == "en") "Clear test data?" else "Test verileri silinsin mi?",
-                        fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black
-                    )
-                },
-                text = {
-                    Text(
-                        if (currentLanguage == "en")
-                            "All receipts and leave requests on this device will be permanently deleted. This cannot be undone."
-                        else
-                            "Bu cihazdaki tüm fiş ve izin kayıtları kalıcı olarak silinecek. Bu işlem geri alınamaz.",
-                        fontSize = 13.sp, color = Color(0xFF555555)
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { showClearConfirm = false; onClearTestData() }) {
-                        Text(
-                            if (currentLanguage == "en") "Delete" else "Sil",
-                            color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showClearConfirm = false }) {
-                        Text(if (currentLanguage == "en") "Cancel" else "İptal", color = Color(0xFF555555))
-                    }
-                },
-                containerColor = Color.White
-            )
-        }
     }
 }

@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.astrag.mobile.web.data.rememberUsersRepository
+import com.astrag.mobile.web.data.rememberLeavesRepository
+import com.astrag.mobile.web.data.rememberReceiptsRepository
 import com.astrag.mobile.web.data.rememberLocalStore
 import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.canApproveLeaveOf
@@ -57,9 +59,18 @@ fun App() {
     // Kayıt olan tüm kişiler artık Firestore 'users' koleksiyonunda tutulur; canlı dinlenir.
     var registeredUsers by remember { mutableStateOf<List<User>>(emptyList()) }
     val usersRepo = rememberUsersRepository()
+    val leavesRepo = rememberLeavesRepository()
+    val receiptsRepo = rememberReceiptsRepository()
+
+    var leaveRequests by remember { mutableStateOf<List<LeaveRequest>>(emptyList()) }
+    var receipts by remember { mutableStateOf<List<Receipt>>(emptyList()) }
+
     LaunchedEffect(Unit) {
         usersRepo.observeUsers { registeredUsers = it }
+        leavesRepo.observeLeaves { leaveRequests = it }
+        receiptsRepo.observeReceipts { receipts = it }
     }
+
     // Onaylanınca/rol atanınca oturumdaki kullanıcı canlı güncellensin (pending → approved otomatik geçer)
     LaunchedEffect(registeredUsers, currentUser?.email) {
         val cu = currentUser ?: return@LaunchedEffect
@@ -71,26 +82,19 @@ fun App() {
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var currentLanguage by remember { mutableStateOf("tr") }
 
-    // Cihazda yerel kalıcı depo (fiş + izin) — uygulama kapanıp açılınca veriler korunur.
+    // Cihazda yerel kalıcı depo (tema + akış)
     val localStore = rememberLocalStore()
 
     // Aydınlık / Karanlık tema tercihi (kalıcı). Üst bardaki ampul ikonuyla değişir.
     var darkTheme by remember { mutableStateOf(localStore.loadDarkTheme()) }
     LaunchedEffect(darkTheme) { localStore.saveDarkTheme(darkTheme) }
 
-    // İzin talepleri ve bildirimler uygulama genelinde paylaşılır.
-    // İzinler ve fişler yerel depodan yüklenir; değiştikçe geri yazılır.
-    var leaveRequests by remember { mutableStateOf(localStore.loadLeaves()) }
-    var receipts by remember { mutableStateOf(localStore.loadReceipts()) }
     var activityEvents by remember { mutableStateOf(localStore.loadActivity()) }
     var notifications by remember { mutableStateOf(listOf<AppNotification>()) }
     var showNotifications by remember { mutableStateOf(false) }
     var notifCounter by remember { mutableStateOf(0) }
     var activityCounter by remember { mutableStateOf(0) }
 
-    // Değişiklikleri yerel depoya kaydet (bildirimler kalıcı değil; oturum içi kalır).
-    LaunchedEffect(leaveRequests) { localStore.saveLeaves(leaveRequests) }
-    LaunchedEffect(receipts) { localStore.saveReceipts(receipts) }
     LaunchedEffect(activityEvents) { localStore.saveActivity(activityEvents) }
 
     // Canlı Şantiye Akışı'na olay ekler (en yeni üstte, en fazla 50 olay tutulur).
@@ -218,12 +222,12 @@ fun App() {
                     }
                 }
 
-                // Yeni izin talebi → listeye ekle + yönetici/İK'ya bildirim üret
+                // Yeni izin talebi → veritabanına kaydet + yönetici/İK'ya bildirim üret
                 val submitLeave: (LeaveRequest) -> Unit = { raw ->
                     // Benzersiz ID (zaman + sayaç) — random çakışması yok.
                     activityCounter += 1
                     val req = raw.copy(id = "lv_${nowMillis()}_$activityCounter")
-                    leaveRequests = listOf(req) + leaveRequests
+                    leavesRepo.saveLeave(req) { _, _ -> }
                     pushActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
                     notifCounter += 1
                     notifications = listOf(
@@ -252,11 +256,15 @@ fun App() {
                     val originalApproverEmail = req.decidedByEmail
                     val dateRange = "${req.startDate} → ${req.endDate}"
 
-                    leaveRequests = leaveRequests.map { r ->
-                        if (r.id == req.id)
-                            r.copy(status = status, rejectionReason = reason, decidedBy = decider, decidedByEmail = deciderEmail, decidedByRole = deciderRole)
-                        else r
-                    }
+                    val updatedReq = req.copy(
+                        status = status,
+                        rejectionReason = reason,
+                        decidedBy = decider,
+                        decidedByEmail = deciderEmail,
+                        decidedByRole = deciderRole
+                    )
+                    leavesRepo.saveLeave(updatedReq) { _, _ -> }
+
                     val decisionWord = if (status == "approved") "onayladı" else "reddetti"
                     pushActivity(
                         if (status == "approved") "leave_approved" else "leave_rejected",
@@ -472,11 +480,12 @@ fun App() {
                                     receipts = receipts,
                                     // Benzersiz, kategoriden bağımsız artan ID mevcut listeye göre atanır.
                                     onAddReceipt = { r ->
-                                        receipts = listOf(r.copy(id = nextReceiptId(receipts))) + receipts
+                                        val toSave = r.copy(id = nextReceiptId(receipts))
+                                        receiptsRepo.saveReceipt(toSave) { _, _ -> }
                                         pushActivity("receipt", "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)", currentUser!!.email)
                                     },
-                                    onUpdateReceipt = { u -> receipts = receipts.map { if (it.id == u.id) u else it } },
-                                    onDeleteReceipt = { r -> receipts = receipts.filterNot { it.id == r.id } }
+                                    onUpdateReceipt = { u -> receiptsRepo.saveReceipt(u) { _, _ -> } },
+                                    onDeleteReceipt = { r -> receiptsRepo.deleteReceipt(r.id) { _, _ -> } }
                                 )
                                 ScreenTab.WORKERS -> WorkersScreen(
                                     user = currentUser!!,
@@ -527,15 +536,6 @@ fun App() {
                                     user = currentUser!!,
                                     currentLanguage = currentLanguage,
                                     onLanguageChange = { currentLanguage = it },
-                                    // Test verilerini temizle: yerel fiş + izin kayıtlarını ve
-                                    // oturum içi bildirimleri sıfırlar (kullanıcı hesapları etkilenmez).
-                                    onClearTestData = {
-                                        leaveRequests = emptyList()
-                                        receipts = emptyList()
-                                        activityEvents = emptyList()
-                                        notifications = emptyList()
-                                        localStore.clearAll()
-                                    },
                                     // Hesap değiştir: oturumu kapatmadan profili yeni Google hesabına taşı.
                                     onSwitchAccount = { newEmail, newUid, onResult ->
                                         val cu = currentUser
