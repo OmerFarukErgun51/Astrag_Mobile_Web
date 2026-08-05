@@ -535,11 +535,16 @@ fun App() {
                                         receiptsRepo.saveReceipt(toSave) { _, _ -> }
                                         pushActivity("receipt", "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)", currentUser!!.email)
                                     },
-                                    onUpdateReceipt = { u -> 
+                                    onUpdateReceipt = { u ->
                                         receipts = receipts.map { if (it.id == u.id) u else it }
-                                        receiptsRepo.saveReceipt(u) { _, _ -> } 
+                                        receiptsRepo.saveReceipt(u) { _, _ -> }
                                     },
-                                    onDeleteReceipt = { r -> receiptsRepo.deleteReceipt(r.id, r.category) { _, _ -> } }
+                                    onDeleteReceipt = { r -> receiptsRepo.deleteReceipt(r.id, r.category) { _, _ -> } },
+                                    // Öde: anında uygulamada "Ödendi" yap (foto yolu temizlenir), arka planda Storage foto silinir + Firestore paid=true.
+                                    onPayReceipt = { r ->
+                                        receipts = receipts.map { if (it.id == r.id) it.copy(paid = true, photoPath = "") else it }
+                                        receiptsRepo.payReceipt(r.id, r.category) { _, _ -> }
+                                    }
                                 )
                                 ScreenTab.WORKERS -> WorkersScreen(
                                     user = currentUser!!,

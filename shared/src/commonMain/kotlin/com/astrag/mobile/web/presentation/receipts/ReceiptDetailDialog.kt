@@ -29,10 +29,36 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 fun ReceiptDetailDialog(
     receipt: Receipt,
     lang: String,
+    canPay: Boolean = false,
     onUpdate: (Receipt) -> Unit,
     onDelete: () -> Unit,
+    onPay: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
+    var showPayConfirm by remember { mutableStateOf(false) }
+    if (showPayConfirm) {
+        AlertDialog(
+            onDismissRequest = { showPayConfirm = false },
+            title = { Text(Localization.t("Fişi öde", lang), fontWeight = FontWeight.Bold, color = Color.Black) },
+            text = {
+                Text(
+                    Localization.t("Bu fiş ödendi olarak işaretlenecek; fotoğrafı kalıcı silinecek. Kayıt 'Ödenenler'de kalır. Onaylıyor musun?", lang),
+                    fontSize = 13.sp, color = Color(0xFF555555)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showPayConfirm = false; onPay() }) {
+                    Text(Localization.t("Öde", lang), color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPayConfirm = false }) {
+                    Text(Localization.t("İptal", lang), color = Color(0xFF555555))
+                }
+            },
+            containerColor = Color.White
+        )
+    }
     var image by remember(receipt.photoPath) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(receipt.photoPath) {
         if (receipt.photoPath.isNotBlank()) {
@@ -131,6 +157,30 @@ fun ReceiptDetailDialog(
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
+
+                // ÖDEME: ödenmişse yeşil "Ödendi" rozeti; değilse yetkili için tam genişlik "Öde" butonu.
+                if (receipt.paid) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF2E7D32).copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("✓ ${Localization.t("Ödendi", lang)}", color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                } else if (canPay) {
+                    Button(
+                        onClick = { showPayConfirm = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                    ) {
+                        Text("💳 ${Localization.t("Öde", lang)}", fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
                 // Eşit genişlikte yan yana: Fişi Sil | Kaydet
                 Row(

@@ -23,10 +23,12 @@ fun ReceiptsScreen(
     receipts: List<Receipt>,
     onAddReceipt: (Receipt) -> Unit,
     onUpdateReceipt: (Receipt) -> Unit,
-    onDeleteReceipt: (Receipt) -> Unit
+    onDeleteReceipt: (Receipt) -> Unit,
+    onPayReceipt: (Receipt) -> Unit = {}
 ) {
     var selectedCategory by remember { mutableStateOf("fuel") } // "fuel" veya "meal"
     var showChart by remember { mutableStateOf(false) } // Liste / Grafik görünümü
+    var showPaid by remember { mutableStateOf(false) } // Ödenmemiş (varsayılan) / Ödenenler
     var showScanDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var exportFormat by remember { mutableStateOf<String?>(null) } // seçilen biçim → Aç/İndir adımı
@@ -35,12 +37,13 @@ fun ReceiptsScreen(
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") } // İsim veya ID ile arama
 
-    // Dışa aktarma yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
+    // Dışa aktarma + ÖDEME yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
+    val canPay = canExport
 
-    // Kategori + arama (isim veya ID) filtresi
+    // Kategori + ödeme durumu + arama (isim veya ID) filtresi
     val filteredReceipts = receipts.filter { r ->
-        r.category == selectedCategory && (
+        r.category == selectedCategory && r.paid == showPaid && (
             searchQuery.isBlank() ||
             r.vendor.contains(searchQuery, ignoreCase = true) ||
             r.id.contains(searchQuery, ignoreCase = true)
@@ -81,12 +84,21 @@ fun ReceiptsScreen(
             // 3b. ARAMA + FİŞ LİSTESİ
             ReceiptsSearchBar(query = searchQuery, onQueryChange = { searchQuery = it }, lang = lang)
 
+            // Ödeme yetkisi olanlar için Ödenmemiş / Ödenenler geçişi
+            if (canPay) {
+                PaidFilterToggle(showPaid = showPaid, lang = lang, onChange = { showPaid = it })
+            }
+
             if (filteredReceipts.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(Localization.t("Seçili kategoriye ait fiş kaydı bulunmamaktadır.", lang), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                    Text(
+                        text = if (showPaid) Localization.t("Bu kategoride ödenmiş fiş yok.", lang)
+                        else Localization.t("Seçili kategoriye ait fiş kaydı bulunmamaktadır.", lang),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp
+                    )
                 }
             } else {
                 LazyColumn(
@@ -124,6 +136,7 @@ fun ReceiptsScreen(
         ReceiptDetailDialog(
             receipt = receipt,
             lang = lang,
+            canPay = canPay && !receipt.paid,
             onUpdate = { updated ->
                 onUpdateReceipt(updated)
                 selectedReceipt = null
@@ -132,14 +145,19 @@ fun ReceiptsScreen(
                 onDeleteReceipt(receipt)
                 selectedReceipt = null
             },
+            onPay = {
+                onPayReceipt(receipt)
+                selectedReceipt = null
+            },
             onDismiss = { selectedReceipt = null }
         )
     }
 
-    // Dışa aktarma verisi: Genel ise tüm kategoriler, değilse seçili kategori (arama filtresiz),
-    // ilk yüklenen en üstte (ID artan).
-    val exportData = if (exportGeneral) receipts.sortedBy { it.id }
-        else receipts.filter { it.category == selectedCategory }.sortedBy { it.id }
+    // Dışa aktarma verisi: Genel ise tüm kategoriler, değilse seçili kategori (arama filtresiz).
+    // YALNIZ ödenmemiş fişler aktarılır (ödenenler zaten muhasebe izi olarak ayrı). ID artan.
+    val exportData = (if (exportGeneral) receipts else receipts.filter { it.category == selectedCategory })
+        .filter { !it.paid }
+        .sortedBy { it.id }
     val exportLbl = if (exportGeneral) "Genel" else receiptCategoryExportLabel(selectedCategory)
 
     // 5a. DIŞA AKTARMA: kapsam (kategori/genel) + biçim (Excel / PDF)
@@ -181,6 +199,46 @@ fun ReceiptsScreen(
             },
             containerColor = Color.White
         )
+    }
+}
+
+/** Ödenmemiş / Ödenenler geçişi (yalnız ödeme yetkisi olan roller görür). */
+@Composable
+private fun PaidFilterToggle(showPaid: Boolean, lang: String, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Button(
+            onClick = { onChange(false) },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (!showPaid) MaterialTheme.colorScheme.primary else Color(0xFF37474F)
+            )
+        ) {
+            Text(
+                if (lang == "en") "Unpaid" else "Ödenmemiş",
+                fontSize = 13.sp,
+                fontWeight = if (!showPaid) FontWeight.Bold else FontWeight.Normal
+            )
+        }
+        Button(
+            onClick = { onChange(true) },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (showPaid) Color(0xFF2E7D32) else Color(0xFF37474F)
+            )
+        ) {
+            Text(
+                if (lang == "en") "Paid" else "Ödenenler",
+                fontSize = 13.sp,
+                fontWeight = if (showPaid) FontWeight.Bold else FontWeight.Normal
+            )
+        }
     }
 }
 

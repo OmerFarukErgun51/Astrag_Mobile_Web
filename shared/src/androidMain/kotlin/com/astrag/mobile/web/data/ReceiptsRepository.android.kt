@@ -41,7 +41,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     "amount" to receipt.amount,
                     "uploadedBy" to receipt.uploadedBy,
                     "vendor" to receipt.vendor,
-                    "photoPath" to receipt.photoPath
+                    "photoPath" to receipt.photoPath,
+                    "paid" to receipt.paid
                 )
                 
                 db.collection(RECEIPTS).document(receipt.id)
@@ -89,7 +90,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                             amount = doc.getDouble("amount") ?: 0.0,
                             uploadedBy = doc.getString("uploadedBy") ?: "",
                             vendor = doc.getString("vendor") ?: "",
-                            photoPath = doc.getString("photoPath") ?: ""
+                            photoPath = doc.getString("photoPath") ?: "",
+                            paid = doc.getBoolean("paid") ?: false
                         )
                     }
                     onReceipts(list)
@@ -103,6 +105,17 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                         .addOnSuccessListener { onDone(true, null) }
                         .addOnFailureListener { e -> onDone(false, e.message) }
                 }
+            },
+            payReceipt = { id, category, onDone ->
+                // 1) Ağır fotoğrafı Storage'dan sil (yer açılır). Sonuçtan bağımsız devam.
+                FirebaseStorage.getInstance().reference.child(receiptStoragePath(category, id))
+                    .delete().addOnCompleteListener {
+                        // 2) Firestore kaydını "Ödendi" olarak işaretle, foto yolunu temizle.
+                        db.collection(RECEIPTS).document(id)
+                            .update(mapOf("paid" to true, "photoPath" to ""))
+                            .addOnSuccessListener { onDone(true, null) }
+                            .addOnFailureListener { e -> onDone(false, e.message) }
+                    }
             }
         )
     }
