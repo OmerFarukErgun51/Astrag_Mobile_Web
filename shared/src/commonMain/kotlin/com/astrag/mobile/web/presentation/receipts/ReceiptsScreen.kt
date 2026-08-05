@@ -79,8 +79,8 @@ fun ReceiptsScreen(
             onScanClick = { showScanDialog = true }
         )
 
-        // 1b. AY SEÇİCİ — hangi ayın fişleri gösterilsin/yüklensin (Firestore'da ay klasörü)
-        if (year > 0 && month in 1..12) {
+        // 1b. AY SEÇİCİ — yalnız yetkili roller (işçi/formen sadece foto yükler, ay seçmez)
+        if (canExport && year > 0 && month in 1..12) {
             MonthSelector(
                 year = year,
                 month = month,
@@ -90,8 +90,10 @@ fun ReceiptsScreen(
             )
         }
 
-        // 2. LİSTE / GRAFİK GEÇİŞİ
-        ReceiptsViewToggle(chartView = showChart, lang = lang, onChange = { showChart = it })
+        // 2. LİSTE / GRAFİK GEÇİŞİ — yalnız yetkili roller (işçi/formende grafik yok)
+        if (canExport) {
+            ReceiptsViewToggle(chartView = showChart, lang = lang, onChange = { showChart = it })
+        }
 
         if (showChart) {
             // 3a. GRAFİK GÖRÜNÜMÜ — harcama analizi (tüm kategoriler + ay seçici)
