@@ -15,6 +15,14 @@ import java.io.ByteArrayOutputStream
 
 private const val RECEIPTS = "receipts"
 
+/** Storage'da fotoğrafın duracağı kategori klasörü (fuel/meal/transport/material; boşsa "diger"). */
+private fun categoryFolder(category: String): String =
+    category.ifBlank { "diger" }
+
+/** Fişin Storage yolu: receipts/<kategori>/<id>.jpg — resimler kategoriye göre klasörlenir. */
+private fun receiptStoragePath(category: String, id: String): String =
+    "receipts/${categoryFolder(category)}/$id.jpg"
+
 @Composable
 actual fun rememberReceiptsRepository(): ReceiptsRepository {
     val db = remember { FirebaseFirestore.getInstance() }
@@ -44,7 +52,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                         if (isLocal) {
                             val file = File(receipt.photoPath)
                             if (file.exists()) {
-                                val storageRef = FirebaseStorage.getInstance().reference.child("receipts/${receipt.id}.jpg")
+                                val storageRef = FirebaseStorage.getInstance().reference.child(receiptStoragePath(receipt.category, receipt.id))
                                 val compressedBytes = compressImageToBytes(receipt.photoPath)
                                 val uploadTask = if (compressedBytes != null) {
                                     storageRef.putBytes(compressedBytes)
@@ -87,8 +95,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     onReceipts(list)
                 }
             },
-            deleteReceipt = { id, onDone ->
-                val storageRef = FirebaseStorage.getInstance().reference.child("receipts/$id.jpg")
+            deleteReceipt = { id, category, onDone ->
+                val storageRef = FirebaseStorage.getInstance().reference.child(receiptStoragePath(category, id))
                 storageRef.delete().addOnCompleteListener {
                     db.collection(RECEIPTS).document(id)
                         .delete()

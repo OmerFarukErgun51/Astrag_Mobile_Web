@@ -181,10 +181,12 @@ fun App() {
                     onLogout = { currentUser = null }
                 )
             } else {
-                val visibleTabs = ScreenTab.entries.filter { tab ->
-                    when (tab) {
-                        ScreenTab.WORKERS -> canManageWorkers(currentUser!!.role)
-                        else -> true
+                val visibleTabs = remember(currentUser!!.role) {
+                    ScreenTab.entries.filter { tab ->
+                        when (tab) {
+                            ScreenTab.WORKERS -> canManageWorkers(currentUser!!.role)
+                            else -> true
+                        }
                     }
                 }
 
@@ -199,21 +201,23 @@ fun App() {
                 val notifIsAdmin = canManageWorkers(currentUser!!.role) // panel bilgi amaçlı
                 // Kimlik e-POSTA ile eşleştirilir (ad tekil değil — aynı adlı kişiler karışmasın).
                 val myEmail = currentUser!!.email
-                val myNotifications = notifications.filter { n ->
-                    val isActor = n.actorEmail.isNotBlank() && n.actorEmail.equals(myEmail, ignoreCase = true)
-                    val isRecipient = n.recipientEmail.isNotBlank() && n.recipientEmail.equals(myEmail, ignoreCase = true)
-                    when (n.category) {
-                        "worker" -> canManageWorkers(currentUser!!.role) && !isActor
-                        else -> when (n.kind) {
-                            "request" -> canApproveLeaveOf(currentUser!!.role, n.workerRole) && !isActor
-                            "approved", "rejected" ->
-                                isRecipient ||
-                                    (canApproveLeaveOf(currentUser!!.role, n.workerRole) && !isActor)
-                            else -> isRecipient // overturned → yalnız orijinal onaylayan
+                val myNotifications = remember(notifications, currentUser!!.role, myEmail) {
+                    notifications.filter { n ->
+                        val isActor = n.actorEmail.isNotBlank() && n.actorEmail.equals(myEmail, ignoreCase = true)
+                        val isRecipient = n.recipientEmail.isNotBlank() && n.recipientEmail.equals(myEmail, ignoreCase = true)
+                        when (n.category) {
+                            "worker" -> canManageWorkers(currentUser!!.role) && !isActor
+                            else -> when (n.kind) {
+                                "request" -> canApproveLeaveOf(currentUser!!.role, n.workerRole) && !isActor
+                                "approved", "rejected" ->
+                                    isRecipient ||
+                                        (canApproveLeaveOf(currentUser!!.role, n.workerRole) && !isActor)
+                                else -> isRecipient // overturned → yalnız orijinal onaylayan
+                            }
                         }
                     }
                 }
-                val unreadCount = myNotifications.count { !it.read }
+                val unreadCount = remember(myNotifications) { myNotifications.count { !it.read } }
 
                 // Panel açılınca kullanıcının bildirimleri okundu sayılır (rozet temizlenir)
                 val markMyNotificationsRead = {
@@ -524,7 +528,7 @@ fun App() {
                                         receipts = receipts.map { if (it.id == u.id) u else it }
                                         receiptsRepo.saveReceipt(u) { _, _ -> } 
                                     },
-                                    onDeleteReceipt = { r -> receiptsRepo.deleteReceipt(r.id) { _, _ -> } }
+                                    onDeleteReceipt = { r -> receiptsRepo.deleteReceipt(r.id, r.category) { _, _ -> } }
                                 )
                                 ScreenTab.WORKERS -> WorkersScreen(
                                     user = currentUser!!,
