@@ -26,89 +26,45 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                         !receipt.photoPath.startsWith("http://") && 
                         !receipt.photoPath.startsWith("https://")
                 
-                if (isLocal) {
-                    val file = File(receipt.photoPath)
-                    if (file.exists()) {
-                        val storageRef = FirebaseStorage.getInstance().reference.child("receipts/${receipt.id}.jpg")
-                        val compressedBytes = compressImageToBytes(receipt.photoPath)
-                        if (compressedBytes != null) {
-                            storageRef.putBytes(compressedBytes)
-                                .addOnSuccessListener {
-                                    storageRef.downloadUrl
-                                        .addOnSuccessListener { uri ->
-                                            val downloadUrl = uri.toString()
-                                            val data = hashMapOf(
-                                                "id" to receipt.id,
-                                                "category" to receipt.category,
-                                                "date" to receipt.date,
-                                                "amount" to receipt.amount,
-                                                "uploadedBy" to receipt.uploadedBy,
-                                                "vendor" to receipt.vendor,
-                                                "photoPath" to downloadUrl
-                                            )
-                                            db.collection(RECEIPTS).document(receipt.id)
-                                                .set(data)
-                                                .addOnSuccessListener { onDone(true, null) }
-                                                .addOnFailureListener { e -> onDone(false, e.message) }
-                                        }
-                                        .addOnFailureListener { e -> onDone(false, "Resim linki alınamadı: ${e.message}") }
+                val data = hashMapOf(
+                    "id" to receipt.id,
+                    "category" to receipt.category,
+                    "date" to receipt.date,
+                    "amount" to receipt.amount,
+                    "uploadedBy" to receipt.uploadedBy,
+                    "vendor" to receipt.vendor,
+                    "photoPath" to receipt.photoPath
+                )
+                
+                db.collection(RECEIPTS).document(receipt.id)
+                    .set(data)
+                    .addOnSuccessListener {
+                        onDone(true, null)
+                        
+                        if (isLocal) {
+                            val file = File(receipt.photoPath)
+                            if (file.exists()) {
+                                val storageRef = FirebaseStorage.getInstance().reference.child("receipts/${receipt.id}.jpg")
+                                val compressedBytes = compressImageToBytes(receipt.photoPath)
+                                val uploadTask = if (compressedBytes != null) {
+                                    storageRef.putBytes(compressedBytes)
+                                } else {
+                                    storageRef.putFile(Uri.fromFile(file))
                                 }
-                                .addOnFailureListener { e -> onDone(false, "Resim yüklenemedi: ${e.message}") }
-                        } else {
-                            val fileUri = Uri.fromFile(file)
-                            storageRef.putFile(fileUri)
-                                .addOnSuccessListener {
-                                    storageRef.downloadUrl
-                                        .addOnSuccessListener { uri ->
-                                            val downloadUrl = uri.toString()
-                                            val data = hashMapOf(
-                                                "id" to receipt.id,
-                                                "category" to receipt.category,
-                                                "date" to receipt.date,
-                                                "amount" to receipt.amount,
-                                                "uploadedBy" to receipt.uploadedBy,
-                                                "vendor" to receipt.vendor,
-                                                "photoPath" to downloadUrl
-                                            )
-                                            db.collection(RECEIPTS).document(receipt.id)
-                                                .set(data)
-                                                .addOnSuccessListener { onDone(true, null) }
-                                                .addOnFailureListener { e -> onDone(false, e.message) }
-                                        }
-                                        .addOnFailureListener { e -> onDone(false, "Resim linki alınamadı: ${e.message}") }
+                                
+                                uploadTask.addOnSuccessListener {
+                                    storageRef.downloadUrl.addOnSuccessListener { uri ->
+                                        val downloadUrl = uri.toString()
+                                        db.collection(RECEIPTS).document(receipt.id)
+                                            .update("photoPath", downloadUrl)
+                                    }
                                 }
-                                .addOnFailureListener { e -> onDone(false, "Resim yüklenemedi: ${e.message}") }
+                            }
                         }
-                    } else {
-                        val data = hashMapOf(
-                            "id" to receipt.id,
-                            "category" to receipt.category,
-                            "date" to receipt.date,
-                            "amount" to receipt.amount,
-                            "uploadedBy" to receipt.uploadedBy,
-                            "vendor" to receipt.vendor,
-                            "photoPath" to receipt.photoPath
-                        )
-                        db.collection(RECEIPTS).document(receipt.id)
-                            .set(data)
-                            .addOnSuccessListener { onDone(true, null) }
-                            .addOnFailureListener { e -> onDone(false, e.message) }
                     }
-                } else {
-                    val data = hashMapOf(
-                        "id" to receipt.id,
-                        "category" to receipt.category,
-                        "date" to receipt.date,
-                        "amount" to receipt.amount,
-                        "uploadedBy" to receipt.uploadedBy,
-                        "vendor" to receipt.vendor,
-                        "photoPath" to receipt.photoPath
-                    )
-                    db.collection(RECEIPTS).document(receipt.id)
-                        .set(data)
-                        .addOnSuccessListener { onDone(true, null) }
-                        .addOnFailureListener { e -> onDone(false, e.message) }
-                }
+                    .addOnFailureListener { e ->
+                        onDone(false, e.message)
+                    }
             },
             observeReceipts = { onReceipts ->
                 db.collection(RECEIPTS).addSnapshotListener { snapshot, error ->

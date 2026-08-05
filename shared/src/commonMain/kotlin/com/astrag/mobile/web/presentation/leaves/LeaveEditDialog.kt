@@ -95,6 +95,7 @@ private fun parseDateString(dateStr: String): Triple<Int, Int, Int> {
 fun LeaveEditDialog(
     request: LeaveRequest,
     lang: String,
+    todayStr: String,
     onDismiss: () -> Unit,
     onConfirm: (startDate: String, endDate: String, totalDays: Int) -> Unit
 ) {
@@ -105,6 +106,8 @@ fun LeaveEditDialog(
     val startAbs = absoluteDay(start.first, start.second, start.third)
     val endAbs = absoluteDay(end.first, end.second, end.third)
     val validRange = endAbs >= startAbs && totalDays >= 1
+
+    val isStartDateLocked = request.startDate < todayStr
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -122,8 +125,14 @@ fun LeaveEditDialog(
             Column(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                val instructionText = if (isStartDateLocked) {
+                    if (lang == "en") "Start date has passed and is locked. Tap to select the new end date."
+                    else "Başlangıç tarihi geçmişte kaldığı için kilitlidir. Sadece yeni bitiş tarihini değiştirebilirsiniz."
+                } else {
+                    Localization.t("Başlangıca, sonra bitişe dokun (tek gün için aynı güne dokun).", lang)
+                }
                 Text(
-                    text = Localization.t("Başlangıca, sonra bitişe dokun (tek gün için aynı güne dokun).", lang),
+                    text = instructionText,
                     fontSize = 11.sp,
                     color = Color.Gray
                 )
@@ -131,7 +140,8 @@ fun LeaveEditDialog(
                     lang = lang,
                     start = start,
                     end = end,
-                    onRangeChange = { s, e -> start = s; end = e }
+                    onRangeChange = { s, e -> start = s; end = e },
+                    isStartDateLocked = isStartDateLocked
                 )
 
                 // TOPLAM GÜN ÖZETİ

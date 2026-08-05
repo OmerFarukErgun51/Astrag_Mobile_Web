@@ -248,22 +248,18 @@ fun App() {
                 // İzin güncelleme (düzenleme) → veritabanına kaydet + yetkiliye bildirim üret
                 val updateLeave: (LeaveRequest, Int) -> Unit = { req, originalDays ->
                     val isLengthened = req.totalDays > originalDays
-                    val updatedReq = if (isLengthened) {
-                        req.copy(
-                            status = "pending",
-                            decidedBy = "",
-                            decidedByEmail = "",
-                            decidedByRole = ""
-                        )
-                    } else {
-                        req
-                    }
+                    val updatedReq = req.copy(
+                        status = "pending",
+                        decidedBy = "",
+                        decidedByEmail = "",
+                        decidedByRole = ""
+                    )
                     leavesRepo.saveLeave(updatedReq) { _, _ -> }
 
                     val activityMsg = if (isLengthened) {
                         "${req.workerName} iznini ${req.totalDays} güne uzattı (Onay Bekliyor)"
                     } else {
-                        "${req.workerName} iznini kısaltarak ${req.totalDays} güne düşürdü"
+                        "${req.workerName} iznini ${req.totalDays} güne kısalttı (Onay Bekliyor)"
                     }
                     pushActivity("leave_request", activityMsg, req.workerEmail)
 
@@ -272,7 +268,7 @@ fun App() {
                         AppNotification(
                             id = "ntf_$notifCounter",
                             leaveId = req.id,
-                            kind = if (isLengthened) "request" else "info",
+                            kind = "request",
                             recipientName = "",
                             workerName = req.workerName,
                             workerRole = req.role,
@@ -520,10 +516,14 @@ fun App() {
                                     // Benzersiz, kategoriden bağımsız artan ID mevcut listeye göre atanır.
                                     onAddReceipt = { r ->
                                         val toSave = r.copy(id = nextReceiptId(receipts))
+                                        receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
                                         receiptsRepo.saveReceipt(toSave) { _, _ -> }
                                         pushActivity("receipt", "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)", currentUser!!.email)
                                     },
-                                    onUpdateReceipt = { u -> receiptsRepo.saveReceipt(u) { _, _ -> } },
+                                    onUpdateReceipt = { u -> 
+                                        receipts = receipts.map { if (it.id == u.id) u else it }
+                                        receiptsRepo.saveReceipt(u) { _, _ -> } 
+                                    },
                                     onDeleteReceipt = { r -> receiptsRepo.deleteReceipt(r.id) { _, _ -> } }
                                 )
                                 ScreenTab.WORKERS -> WorkersScreen(

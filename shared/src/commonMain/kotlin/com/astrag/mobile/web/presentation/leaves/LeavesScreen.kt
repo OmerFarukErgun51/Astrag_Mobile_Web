@@ -46,6 +46,9 @@ fun LeavesScreen(
     // Aktif izni varken talep açmaya çalışınca uyarı
     var activeLeaveWarning by remember { mutableStateOf(false) }
 
+    val today = remember { currentDate() }
+    val todayStr = remember { dateKey(today.first, today.second, today.third) }
+
     // Excel dışa aktarma yalnızca yönetici / İK / mühendiste görünür
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
     // Takvimi ve ekip izinlerini görebilen roller (yönetici / İK / mühendis)
@@ -79,13 +82,10 @@ fun LeavesScreen(
     // Takvim yalnızca EKİP izinlerini gösterir (kendi izni çakışma görünümünü kirletmesin).
     val teamCalendar = visibleRequests.filter { !isMine(it) }
 
-    // Tekrar talep kuralı: kendi (bekleyen/onaylı) iznin bitiş tarihi geçmeden yeni talep açılamaz.
-    val today = remember { currentDate() }
-    val todayKey = dateKey(today.first, today.second, today.third)
     val hasActiveLeave = requests.any {
         isMine(it) &&
                 (it.status == "pending" || it.status == "approved") &&
-                it.endDate >= todayKey
+                it.endDate >= todayStr
     }
 
     Column(
@@ -152,7 +152,7 @@ fun LeavesScreen(
                                 LeaveListCard(request, user.role, isOwn = true, lang,
                                     onApprove = { onApprove(request) },
                                     onReject = { rejectingRequest = request },
-                                    onEdit = { editingLeaveRequest = request })
+                                    onEdit = if (request.endDate >= todayStr) { { editingLeaveRequest = request } } else null)
                             }
                         }
                         // Çalışanların İzinleri — onaylanan ve reddedilen AYRI gruplarda.
@@ -192,7 +192,7 @@ fun LeavesScreen(
                             LeaveListCard(request, user.role, isOwn = true, lang,
                                 onApprove = { onApprove(request) },
                                 onReject = { rejectingRequest = request },
-                                onEdit = { editingLeaveRequest = request })
+                                onEdit = if (request.endDate >= todayStr) { { editingLeaveRequest = request } } else null)
                         }
                     }
                 }
@@ -218,6 +218,7 @@ fun LeavesScreen(
         LeaveEditDialog(
             request = target,
             lang = lang,
+            todayStr = todayStr,
             onDismiss = { editingLeaveRequest = null },
             onConfirm = { startDate, endDate, totalDays ->
                 onUpdate(target.copy(startDate = startDate, endDate = endDate, totalDays = totalDays), target.totalDays)

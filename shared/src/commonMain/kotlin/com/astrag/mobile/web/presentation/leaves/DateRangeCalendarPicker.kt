@@ -37,7 +37,8 @@ fun DateRangeCalendarPicker(
     lang: String,
     start: Triple<Int, Int, Int>,
     end: Triple<Int, Int, Int>,
-    onRangeChange: (start: Triple<Int, Int, Int>, end: Triple<Int, Int, Int>) -> Unit
+    onRangeChange: (start: Triple<Int, Int, Int>, end: Triple<Int, Int, Int>) -> Unit,
+    isStartDateLocked: Boolean = false
 ) {
     val monthNames = if (lang == "en")
         listOf("January", "February", "March", "April", "May", "June",
@@ -132,14 +133,21 @@ fun DateRangeCalendarPicker(
                                     )
                                     .clickable {
                                         val picked = Triple(year, month, day)
-                                        val a = anchor
-                                        if (a == null) {
-                                            anchor = picked
-                                            onRangeChange(picked, picked)
+                                        if (isStartDateLocked) {
+                                            val startKey = keyOf(start.first, start.second, start.third)
+                                            if (dayKey >= startKey) {
+                                                onRangeChange(start, picked)
+                                            }
                                         } else {
-                                            val aKey = keyOf(a.first, a.second, a.third)
-                                            if (dayKey >= aKey) onRangeChange(a, picked) else onRangeChange(picked, a)
-                                            anchor = null
+                                            val a = anchor
+                                            if (a == null) {
+                                                anchor = picked
+                                                onRangeChange(picked, picked)
+                                            } else {
+                                                val aKey = keyOf(a.first, a.second, a.third)
+                                                if (dayKey >= aKey) onRangeChange(a, picked) else onRangeChange(picked, a)
+                                                anchor = null
+                                            }
                                         }
                                     },
                                 contentAlignment = Alignment.Center
