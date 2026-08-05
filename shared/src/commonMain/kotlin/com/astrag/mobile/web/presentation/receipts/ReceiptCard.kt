@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,8 +27,8 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 fun ReceiptCard(receipt: Receipt, lang: String, onClick: () -> Unit = {}) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-        border = BorderStroke(1.dp, Color(0xFF333333))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Üst Satır: İşletme Adı ve Miktar (TL)
@@ -52,7 +53,7 @@ fun ReceiptCard(receipt: Receipt, lang: String, onClick: () -> Unit = {}) {
                         text = receipt.vendor,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -80,16 +81,16 @@ fun ReceiptCard(receipt: Receipt, lang: String, onClick: () -> Unit = {}) {
             ) {
                 // Tarih
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.DateRange, contentDescription = "Tarih", tint = Color.Gray, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Default.DateRange, contentDescription = "Tarih", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = receipt.date, fontSize = 12.sp, color = Color.LightGray)
+                    Text(text = receipt.date, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
                 // Yükleyen Personel
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Person, contentDescription = "Personel", tint = Color.Gray, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Default.Person, contentDescription = "Personel", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = "${Localization.t("Yükleyen", lang)}: ${receipt.uploadedBy}", fontSize = 12.sp, color = Color.LightGray)
+                    Text(text = "${Localization.t("Yükleyen", lang)}: ${receipt.uploadedBy}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

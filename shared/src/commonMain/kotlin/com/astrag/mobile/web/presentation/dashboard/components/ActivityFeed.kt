@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,14 +55,14 @@ fun ActivityFeedCard(events: List<ActivityEvent>, lang: String) {
                 text = Localization.t("Canlı Şantiye Akışı", lang),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
             if (events.isEmpty()) {
                 Text(
                     text = Localization.t("Henüz bir hareket yok.", lang),
                     fontSize = 13.sp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 events.take(12).forEach { e ->
@@ -75,12 +76,12 @@ fun ActivityFeedCard(events: List<ActivityEvent>, lang: String) {
                             Text(
                                 text = Localization.t(e.message, lang),
                                 fontSize = 13.sp,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = relativeTime(now, e.timeMillis, lang),
                                 fontSize = 11.sp,
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                         }

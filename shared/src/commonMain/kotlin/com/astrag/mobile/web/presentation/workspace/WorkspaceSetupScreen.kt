@@ -29,15 +29,15 @@ fun WorkspaceSetupScreen(
         verticalArrangement = Arrangement.Center
     ) {
         Text("Şantiye Katılım Paneli", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text("Kullanıcı: ${user.name} (${user.role.uppercase()})", fontSize = 14.sp, color = Color.Gray, modifier = Modifier.padding(bottom = 32.dp))
+        Text("Kullanıcı: ${user.name} (${user.role.uppercase()})", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 32.dp))
 
         if (user.role == "manager") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF262626))
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Yeni Şantiye Grubu Kurun", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+                    Text("Yeni Şantiye Grubu Kurun", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = wsNameInput,
@@ -64,11 +64,11 @@ fun WorkspaceSetupScreen(
         } else {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF262626))
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Bir Şantiyeye Katılın", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-                    Text("Yöneticinizin verdiği 9 haneli davet kodunu girin.", fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(bottom = 12.dp))
+                    Text("Bir Şantiyeye Katılın", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Yöneticinizin verdiği 9 haneli davet kodunu girin.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
 
                     OutlinedTextField(
                         value = codeInput,

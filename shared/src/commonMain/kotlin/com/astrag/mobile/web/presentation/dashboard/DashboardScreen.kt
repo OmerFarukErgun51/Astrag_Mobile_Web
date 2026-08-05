@@ -54,7 +54,7 @@ fun DashboardScreen(user: User, lang: String, activityEvents: List<ActivityEvent
                     text = "${Localization.t("Merhaba", lang)}, ${user.name}",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "${Localization.t("Giriş Yetkisi", lang)}: ${roleDisplayName(user.role, lang)}",
@@ -151,19 +151,19 @@ private fun WeatherWidget(lang: String) {
                     loading -> Text(
                         text = Localization.t("Konum ve hava durumu alınıyor…", lang),
                         fontSize = 13.sp,
-                        color = Color.LightGray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     weather != null -> {
                         Text(
                             text = weather!!.city,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 15.sp
                         )
                         Text(
                             text = "${weather!!.temperatureC.roundToInt()}°C · ${weather!!.description}",
                             fontSize = 13.sp,
-                            color = Color.LightGray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     failed -> Text(
@@ -174,7 +174,7 @@ private fun WeatherWidget(lang: String) {
                     else -> Text(
                         text = Localization.t("Hava durumu için konumu açın.", lang),
                         fontSize = 13.sp,
-                        color = Color.LightGray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

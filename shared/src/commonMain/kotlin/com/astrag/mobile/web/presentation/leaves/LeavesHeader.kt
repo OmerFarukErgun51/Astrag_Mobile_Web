@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,7 +38,7 @@ fun LeavesHeader(
             text = Localization.t("İzinler", lang),
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Row(
@@ -49,9 +50,9 @@ fun LeavesHeader(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .background(Color(0xFF262626), RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
                         .clickable { onExcelClick() }
-                        .border(1.dp, Color(0xFF333333), RoundedCornerShape(10.dp)),
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("📊", fontSize = 22.sp)

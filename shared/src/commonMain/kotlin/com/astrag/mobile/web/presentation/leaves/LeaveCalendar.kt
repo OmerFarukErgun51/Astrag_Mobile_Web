@@ -78,18 +78,18 @@ fun LeaveCalendar(requests: List<LeaveRequest>, lang: String) {
             ) {
                 TextButton(onClick = {
                     if (month == 1) { month = 12; year -= 1 } else month -= 1
-                }) { Text("‹", fontSize = 22.sp, color = Color.White) }
+                }) { Text("‹", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface) }
 
                 Text(
                     text = "${monthNames[month - 1]} $year",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 TextButton(onClick = {
                     if (month == 12) { month = 1; year += 1 } else month += 1
-                }) { Text("›", fontSize = 22.sp, color = Color.White) }
+                }) { Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface) }
             }
 
             Spacer(Modifier.height(8.dp))
@@ -103,7 +103,7 @@ fun LeaveCalendar(requests: List<LeaveRequest>, lang: String) {
                         textAlign = TextAlign.Center,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -135,7 +135,7 @@ fun LeaveCalendar(requests: List<LeaveRequest>, lang: String) {
                                 val cellBorder = when {
                                     approved > 0 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
                                     pending > 0 -> PENDING.copy(alpha = 0.6f)
-                                    isToday -> Color.White.copy(alpha = 0.25f)
+                                    isToday -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
                                     else -> Color.Transparent
                                 }
 
@@ -153,7 +153,7 @@ fun LeaveCalendar(requests: List<LeaveRequest>, lang: String) {
                                         text = "$day",
                                         fontSize = 13.sp,
                                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isToday) MaterialTheme.colorScheme.primary else Color.White
+                                        color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
                                     val total = approved + pending
                                     if (total > 0) {
@@ -191,13 +191,13 @@ fun LeaveCalendar(requests: List<LeaveRequest>, lang: String) {
                     )
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(if (lang == "en") "Approved" else "Onaylı", fontSize = 11.sp, color = Color.LightGray)
+                Text(if (lang == "en") "Approved" else "Onaylı", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(16.dp))
                 Box(
                     Modifier.size(12.dp).border(1.dp, PENDING, RoundedCornerShape(3.dp))
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(if (lang == "en") "Pending" else "Bekliyor", fontSize = 11.sp, color = Color.LightGray)
+                Text(if (lang == "en") "Pending" else "Bekliyor", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -207,13 +207,13 @@ fun LeaveCalendar(requests: List<LeaveRequest>, lang: String) {
         val dayLeaves = leavesOn(d)
         AlertDialog(
             onDismissRequest = { selectedDay = null },
-            containerColor = Color(0xFF262626),
+            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
                     text = "$d ${monthNames[month - 1]} — ${if (lang == "en") "On leave" else "İzinliler"} (${dayLeaves.size})",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
@@ -234,12 +234,12 @@ fun LeaveCalendar(requests: List<LeaveRequest>, lang: String) {
                                     text = "${req.workerName} · ${roleNameTr(req.role)}",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = req.leaveType,
                                     fontSize = 12.sp,
-                                    color = Color.LightGray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Box(

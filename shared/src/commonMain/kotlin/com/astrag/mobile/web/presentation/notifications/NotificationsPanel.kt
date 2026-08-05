@@ -78,7 +78,7 @@ fun NotificationsPanel(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(320.dp)
-                    .background(Color(0xFF1A1A1A))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
                     // Panele dokunuş scrim'e geçmesin
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -96,10 +96,10 @@ fun NotificationsPanel(
                         text = Localization.t("Bildirimler", lang),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Kapat", tint = Color.LightGray)
+                        Icon(Icons.Default.Close, contentDescription = "Kapat", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
@@ -141,7 +141,7 @@ fun NotificationsPanel(
                         Text(
                             text = Localization.t("Yeni bildirim bulunmuyor.", lang),
                             fontSize = 13.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else {
@@ -240,8 +240,8 @@ private fun NotificationRow(
     }
 
     // Okunmamış bildirim biraz daha belirgin
-    val bg = if (n.read) Color(0xFF262626) else Color(0xFF2E2E2E)
-    val borderCol = if (n.read) Color(0xFF333333) else dotColor.copy(alpha = 0.6f)
+    val bg = if (n.read) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface
+    val borderCol = if (n.read) MaterialTheme.colorScheme.outline else dotColor.copy(alpha = 0.6f)
 
     Row(
         modifier = Modifier
@@ -259,8 +259,8 @@ private fun NotificationRow(
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(text = subtitle, fontSize = 12.sp, color = Color.LightGray, modifier = Modifier.padding(top = 2.dp))
+            Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(text = subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
         IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
             Icon(Icons.Default.Delete, contentDescription = "Sil", tint = Color(0xFF888888), modifier = Modifier.size(18.dp))

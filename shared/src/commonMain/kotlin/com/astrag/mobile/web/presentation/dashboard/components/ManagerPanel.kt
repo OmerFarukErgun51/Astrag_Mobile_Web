@@ -18,17 +18,17 @@ fun ManagerPanel(lang: String) {
             text = Localization.t("Yönetici Özet Raporu", lang),
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.LightGray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
         Card(
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-            border = BorderStroke(1.dp, Color(0xFF333333))
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text(Localization.t("Aktif Çalışan Personel: 5 Kişi", lang), fontSize = 14.sp, color = Color.White)
+                Text(Localization.t("Aktif Çalışan Personel: 5 Kişi", lang), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                 Text(Localization.t("Onay Bekleyen Gider Fişi: 3 Fiş", lang), fontSize = 14.sp, color = Color(0xFFFFA726))
             }
         }

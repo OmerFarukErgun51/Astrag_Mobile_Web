@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -43,7 +44,7 @@ fun ExpenseAnalyticsView(
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 Localization.t("Grafik için henüz fiş kaydı yok.", lang),
-                color = Color.Gray, fontSize = 14.sp
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp
             )
         }
         return
@@ -80,7 +81,7 @@ fun ExpenseAnalyticsView(
                 if (slices.isEmpty()) {
                     Text(
                         Localization.t("Bu döneme ait fiş yok.", lang),
-                        color = Color.Gray, fontSize = 13.sp
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
                     )
                 } else {
                     DonutChart(slices = slices, total = total, lang = lang)
@@ -100,7 +101,7 @@ fun ExpenseAnalyticsView(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     Localization.t("Bir aya dokunarak yukarıdaki dağılımı süzebilirsin.", lang),
-                    color = Color.Gray, fontSize = 11.sp
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp
                 )
                 Spacer(Modifier.height(16.dp))
                 MonthlyBars(
@@ -118,7 +119,7 @@ fun ExpenseAnalyticsView(
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text = text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+    Text(text = text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
 }
 
 /** "Tümü" + veride bulunan aylar; yatay kaydırmalı çip şeridi. */
@@ -145,12 +146,12 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .background(
-                color = if (selected) AstragBlue.copy(alpha = 0.22f) else Color(0xFF262626),
+                color = if (selected) AstragBlue.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(20.dp)
             )
             .border(
                 width = 1.dp,
-                color = if (selected) AstragBlue else Color(0xFF333333),
+                color = if (selected) AstragBlue else MaterialTheme.colorScheme.outline,
                 shape = RoundedCornerShape(20.dp)
             )
             .clickable { onClick() }
@@ -160,7 +161,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
             text = label,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) AstragBlue else Color.LightGray
+            color = if (selected) AstragBlue else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -168,6 +169,8 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 /** Halka grafik + ortada toplam tutar. */
 @Composable
 private fun DonutChart(slices: List<CategorySlice>, total: Double, lang: String) {
+    // MaterialTheme yalnız @Composable bağlamda okunur; Canvas (DrawScope) öncesinde al.
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
     Box(
         modifier = Modifier.fillMaxWidth().height(200.dp),
         contentAlignment = Alignment.Center
@@ -179,7 +182,7 @@ private fun DonutChart(slices: List<CategorySlice>, total: Double, lang: String)
             val topLeft = Offset(inset, inset)
             // Zemin halkası (boşlukları kapatır)
             drawArc(
-                color = Color.White.copy(alpha = 0.06f),
+                color = trackColor,
                 startAngle = 0f, sweepAngle = 360f, useCenter = false,
                 topLeft = topLeft, size = arcSize,
                 style = Stroke(width = stroke)
@@ -199,11 +202,11 @@ private fun DonutChart(slices: List<CategorySlice>, total: Double, lang: String)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "${formatTl(total)} ₺",
-                fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White
+                fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = Localization.t("Toplam", lang),
-                fontSize = 12.sp, color = Color.Gray
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -221,11 +224,11 @@ private fun LegendRow(slice: CategorySlice, lang: String) {
         Spacer(Modifier.width(10.dp))
         Text(
             text = Localization.t(receiptCategoryName(slice.categoryId), lang),
-            fontSize = 13.sp, color = Color.White, modifier = Modifier.weight(1f)
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f)
         )
         Text(
             text = "${formatTl(slice.total)} ₺",
-            fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.LightGray
+            fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -246,7 +249,7 @@ private fun MonthlyBars(
     if (buckets.isEmpty()) {
         Text(
             Localization.t("Tarihli fiş bulunamadığından trend gösterilemiyor.", lang),
-            color = Color.Gray, fontSize = 12.sp
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
         )
         return
     }
@@ -267,7 +270,7 @@ private fun MonthlyBars(
                 Text(
                     text = formatTl(bucket.total),
                     fontSize = 9.sp,
-                    color = if (isSel) AstragOrange else Color.Gray
+                    color = if (isSel) AstragOrange else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(4.dp))
                 Box(
@@ -289,7 +292,7 @@ private fun MonthlyBars(
                     text = monthShortLabel(bucket.key, lang),
                     fontSize = 10.sp,
                     fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSel) AstragOrange else Color.LightGray
+                    color = if (isSel) AstragOrange else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

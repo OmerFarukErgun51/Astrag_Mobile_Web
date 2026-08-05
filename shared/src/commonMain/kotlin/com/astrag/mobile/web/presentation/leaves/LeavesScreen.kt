@@ -129,7 +129,7 @@ fun LeavesScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(Localization.t("leaves_no_record", lang), color = Color.Gray, fontSize = 14.sp)
+                    Text(Localization.t("leaves_no_record", lang), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                 }
             } else {
                 LazyColumn(
@@ -250,7 +250,7 @@ fun LeavesScreen(
                         "You can request new leave only after your current leave has ended."
                     else
                         "Yeni izin talebini ancak mevcut iznin bitiş tarihi geçtikten sonra açabilirsin.",
-                    fontSize = 13.sp, color = Color.DarkGray
+                    fontSize = 13.sp, color = Color(0xFF555555)
                 )
             },
             confirmButton = {
@@ -269,7 +269,7 @@ fun LeavesScreen(
             title = {
                 Text(Localization.t("Dışa Aktar", lang), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             },
-            text = { Text(msg, fontSize = 13.sp, color = Color.DarkGray) },
+            text = { Text(msg, fontSize = 13.sp, color = Color(0xFF555555)) },
             confirmButton = {
                 Button(onClick = { exportMessage = null }) {
                     Text(Localization.t("Tamam", lang))

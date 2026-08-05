@@ -81,7 +81,7 @@ fun WorkersScreen(
                     text = if (visible.isEmpty())
                         Localization.t("Henüz görüntülenecek çalışan yok.", lang)
                     else Localization.t("Aranan kriterlere uygun çalışan bulunamadı.", lang),
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp
                 )
             }
@@ -150,7 +150,7 @@ private fun PersonCard(
                     text = fullName(person),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
                 if (isPending) {
@@ -214,7 +214,7 @@ private fun PersonCard(
                     text = Localization.t("Rol ata ve onayla:", lang),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -256,7 +256,7 @@ private fun PersonCard(
 @Composable
 private fun InfoRow(label: String, value: String) {
     Row {
-        Text(text = "$label: ", fontSize = 13.sp, color = Color.Gray)
-        Text(text = value, fontSize = 13.sp, color = Color.LightGray, fontWeight = FontWeight.Medium)
+        Text(text = "$label: ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text = value, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
     }
 }

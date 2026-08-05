@@ -126,8 +126,8 @@ fun AttendanceCalendar(lang: String) {
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
                 .clickable { isGridVisible = !isGridVisible } // Tıklanınca 30 gün açılır
-                .border(1.dp, Color(0xFFE0E0E0), RoundedCornerShape(12.dp)),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Row(
                 modifier = Modifier.padding(16.dp),
@@ -139,7 +139,7 @@ fun AttendanceCalendar(lang: String) {
                         text = "$selectedDay ${monthNames[currentMonth - 1]} $currentYear",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.Black
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     // Seçili güne ait not var mı? (gerçek veriye dayalı tek gösterge)
@@ -150,7 +150,7 @@ fun AttendanceCalendar(lang: String) {
                             if (lang == "en") "● No note" else "● Not yok"
                         },
                         fontSize = 13.sp,
-                        color = if (activeNoteForSelectedDay != null) Color(0xFFE91E63) else Color.Gray,
+                        color = if (activeNoteForSelectedDay != null) Color(0xFFE91E63) else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 4.dp)
                     )
@@ -164,7 +164,7 @@ fun AttendanceCalendar(lang: String) {
                         if (lang == "en") "Show Calendar ▼" else "Takvimi Göster ▼"
                     },
                     fontSize = 11.sp,
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -176,8 +176,8 @@ fun AttendanceCalendar(lang: String) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
-                    .border(1.dp, Color(0xFFE0E0E0), RoundedCornerShape(12.dp)),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
 
@@ -198,7 +198,7 @@ fun AttendanceCalendar(lang: String) {
                             },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = Color.Black)
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = MaterialTheme.colorScheme.onSurface)
                         }
 
                         // BAŞLIĞA TIKLAYINCA AY/YIL SEÇİM PENCERESİ AÇILIR
@@ -206,10 +206,10 @@ fun AttendanceCalendar(lang: String) {
                             text = "${monthNames[currentMonth - 1]} $currentYear",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1E1E1E),
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .clickable { showJumpDialog = true } // Yıl/Ay atlama tetikleyicisi
-                                .border(1.dp, Color(0xFFEEEEEE), RoundedCornerShape(4.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp))
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                         )
 
@@ -224,7 +224,7 @@ fun AttendanceCalendar(lang: String) {
                             },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Default.ArrowForward, contentDescription = "İleri", tint = Color.Black)
+                            Icon(Icons.Default.ArrowForward, contentDescription = "İleri", tint = MaterialTheme.colorScheme.onSurface)
                         }
                     }
 
@@ -243,7 +243,7 @@ fun AttendanceCalendar(lang: String) {
                                 text = day,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF9E9E9E),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                                 textAlign = TextAlign.Center
                             )
@@ -281,8 +281,8 @@ fun AttendanceCalendar(lang: String) {
                                             val isSelected = dayNumber == selectedDay
 
                                             // Bugün hafif vurgulanır; sahte çalıştı/izin renkleri kaldırıldı
-                                            val bgColor = if (isToday) Color(0xFFE3F2FD) else Color.Transparent
-                                            val textColor = Color(0xFF333333)
+                                            val bgColor = if (isToday) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent
+                                            val textColor = MaterialTheme.colorScheme.onSurface
 
                                             Column(
                                                 modifier = Modifier
@@ -291,7 +291,7 @@ fun AttendanceCalendar(lang: String) {
                                                     .clickable { selectedDay = dayNumber }
                                                     .border(
                                                         width = if (isSelected) 2.dp else 0.dp,
-                                                        color = if (isSelected) Color(0xFF1E88E5) else Color.Transparent,
+                                                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                                                         shape = CircleShape
                                                     ),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -334,8 +334,8 @@ fun AttendanceCalendar(lang: String) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
-                .border(1.dp, Color(0xFF333333), RoundedCornerShape(12.dp)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF262626))
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -347,7 +347,7 @@ fun AttendanceCalendar(lang: String) {
                         text = if (lang == "en") "Note for $selectedDay ${monthNames[currentMonth - 1]}" else "$selectedDay ${monthNames[currentMonth - 1]} Notu",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     IconButton(
@@ -367,13 +367,13 @@ fun AttendanceCalendar(lang: String) {
                     Text(
                         text = translatedNote,
                         fontSize = 13.sp,
-                        color = Color.LightGray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Text(
                         text = if (lang == "en") "No planned note for this date." else "Bu tarihe ait planlanmış bir not bulunmuyor.",
                         fontSize = 12.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -581,6 +581,6 @@ fun LegendItem(text: String, color: Color) {
                 .background(color, CircleShape)
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Text(text = text, fontSize = 11.sp, color = Color.DarkGray)
+        Text(text = text, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -14,6 +14,7 @@ private const val PREFS = "astrag_local_store"
 private const val KEY_RECEIPTS = "receipts"
 private const val KEY_LEAVES = "leaves"
 private const val KEY_ACTIVITY = "activity"
+private const val KEY_DARK_THEME = "dark_theme"
 
 @Composable
 actual fun rememberLocalStore(): LocalStore {
@@ -134,7 +135,14 @@ private class AndroidLocalStore(context: Context) : LocalStore {
         prefs.edit().putString(KEY_ACTIVITY, arr.toString()).apply()
     }
 
+    override fun loadDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, true)
+
+    override fun saveDarkTheme(dark: Boolean) {
+        prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply()
+    }
+
     override fun clearAll() {
+        // Tema tercihi test verisi değildir; temizlemede korunur.
         prefs.edit().remove(KEY_RECEIPTS).remove(KEY_LEAVES).remove(KEY_ACTIVITY).apply()
     }
 }

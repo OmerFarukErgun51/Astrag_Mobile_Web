@@ -45,7 +45,7 @@ fun SettingsScreen(
             text = Localization.t("Ayarlar", currentLanguage),
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
@@ -58,14 +58,14 @@ fun SettingsScreen(
                     text = if (currentLanguage == "en") "Application Language" else "Uygulama Dili",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF1E1E1E), RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -75,12 +75,12 @@ fun SettingsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .background(
-                                color = if (isTr) Color(0xFF262626) else Color.Transparent,
+                                color = if (isTr) MaterialTheme.colorScheme.surface else Color.Transparent,
                                 shape = RoundedCornerShape(6.dp)
                             )
                             .border(
                                 width = if (isTr) 1.dp else 0.dp,
-                                color = if (isTr) Color(0xFF333333) else Color.Transparent,
+                                color = if (isTr) MaterialTheme.colorScheme.outline else Color.Transparent,
                                 shape = RoundedCornerShape(6.dp)
                             )
                             .clickable { onLanguageChange("tr") }
@@ -96,7 +96,7 @@ fun SettingsScreen(
                                 text = "Türkçe",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isTr) Color.White else Color.Gray
+                                color = if (isTr) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -107,12 +107,12 @@ fun SettingsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .background(
-                                color = if (isEn) Color(0xFF262626) else Color.Transparent,
+                                color = if (isEn) MaterialTheme.colorScheme.surface else Color.Transparent,
                                 shape = RoundedCornerShape(6.dp)
                             )
                             .border(
                                 width = if (isEn) 1.dp else 0.dp,
-                                color = if (isEn) Color(0xFF333333) else Color.Transparent,
+                                color = if (isEn) MaterialTheme.colorScheme.outline else Color.Transparent,
                                 shape = RoundedCornerShape(6.dp)
                             )
                             .clickable { onLanguageChange("en") }
@@ -128,7 +128,7 @@ fun SettingsScreen(
                                 text = "English",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isEn) Color.White else Color.Gray
+                                color = if (isEn) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -145,22 +145,22 @@ fun SettingsScreen(
                     text = if (currentLanguage == "en") "System Information" else "Sistem Bilgileri",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (currentLanguage == "en") "Application Name:" else "Uygulama Adı:", fontSize = 13.sp, color = Color.Gray)
-                    Text("AstraG Mobile", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(if (currentLanguage == "en") "Application Name:" else "Uygulama Adı:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("AstraG Mobile", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (currentLanguage == "en") "Version:" else "Sürüm:", fontSize = 13.sp, color = Color.Gray)
-                    Text("1.0.0 (Production)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(if (currentLanguage == "en") "Version:" else "Sürüm:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("1.0.0 (Production)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (currentLanguage == "en") "User Role:" else "Kullanıcı Rolü:", fontSize = 13.sp, color = Color.Gray)
+                    Text(if (currentLanguage == "en") "User Role:" else "Kullanıcı Rolü:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(roleDisplayName(user.role, currentLanguage), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFA726))
                 }
             }
@@ -202,12 +202,12 @@ fun SettingsScreen(
                     text = if (currentLanguage == "en") "Account" else "Hesap",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (currentLanguage == "en") "Signed in as:" else "Giriş yapılan:", fontSize = 13.sp, color = Color.Gray)
-                    Text(user.email, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(if (currentLanguage == "en") "Signed in as:" else "Giriş yapılan:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(user.email, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
 
                 Text(
@@ -216,7 +216,7 @@ fun SettingsScreen(
                     else
                         "Profilini taşımak için başka bir Google hesabı seç (rolün ve onayın korunur). Eski giriş kaydın otomatik silinir. Oturumun açık kalır.",
                     fontSize = 12.sp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 if (statusMsg != null) {
@@ -244,7 +244,7 @@ fun SettingsScreen(
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                     }
@@ -267,7 +267,7 @@ fun SettingsScreen(
                     text = if (currentLanguage == "en") "Test Data" else "Test Verileri",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = if (currentLanguage == "en")
@@ -275,7 +275,7 @@ fun SettingsScreen(
                     else
                         "Bu cihazda saklanan tüm fiş ve izin kayıtlarını siler. Kullanıcı hesapları etkilenmez.",
                     fontSize = 12.sp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
@@ -307,7 +307,7 @@ fun SettingsScreen(
                             "All receipts and leave requests on this device will be permanently deleted. This cannot be undone."
                         else
                             "Bu cihazdaki tüm fiş ve izin kayıtları kalıcı olarak silinecek. Bu işlem geri alınamaz.",
-                        fontSize = 13.sp, color = Color.DarkGray
+                        fontSize = 13.sp, color = Color(0xFF555555)
                     )
                 },
                 confirmButton = {
@@ -320,7 +320,7 @@ fun SettingsScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showClearConfirm = false }) {
-                        Text(if (currentLanguage == "en") "Cancel" else "İptal", color = Color.DarkGray)
+                        Text(if (currentLanguage == "en") "Cancel" else "İptal", color = Color(0xFF555555))
                     }
                 },
                 containerColor = Color.White

@@ -38,7 +38,7 @@ fun ReceiptsHeader(
                 text = Localization.t("Fiş Yönetimi", lang),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             // Grafik görünümünde fiş ekleme/dışa aktarma butonları gizli (bunlar listeye aittir)
@@ -51,15 +51,15 @@ fun ReceiptsHeader(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .background(Color(0xFF262626), RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
                             .clickable { onExcelClick() }
-                            .border(1.dp, Color(0xFF333333), RoundedCornerShape(10.dp)),
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,
                             contentDescription = "İndir",
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -82,7 +82,7 @@ fun ReceiptsHeader(
         if (!chartView) Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF262626), RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {

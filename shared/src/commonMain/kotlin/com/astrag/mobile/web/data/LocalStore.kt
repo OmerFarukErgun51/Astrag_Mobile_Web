@@ -17,6 +17,9 @@ interface LocalStore {
     fun saveLeaves(list: List<LeaveRequest>)
     fun loadActivity(): List<ActivityEvent>
     fun saveActivity(list: List<ActivityEvent>)
+    /** Tema tercihi: true = karanlık mod (varsayılan), false = aydınlık. */
+    fun loadDarkTheme(): Boolean
+    fun saveDarkTheme(dark: Boolean)
     /** Tüm yerel test verisini (fiş + izin + şantiye akışı) siler. */
     fun clearAll()
 }

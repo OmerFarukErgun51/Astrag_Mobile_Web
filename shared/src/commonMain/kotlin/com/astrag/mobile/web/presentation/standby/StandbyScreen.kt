@@ -32,19 +32,19 @@ fun StandbyScreen(
             ) {
                 Text("⏳", fontSize = 64.sp)
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("Onay Bekleniyor", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Onay Bekleniyor", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Merhaba $userName, kaydın alındı. Yöneticin hesabını onaylayıp rolünü atayınca uygulamaya girebileceksin. Onaylandığında bu ekran otomatik olarak geçecek.",
                     fontSize = 14.sp,
-                    color = Color.LightGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
                 if (shortId.isNotBlank()) {
                     Spacer(modifier = Modifier.height(24.dp))
-                    Text("Yöneticine bu kodu ver:", fontSize = 12.sp, color = Color.Gray)
+                    Text("Yöneticine bu kodu ver:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(modifier = Modifier.height(6.dp))
                     Box(
                         modifier = Modifier
@@ -64,7 +64,7 @@ fun StandbyScreen(
 
         Spacer(modifier = Modifier.height(32.dp))
         TextButton(onClick = onLogout) {
-            Text("Oturumu Kapat", color = Color.Gray)
+            Text("Oturumu Kapat", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

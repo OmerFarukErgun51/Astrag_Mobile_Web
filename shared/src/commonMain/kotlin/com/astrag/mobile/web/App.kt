@@ -41,6 +41,8 @@ import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 import com.astrag.mobile.web.presentation.receipts.formatTl
 import com.astrag.mobile.web.presentation.navigation.ScreenTab
 import com.astrag.mobile.web.presentation.navigation.Localization
+import com.astrag.mobile.web.presentation.theme.AstragDarkColors
+import com.astrag.mobile.web.presentation.theme.AstragLightColors
 import com.astrag.mobile.web.presentation.login.LoginScreen
 import com.astrag.mobile.web.presentation.dashboard.DashboardScreen
 import com.astrag.mobile.web.presentation.workspace.WorkspaceSetupScreen
@@ -72,6 +74,10 @@ fun App() {
     // Cihazda yerel kalıcı depo (fiş + izin) — uygulama kapanıp açılınca veriler korunur.
     val localStore = rememberLocalStore()
 
+    // Aydınlık / Karanlık tema tercihi (kalıcı). Üst bardaki ampul ikonuyla değişir.
+    var darkTheme by remember { mutableStateOf(localStore.loadDarkTheme()) }
+    LaunchedEffect(darkTheme) { localStore.saveDarkTheme(darkTheme) }
+
     // İzin talepleri ve bildirimler uygulama genelinde paylaşılır.
     // İzinler ve fişler yerel depodan yüklenir; değiştikçe geri yazılır.
     var leaveRequests by remember { mutableStateOf(localStore.loadLeaves()) }
@@ -101,15 +107,7 @@ fun App() {
     val coroutineScope = rememberCoroutineScope()
 
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(0xFF1E88E5), // AstraG Mavi
-            onPrimary = Color.White,
-            surface = Color(0xFF262626), // Kart Rengi
-            onSurface = Color.White,
-            background = Color(0xFF1E1E1E),
-            onBackground = Color.White,
-            error = Color(0xFFD32F2F)
-        )
+        colorScheme = if (darkTheme) AstragDarkColors else AstragLightColors
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -297,7 +295,7 @@ fun App() {
                     drawerState = drawerState,
                     drawerContent = {
                         ModalDrawerSheet(
-                            drawerContainerColor = Color(0xFF1A1A1A),
+                            drawerContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.width(300.dp)
                         ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
@@ -311,15 +309,15 @@ fun App() {
                                     text = currentUser!!.name,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(top = 12.dp)
                                 )
                                 Text(
                                     text = currentUser!!.email,
                                     fontSize = 12.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Divider(modifier = Modifier.padding(top = 16.dp), color = Color.DarkGray)
+                                Divider(modifier = Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.outline)
                             }
 
                             visibleTabs.forEach { tab ->
@@ -343,11 +341,11 @@ fun App() {
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                     shape = RoundedCornerShape(8.dp),
                                     colors = NavigationDrawerItemDefaults.colors(
-                                        selectedContainerColor = Color(0xFF1E88E5),
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
                                         selectedIconColor = Color.White,
                                         selectedTextColor = Color.White,
-                                        unselectedIconColor = Color.Gray,
-                                        unselectedTextColor = Color.LightGray
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 )
                             }
@@ -385,17 +383,25 @@ fun App() {
                                         text = tabTitle,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 18.sp,
-                                        color = Color.White
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 },
                                 navigationIcon = {
                                     IconButton(onClick = {
                                         coroutineScope.launch { drawerState.open() }
                                     }) {
-                                        Icon(Icons.Default.Menu, contentDescription = "Menü", tint = Color.White)
+                                        Icon(Icons.Default.Menu, contentDescription = "Menü", tint = MaterialTheme.colorScheme.onSurface)
                                     }
                                 },
                                 actions = {
+                                    // Ampul: aydınlık↔karanlık geçişi (zilin solunda).
+                                    // Karanlıkta sönük ampul 🌙, aydınlıkta yanan ampul 💡 gösterilir.
+                                    IconButton(onClick = { darkTheme = !darkTheme }) {
+                                        Text(
+                                            text = if (darkTheme) "💡" else "🌙",
+                                            fontSize = 20.sp
+                                        )
+                                    }
                                     IconButton(onClick = { showNotifications = true }) {
                                         BadgedBox(
                                             badge = {
@@ -406,12 +412,12 @@ fun App() {
                                                 }
                                             }
                                         ) {
-                                            Icon(Icons.Default.Notifications, contentDescription = "Bildirimler", tint = Color.White)
+                                            Icon(Icons.Default.Notifications, contentDescription = "Bildirimler", tint = MaterialTheme.colorScheme.onSurface)
                                         }
                                     }
                                 },
                                 colors = TopAppBarDefaults.topAppBarColors(
-                                    containerColor = Color(0xFF1A1A1A)
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
                                 )
                             )
                         }

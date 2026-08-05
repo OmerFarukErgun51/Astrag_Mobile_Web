@@ -24,8 +24,8 @@ fun WorkerCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF262626)),
-        border = BorderStroke(1.dp, Color(0xFF333333))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Üst Kısım: İsim, Rol ve Yevmiye Ücreti
@@ -39,12 +39,12 @@ fun WorkerCard(
                         text = worker.name,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "${Localization.t("Görevi / Rolü", lang)}: ${worker.role.uppercase()}",
                         fontSize = 11.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -52,7 +52,7 @@ fun WorkerCard(
                 Text(
                     text = "${worker.dailyWage} TL / ${Localization.t("Gün", lang)}",
                     fontSize = 13.sp,
-                    color = Color.LightGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -63,20 +63,20 @@ fun WorkerCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF1E1E1E), RoundedCornerShape(6.dp))
-                    .border(1.dp, Color(0xFF333333), RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.background, RoundedCornerShape(6.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp))
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(Localization.t("Puantaj Durumu", lang), fontSize = 11.sp, color = Color.Gray)
+                    Text(Localization.t("Puantaj Durumu", lang), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val daysText = if (lang == "en") "${worker.workDaysCount} Days Worked" else "${worker.workDaysCount} Gün Çalıştı"
                     Text(
                         text = daysText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }

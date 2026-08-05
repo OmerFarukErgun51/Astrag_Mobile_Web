@@ -64,7 +64,7 @@ fun LoginScreen(
         Text(
             text = if (isRegisterMode) "Kayıt Ol" else "Mobil Yönetim Paneli",
             fontSize = 16.sp,
-            color = Color.Gray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 32.dp)
         )
 
@@ -148,11 +148,11 @@ private fun LoginForm(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = Color(0xFF333333))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         Text(
             text = "veya gmail ile giriş",
             fontSize = 12.sp,
-            color = Color.Gray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 12.dp)
         )
 
@@ -193,11 +193,11 @@ private fun LoginForm(
 
         // --- Geliştirme sırasında hızlı test girişi (rol seçerek) ---
         Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = Color(0xFF333333))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         Text(
             text = "Test için rol seçerek giriş:",
             fontSize = 12.sp,
-            color = Color.LightGray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 12.dp)
         )
         roleOptions.forEach { (roleKey, roleLabel) ->
@@ -266,7 +266,7 @@ private fun RegisterForm(
         Text(
             text = "Rolünü ve onayını yöneticin verecek. Kayıt sonrası onay bekleme ekranına yönlendirileceksin.",
             fontSize = 12.sp,
-            color = Color.Gray
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         if (errorMessage.isNotEmpty()) {

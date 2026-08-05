@@ -86,7 +86,7 @@ fun ReceiptsScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(Localization.t("Seçili kategoriye ait fiş kaydı bulunmamaktadır.", lang), color = Color.Gray, fontSize = 14.sp)
+                    Text(Localization.t("Seçili kategoriye ait fiş kaydı bulunmamaktadır.", lang), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                 }
             } else {
                 LazyColumn(
@@ -173,7 +173,7 @@ fun ReceiptsScreen(
             title = {
                 Text(Localization.t("Dışa Aktar", lang), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             },
-            text = { Text(msg, fontSize = 13.sp, color = Color.DarkGray) },
+            text = { Text(msg, fontSize = 13.sp, color = Color(0xFF555555)) },
             confirmButton = {
                 Button(onClick = { exportMessage = null }) {
                     Text(Localization.t("Tamam", lang))
