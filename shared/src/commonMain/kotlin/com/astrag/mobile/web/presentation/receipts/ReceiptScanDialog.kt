@@ -22,6 +22,7 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 fun ReceiptScanDialog(
     category: String, // "fuel" veya "meal"
     uploadedBy: String,
+    uploaderEmail: String = "",
     lang: String,
     onDismiss: () -> Unit,
     onSave: (Receipt) -> Unit
@@ -61,6 +62,7 @@ fun ReceiptScanDialog(
                         date = result.date,
                         amount = result.amount,
                         uploadedBy = uploadedBy,
+                        uploaderEmail = uploaderEmail,
                         vendor = result.vendor,
                         photoPath = result.imagePath ?: ""
                     )
@@ -223,6 +225,7 @@ fun ReceiptScanDialog(
                                 date = normalizedDate ?: date, // buton yalnız geçerliyken aktif
                                 amount = amount.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 uploadedBy = uploadedBy,
+                                uploaderEmail = uploaderEmail,
                                 vendor = vendor.ifBlank { "-" },
                                 photoPath = photoPath
                             )

@@ -3,7 +3,9 @@ package com.astrag.mobile.web.presentation.receipts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -91,7 +93,9 @@ fun ReceiptDetailDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Fiş fotoğrafı (dik)
@@ -103,7 +107,7 @@ fun ReceiptDetailDialog(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp)
+                            .heightIn(max = 200.dp)
                             .background(Color(0xFFEDEDED), RoundedCornerShape(8.dp))
                     )
                 } else {
@@ -193,7 +197,7 @@ fun ReceiptDetailDialog(
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
                     ) {
-                        Text(Localization.t("Fişi Sil", lang), fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(Localization.t("Fişi Sil", lang), fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp, maxLines = 1)
                     }
                     Button(
                         onClick = {
@@ -210,7 +214,7 @@ fun ReceiptDetailDialog(
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
                     ) {
-                        Text(Localization.t("Kaydet", lang), fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(Localization.t("Kaydet", lang), fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp, maxLines = 1)
                     }
                 }
             }

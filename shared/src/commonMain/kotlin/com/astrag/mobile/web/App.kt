@@ -4,6 +4,7 @@ import com.astrag.mobile.web.presentation.workers.WorkersScreen
 import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
 import com.astrag.mobile.web.presentation.receipts.nextReceiptId
+import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
 import com.astrag.mobile.web.presentation.leaves.nextLeaveId
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -67,10 +68,18 @@ fun App() {
     var leaveRequests by remember { mutableStateOf<List<LeaveRequest>>(emptyList()) }
     var receipts by remember { mutableStateOf<List<Receipt>>(emptyList()) }
 
+    // Fişler AY bazlı dinlenir (receipts/{kategori}/{Ay_Yıl}/...). Seçili ay değişince yeniden dinlenir.
+    val initialDate = remember { currentDate() } // (yıl, ay, gün)
+    var selReceiptYear by remember { mutableStateOf(initialDate.first) }
+    var selReceiptMonth by remember { mutableStateOf(initialDate.second) }
+    val selReceiptMonthFolder = receiptMonthFolder(selReceiptYear, selReceiptMonth)
+
     LaunchedEffect(Unit) {
         usersRepo.observeUsers { registeredUsers = it }
         leavesRepo.observeLeaves { leaveRequests = it }
-        receiptsRepo.observeReceipts { receipts = it }
+    }
+    LaunchedEffect(selReceiptMonthFolder) {
+        receiptsRepo.observeReceiptsForMonth(selReceiptMonthFolder) { receipts = it }
     }
 
     // Onaylanınca/rol atanınca oturumdaki kullanıcı canlı güncellensin (pending → approved otomatik geçer)
@@ -539,12 +548,15 @@ fun App() {
                                         receipts = receipts.map { if (it.id == u.id) u else it }
                                         receiptsRepo.saveReceipt(u) { _, _ -> }
                                     },
-                                    onDeleteReceipt = { r -> receiptsRepo.deleteReceipt(r.id, r.category) { _, _ -> } },
+                                    onDeleteReceipt = { r -> receiptsRepo.deleteReceipt(r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> } },
                                     // Öde: anında uygulamada "Ödendi" yap (foto yolu temizlenir), arka planda Storage foto silinir + Firestore paid=true.
                                     onPayReceipt = { r ->
                                         receipts = receipts.map { if (it.id == r.id) it.copy(paid = true, photoPath = "") else it }
-                                        receiptsRepo.payReceipt(r.id, r.category) { _, _ -> }
-                                    }
+                                        receiptsRepo.payReceipt(r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
+                                    },
+                                    year = selReceiptYear,
+                                    month = selReceiptMonth,
+                                    onMonthChange = { y, m -> selReceiptYear = y; selReceiptMonth = m }
                                 )
                                 ScreenTab.WORKERS -> WorkersScreen(
                                     user = currentUser!!,

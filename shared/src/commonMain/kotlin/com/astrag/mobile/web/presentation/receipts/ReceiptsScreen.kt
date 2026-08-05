@@ -24,7 +24,10 @@ fun ReceiptsScreen(
     onAddReceipt: (Receipt) -> Unit,
     onUpdateReceipt: (Receipt) -> Unit,
     onDeleteReceipt: (Receipt) -> Unit,
-    onPayReceipt: (Receipt) -> Unit = {}
+    onPayReceipt: (Receipt) -> Unit = {},
+    year: Int = 0,
+    month: Int = 0,
+    onMonthChange: (Int, Int) -> Unit = { _, _ -> }
 ) {
     var selectedCategory by remember { mutableStateOf("fuel") } // "fuel" veya "meal"
     var showChart by remember { mutableStateOf(false) } // Liste / Grafik görünümü
@@ -40,10 +43,16 @@ fun ReceiptsScreen(
     // Dışa aktarma + ÖDEME yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
     val canPay = canExport
+    // İşçi ve formen YALNIZ kendi yükledikleri fişleri görür; yetkili roller hepsini görür.
+    val seesAllReceipts = canExport
+    fun isOwnReceipt(r: Receipt): Boolean =
+        if (r.uploaderEmail.isNotBlank()) r.uploaderEmail.equals(user.email, ignoreCase = true)
+        else r.uploadedBy == user.name
 
-    // Kategori + ödeme durumu + arama (isim veya ID) filtresi
+    // Kategori + ödeme durumu + (yetki) sahiplik + arama (isim veya ID) filtresi
     val filteredReceipts = receipts.filter { r ->
-        r.category == selectedCategory && r.paid == showPaid && (
+        r.category == selectedCategory && r.paid == showPaid &&
+        (seesAllReceipts || isOwnReceipt(r)) && (
             searchQuery.isBlank() ||
             r.vendor.contains(searchQuery, ignoreCase = true) ||
             r.id.contains(searchQuery, ignoreCase = true)
@@ -69,6 +78,17 @@ fun ReceiptsScreen(
             onExcelClick = { exportGeneral = false; showExportDialog = true },
             onScanClick = { showScanDialog = true }
         )
+
+        // 1b. AY SEÇİCİ — hangi ayın fişleri gösterilsin/yüklensin (Firestore'da ay klasörü)
+        if (year > 0 && month in 1..12) {
+            MonthSelector(
+                year = year,
+                month = month,
+                lang = lang,
+                onPrev = { val (y, m) = shiftMonth(year, month, -1); onMonthChange(y, m) },
+                onNext = { val (y, m) = shiftMonth(year, month, 1); onMonthChange(y, m) }
+            )
+        }
 
         // 2. LİSTE / GRAFİK GEÇİŞİ
         ReceiptsViewToggle(chartView = showChart, lang = lang, onChange = { showChart = it })
@@ -122,6 +142,7 @@ fun ReceiptsScreen(
         ReceiptScanDialog(
             category = selectedCategory,
             uploadedBy = user.name,
+            uploaderEmail = user.email,
             lang = lang,
             onDismiss = { showScanDialog = false },
             onSave = { newReceipt ->
@@ -200,6 +221,46 @@ fun ReceiptsScreen(
             containerColor = Color.White
         )
     }
+}
+
+/** Ay seçici: ‹ [Temmuz 2026] › — seçilen ayın fişleri yüklenip gösterilir. */
+@Composable
+private fun MonthSelector(year: Int, month: Int, lang: String, onPrev: () -> Unit, onNext: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Button(
+            onClick = onPrev,
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F)),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+        ) { Text("‹", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+
+        Text(
+            text = receiptMonthLabel(year, month, lang),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        Button(
+            onClick = onNext,
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F)),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+        ) { Text("›", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
+/** Ayı delta kadar kaydırır (yıl taşmasıyla). */
+private fun shiftMonth(year: Int, month: Int, delta: Int): Pair<Int, Int> {
+    var y = year
+    var m = month + delta
+    while (m < 1) { m += 12; y -= 1 }
+    while (m > 12) { m -= 12; y += 1 }
+    return y to m
 }
 
 /** Ödenmemiş / Ödenenler geçişi (yalnız ödeme yetkisi olan roller görür). */

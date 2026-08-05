@@ -3,7 +3,10 @@ package com.astrag.mobile.web.data
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.storage.FirebaseStorage
 import android.net.Uri
 import java.io.File
@@ -14,104 +17,116 @@ import android.media.ExifInterface
 import java.io.ByteArrayOutputStream
 
 private const val RECEIPTS = "receipts"
+private val RECEIPT_CATEGORIES = listOf("fuel", "meal", "transport", "material")
 
-/** Storage'da fotoğrafın duracağı kategori klasörü (fuel/meal/transport/material; boşsa "diger"). */
+/** Kategori klasör/doküman adı (boşsa "diger"). */
 private fun categoryFolder(category: String): String =
     category.ifBlank { "diger" }
 
-/** Fişin Storage yolu: receipts/<kategori>/<id>.jpg — resimler kategoriye göre klasörlenir. */
-private fun receiptStoragePath(category: String, id: String): String =
-    "receipts/${categoryFolder(category)}/$id.jpg"
+/** Fişin Storage yolu: receipts/<kategori>/<Ay_Yıl>/<id>.jpg — kategori + ay klasörlü. */
+private fun receiptStoragePath(category: String, monthFolder: String, id: String): String =
+    "receipts/${categoryFolder(category)}/$monthFolder/$id.jpg"
+
+/** Firestore fiş dokümanı: receipts/<kategori>/<Ay_Yıl>/<id> */
+private fun receiptDoc(db: FirebaseFirestore, category: String, monthFolder: String, id: String) =
+    db.collection(RECEIPTS).document(categoryFolder(category)).collection(monthFolder).document(id)
+
+private fun parseReceipt(doc: DocumentSnapshot): Receipt? {
+    val id = doc.getString("id") ?: return null
+    return Receipt(
+        id = id,
+        category = doc.getString("category") ?: "",
+        date = doc.getString("date") ?: "",
+        amount = doc.getDouble("amount") ?: 0.0,
+        uploadedBy = doc.getString("uploadedBy") ?: "",
+        uploaderEmail = doc.getString("uploaderEmail") ?: "",
+        vendor = doc.getString("vendor") ?: "",
+        photoPath = doc.getString("photoPath") ?: "",
+        paid = doc.getBoolean("paid") ?: false
+    )
+}
 
 @Composable
 actual fun rememberReceiptsRepository(): ReceiptsRepository {
     val db = remember { FirebaseFirestore.getInstance() }
 
     return remember {
+        // Seçili aya ait 4 kategori dinleyicisi; ay değişince eskiler kaldırılır.
+        val activeRegs = mutableListOf<ListenerRegistration>()
+        val perCat = HashMap<String, List<Receipt>>()
+
         ReceiptsRepository(
             saveReceipt = { receipt, onDone ->
-                val isLocal = receipt.photoPath.isNotBlank() && 
-                        !receipt.photoPath.startsWith("http://") && 
+                val monthFolder = receiptMonthFolder(receipt.date)
+                val isLocal = receipt.photoPath.isNotBlank() &&
+                        !receipt.photoPath.startsWith("http://") &&
                         !receipt.photoPath.startsWith("https://")
-                
+
                 val data = hashMapOf(
                     "id" to receipt.id,
                     "category" to receipt.category,
                     "date" to receipt.date,
                     "amount" to receipt.amount,
                     "uploadedBy" to receipt.uploadedBy,
+                    "uploaderEmail" to receipt.uploaderEmail,
                     "vendor" to receipt.vendor,
                     "photoPath" to receipt.photoPath,
                     "paid" to receipt.paid
                 )
-                
-                db.collection(RECEIPTS).document(receipt.id)
-                    .set(data)
+
+                val docRef = receiptDoc(db, receipt.category, monthFolder, receipt.id)
+                docRef.set(data)
                     .addOnSuccessListener {
                         onDone(true, null)
-                        
                         if (isLocal) {
                             val file = File(receipt.photoPath)
                             if (file.exists()) {
-                                val storageRef = FirebaseStorage.getInstance().reference.child(receiptStoragePath(receipt.category, receipt.id))
+                                val storageRef = FirebaseStorage.getInstance().reference
+                                    .child(receiptStoragePath(receipt.category, monthFolder, receipt.id))
                                 val compressedBytes = compressImageToBytes(receipt.photoPath)
-                                val uploadTask = if (compressedBytes != null) {
-                                    storageRef.putBytes(compressedBytes)
-                                } else {
-                                    storageRef.putFile(Uri.fromFile(file))
-                                }
-                                
+                                val uploadTask = if (compressedBytes != null) storageRef.putBytes(compressedBytes)
+                                    else storageRef.putFile(Uri.fromFile(file))
                                 uploadTask.addOnSuccessListener {
                                     storageRef.downloadUrl.addOnSuccessListener { uri ->
-                                        val downloadUrl = uri.toString()
-                                        db.collection(RECEIPTS).document(receipt.id)
-                                            .update("photoPath", downloadUrl)
+                                        docRef.update("photoPath", uri.toString())
                                     }
                                 }
                             }
                         }
                     }
-                    .addOnFailureListener { e ->
-                        onDone(false, e.message)
-                    }
+                    .addOnFailureListener { e -> onDone(false, e.message) }
             },
-            observeReceipts = { onReceipts ->
-                db.collection(RECEIPTS).addSnapshotListener { snapshot, error ->
-                    if (error != null || snapshot == null) {
-                        onReceipts(emptyList())
-                        return@addSnapshotListener
-                    }
-                    val list = snapshot.documents.mapNotNull { doc ->
-                        val id = doc.getString("id") ?: return@mapNotNull null
-                        Receipt(
-                            id = id,
-                            category = doc.getString("category") ?: "",
-                            date = doc.getString("date") ?: "",
-                            amount = doc.getDouble("amount") ?: 0.0,
-                            uploadedBy = doc.getString("uploadedBy") ?: "",
-                            vendor = doc.getString("vendor") ?: "",
-                            photoPath = doc.getString("photoPath") ?: "",
-                            paid = doc.getBoolean("paid") ?: false
-                        )
-                    }
-                    onReceipts(list)
+            observeReceiptsForMonth = { monthFolder, onReceipts ->
+                // Önceki ayın dinleyicilerini bırak
+                activeRegs.forEach { it.remove() }
+                activeRegs.clear()
+                perCat.clear()
+                RECEIPT_CATEGORIES.forEach { cat ->
+                    val reg = db.collection(RECEIPTS).document(cat).collection(monthFolder)
+                        .addSnapshotListener { snap, err ->
+                            perCat[cat] = if (err != null || snap == null) emptyList()
+                                else snap.documents.mapNotNull { parseReceipt(it) }
+                            onReceipts(perCat.values.flatten().sortedByDescending { it.date })
+                        }
+                    activeRegs.add(reg)
                 }
             },
-            deleteReceipt = { id, category, onDone ->
-                val storageRef = FirebaseStorage.getInstance().reference.child(receiptStoragePath(category, id))
-                storageRef.delete().addOnCompleteListener {
-                    db.collection(RECEIPTS).document(id)
-                        .delete()
-                        .addOnSuccessListener { onDone(true, null) }
-                        .addOnFailureListener { e -> onDone(false, e.message) }
-                }
-            },
-            payReceipt = { id, category, onDone ->
-                // 1) Ağır fotoğrafı Storage'dan sil (yer açılır). Sonuçtan bağımsız devam.
-                FirebaseStorage.getInstance().reference.child(receiptStoragePath(category, id))
+            deleteReceipt = { id, category, monthFolder, onDone ->
+                FirebaseStorage.getInstance().reference
+                    .child(receiptStoragePath(category, monthFolder, id))
                     .delete().addOnCompleteListener {
-                        // 2) Firestore kaydını "Ödendi" olarak işaretle, foto yolunu temizle.
-                        db.collection(RECEIPTS).document(id)
+                        receiptDoc(db, category, monthFolder, id)
+                            .delete()
+                            .addOnSuccessListener { onDone(true, null) }
+                            .addOnFailureListener { e -> onDone(false, e.message) }
+                    }
+            },
+            payReceipt = { id, category, monthFolder, onDone ->
+                // 1) Ağır fotoğrafı Storage'dan sil (yer açılır). 2) Firestore'da paid=true, foto yolu temizle.
+                FirebaseStorage.getInstance().reference
+                    .child(receiptStoragePath(category, monthFolder, id))
+                    .delete().addOnCompleteListener {
+                        receiptDoc(db, category, monthFolder, id)
                             .update(mapOf("paid" to true, "photoPath" to ""))
                             .addOnSuccessListener { onDone(true, null) }
                             .addOnFailureListener { e -> onDone(false, e.message) }
