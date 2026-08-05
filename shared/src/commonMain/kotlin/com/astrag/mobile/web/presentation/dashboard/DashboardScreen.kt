@@ -79,13 +79,14 @@ fun DashboardScreen(
 
         // 3. Modüler Rol Yönlendirmesi
         when (user.role) {
-            "manager" -> ManagerPanel(
+            // Yönetim Paneli: yönetici + İK + mühendis (her biri rütbesine göre sayıları görür).
+            "manager", "hr", "engineer" -> ManagerPanel(
                 lang = lang,
+                viewerRole = user.role,
                 registeredUsers = registeredUsers,
                 receipts = receipts
             )
             "foreman" -> ForemanPanel(user = user, lang = lang)
-            "engineer" -> EngineerPanel(user = user, lang = lang)
             else -> WorkerPanel(user = user, lang = lang)
         }
 

@@ -20,22 +20,29 @@ import com.astrag.mobile.web.domain.model.Receipt
 @Composable
 fun ManagerPanel(
     lang: String,
+    viewerRole: String = "manager",
     registeredUsers: List<User> = emptyList(),
     receipts: List<Receipt> = emptyList()
 ) {
-    // Aktif (onaylı) personel sayıları rol bazında — yönetici hariç.
+    // Aktif (onaylı) personel sayısı — yalnız bakan kişinin RÜTBESİNE göre görebildiği roller.
     fun countOf(role: String) = registeredUsers.count { it.workspaceStatus == "approved" && it.role == role }
-    val engineerCount = countOf("engineer")
-    val hrCount = countOf("hr")
-    val foremanCount = countOf("foreman")
-    val workerCount = countOf("worker")
-    val pendingReceiptsCount = receipts.size
+    // Onay bekleyen = ÖDENMEMİŞ fiş sayısı (seçili ayın yüklü fişlerinden).
+    val pendingReceiptsCount = receipts.count { !it.paid }
     val receiptsLabel = Localization.t("Onay Bekleyen Gider Fişi", lang)
     val receiptsUnit = Localization.t("Fiş", lang)
 
+    // Görülebilen rol kategorileri (kendinden DÜŞÜK rütbe): Mühendis · İK · Formen · İşçi sırası.
+    val allCells = listOf(
+        Triple("engineer", Localization.t("Mühendis", lang), Color(0xFF1E88E5)),
+        Triple("hr", Localization.t("İK", lang), Color(0xFFBA68C8)),
+        Triple("foreman", Localization.t("Formen", lang), Color(0xFF26A69A)),
+        Triple("worker", Localization.t("İşçi", lang), Color(0xFFFFA726))
+    )
+    val cells = allCells.filter { panelRoleRank(it.first) < panelRoleRank(viewerRole) }
+
     Column {
         Text(
-            text = Localization.t("Yönetici Özet Raporu", lang),
+            text = Localization.t("Yönetim Paneli", lang),
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -55,12 +62,11 @@ fun ManagerPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
-                // Rol bazlı sayılar — küçük başlık altında sayı, hepsi tek satırda.
+                // Rol bazlı sayılar — küçük başlık altında sayı, hepsi tek satırda (rütbeye göre süzülü).
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RoleCountCell(Localization.t("Mühendis", lang), engineerCount, Color(0xFF1E88E5), Modifier.weight(1f))
-                    RoleCountCell(Localization.t("İK", lang), hrCount, Color(0xFFBA68C8), Modifier.weight(1f))
-                    RoleCountCell(Localization.t("Formen", lang), foremanCount, Color(0xFF26A69A), Modifier.weight(1f))
-                    RoleCountCell(Localization.t("İşçi", lang), workerCount, Color(0xFFFFA726), Modifier.weight(1f))
+                    cells.forEach { (role, label, color) ->
+                        RoleCountCell(label, countOf(role), color, Modifier.weight(1f))
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -76,6 +82,15 @@ fun ManagerPanel(
         // Yöneticinin de artık kendi not alabileceği premium takvim
         AttendanceCalendar(lang = lang)
     }
+}
+
+private fun panelRoleRank(role: String): Int = when (role) {
+    "manager" -> 5
+    "hr" -> 4
+    "engineer" -> 3
+    "foreman" -> 2
+    "worker" -> 1
+    else -> 0
 }
 
 /** Rol sayısı hücresi: üstte küçük rol başlığı, altında büyük sayı (renkli). */
