@@ -47,9 +47,20 @@ private fun decodeUprightBitmap(path: String, sample: Int): Bitmap? {
     if (path.isBlank()) return null
     return try {
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bmp = BitmapFactory.decodeFile(path, opts) ?: return null
+        val isHttp = path.startsWith("http://") || path.startsWith("https://")
+        val bmp = if (isHttp) {
+            java.net.URL(path).openStream().use { input ->
+                BitmapFactory.decodeStream(input, null, opts)
+            }
+        } else {
+            BitmapFactory.decodeFile(path, opts)
+        } ?: return null
         val orientation = try {
-            ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            if (isHttp) {
+                ExifInterface.ORIENTATION_NORMAL
+            } else {
+                ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
         } catch (e: Exception) {
             ExifInterface.ORIENTATION_NORMAL
         }

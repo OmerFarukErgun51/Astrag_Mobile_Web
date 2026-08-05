@@ -52,6 +52,7 @@ kotlin {
             // Firebase: kimlik doğrulama + Firestore veritabanı + Google ile giriş
             implementation(libs.firebase.auth)
             implementation(libs.firebase.firestore)
+            implementation(libs.firebase.storage)
             implementation(libs.play.services.auth)
         }
         commonMain.dependencies {

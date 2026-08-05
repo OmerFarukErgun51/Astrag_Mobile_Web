@@ -15,6 +15,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.presentation.navigation.Localization
 
@@ -30,7 +33,17 @@ fun ReceiptDetailDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val image = remember(receipt.photoPath) { loadReceiptImage(receipt.photoPath) }
+    var image by remember(receipt.photoPath) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(receipt.photoPath) {
+        if (receipt.photoPath.isNotBlank()) {
+            withContext(Dispatchers.Default) {
+                val loaded = loadReceiptImage(receipt.photoPath)
+                withContext(Dispatchers.Main) {
+                    image = loaded
+                }
+            }
+        }
+    }
 
     var vendor by remember(receipt.id) { mutableStateOf(receipt.vendor) }
     var date by remember(receipt.id) { mutableStateOf(receipt.date) }
@@ -56,9 +69,10 @@ fun ReceiptDetailDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Fiş fotoğrafı (dik)
-                if (image != null) {
+                val img = image
+                if (img != null) {
                     Image(
-                        bitmap = image,
+                        bitmap = img,
                         contentDescription = Localization.t("Fiş Fotoğrafı", lang),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
