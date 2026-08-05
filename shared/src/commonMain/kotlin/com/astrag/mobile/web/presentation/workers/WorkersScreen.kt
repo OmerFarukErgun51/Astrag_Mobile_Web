@@ -2,10 +2,15 @@ package com.astrag.mobile.web.presentation.workers
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
@@ -60,7 +65,20 @@ fun WorkersScreen(
     // Hangi kategorilerin görüneceği zaten visiblePeopleFor ile yetkiye göre sınırlıdır.
     val pending = filtered.filter { it.workspaceStatus == "pending" || it.role.isBlank() }
     val approved = filtered.filter { !(it.workspaceStatus == "pending" || it.role.isBlank()) }
-    val roleOrder = listOf("hr", "engineer", "foreman", "worker")
+    // Kategori sekmeleri (fişlerdeki sekme mantığı gibi): (varsa) Onay Bekleyen + yetkiye göre
+    // görülebilen rol kategorileri. Bir sekmeye basınca yalnız o kategorideki kişiler listelenir.
+    val visibleRoleCats = listOf("hr", "engineer", "foreman", "worker").filter { roleRank(it) < roleRank(user.role) }
+    val tabs = buildList {
+        if (pending.isNotEmpty()) add("pending")
+        addAll(visibleRoleCats)
+    }
+    var selectedCat by remember { mutableStateOf("") }
+    val activeCat = if (selectedCat in tabs) selectedCat else (tabs.firstOrNull() ?: "")
+    val shown = when (activeCat) {
+        "pending" -> pending
+        "" -> emptyList()
+        else -> approved.filter { it.role == activeCat }
+    }
 
     Column(
         modifier = Modifier
@@ -75,7 +93,25 @@ fun WorkersScreen(
             onQueryChange = { searchQuery = it }
         )
 
-        if (filtered.isEmpty()) {
+        // Kategori sekme şeridi (yatay kaydırmalı)
+        if (tabs.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                tabs.forEach { cat ->
+                    val label = if (cat == "pending") Localization.t("Onay Bekleyen", lang) else roleName(cat)
+                    val color = if (cat == "pending") Color(0xFFFF7043) else roleColor(cat)
+                    val count = if (cat == "pending") pending.size else approved.count { it.role == cat }
+                    CategoryChip(label, count, color, selected = cat == activeCat) { selectedCat = cat }
+                }
+            }
+        }
+
+        if (shown.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
@@ -83,7 +119,9 @@ fun WorkersScreen(
                 Text(
                     text = if (visible.isEmpty())
                         Localization.t("Henüz görüntülenecek çalışan yok.", lang)
-                    else Localization.t("Aranan kriterlere uygun çalışan bulunamadı.", lang),
+                    else if (searchQuery.isNotBlank())
+                        Localization.t("Aranan kriterlere uygun çalışan bulunamadı.", lang)
+                    else Localization.t("Bu kategoride çalışan yok.", lang),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp
                 )
@@ -93,28 +131,23 @@ fun WorkersScreen(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Onay bekleyenler (rolü henüz atanmamış) — üstte
-                if (pending.isNotEmpty()) {
-                    item { CategoryHeader(Localization.t("Onay Bekleyen", lang), pending.size, Color(0xFFFF7043)) }
-                    items(pending) { person ->
-                        PersonCard(person, lang, assignable, canDelete,
-                            onApprove = { role -> onApprove(person, role) }, onDelete = { onDelete(person) })
-                    }
-                }
-                // Rol kategorileri (yalnız içinde kişi olanlar görünür)
-                roleOrder.forEach { role ->
-                    val group = approved.filter { it.role == role }
-                    if (group.isNotEmpty()) {
-                        item { CategoryHeader(roleName(role), group.size, roleColor(role)) }
-                        items(group) { person ->
-                            PersonCard(person, lang, assignable, canDelete,
-                                onApprove = { role2 -> onApprove(person, role2) }, onDelete = { onDelete(person) })
-                        }
-                    }
+                items(shown) { person ->
+                    PersonCard(person, lang, assignable, canDelete,
+                        onApprove = { role -> onApprove(person, role) }, onDelete = { onDelete(person) })
                 }
             }
         }
     }
+}
+
+/** Rol seviyesi (visiblePeopleFor ile aynı: hangi kategorileri görebilir). */
+private fun roleRank(role: String): Int = when (role) {
+    "manager" -> 5
+    "hr" -> 4
+    "engineer" -> 3
+    "foreman" -> 2
+    "worker" -> 1
+    else -> 0
 }
 
 /** Rolün ayırt edici rengi (kategori başlığı + ManagerPanel sayılarıyla tutarlı). */
@@ -126,19 +159,23 @@ private fun roleColor(role: String): Color = when (role) {
     else -> Color(0xFF90A4AE)
 }
 
-/** Kategori başlığı: renkli rozet içinde "Kategori • sayı". */
+/** Kategori sekmesi (çip): seçiliyse renkli dolgu + kenarlık. "Kategori (sayı)". */
 @Composable
-private fun CategoryHeader(title: String, count: Int, accent: Color) {
+private fun CategoryChip(label: String, count: Int, color: Color, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .background(accent.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) color.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface)
+            .border(1.dp, if (selected) color else MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Text(
-            text = "$title  •  $count",
+            text = "$label ($count)",
             fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = accent
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) color else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
         )
     }
 }
