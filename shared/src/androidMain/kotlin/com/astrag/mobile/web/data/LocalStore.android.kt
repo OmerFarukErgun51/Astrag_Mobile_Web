@@ -121,7 +121,8 @@ private class AndroidLocalStore(context: Context) : LocalStore {
                     kind = o.optString("kind"),
                     message = o.optString("message"),
                     timeMillis = o.optLong("timeMillis", 0L),
-                    actorEmail = o.optString("actorEmail")
+                    actorEmail = o.optString("actorEmail"),
+                    dayKey = o.optString("dayKey")
                 )
             }
         }.getOrDefault(emptyList())
@@ -136,6 +137,7 @@ private class AndroidLocalStore(context: Context) : LocalStore {
                 put("message", e.message)
                 put("timeMillis", e.timeMillis)
                 put("actorEmail", e.actorEmail)
+                put("dayKey", e.dayKey)
             })
         }
         prefs.edit().putString(KEY_ACTIVITY, arr.toString()).apply()

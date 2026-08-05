@@ -41,6 +41,7 @@ import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.domain.model.AppNotification
 import com.astrag.mobile.web.domain.model.ActivityEvent
 import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
+import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.receipts.formatTl
 import com.astrag.mobile.web.presentation.navigation.ScreenTab
 import com.astrag.mobile.web.presentation.navigation.Localization
@@ -98,12 +99,22 @@ fun App() {
 
     LaunchedEffect(activityEvents) { localStore.saveActivity(activityEvents) }
 
-    // Canlı Şantiye Akışı'na olay ekler (en yeni üstte, en fazla 50 olay tutulur).
+    // Bugünün yerel gün anahtarı ("yyyy-M-d"). currentDate() cihazın yerel tarihini verir.
+    val todayKey = run { val (y, m, d) = currentDate(); "$y-$m-$d" }
+    // GÜNLÜK SIFIRLAMA: gün değişince (açılışta veya gün atlayınca) bugüne ait olmayan
+    // (önceki gün) kayıtları sil — sistemde yer kaplamasın.
+    LaunchedEffect(todayKey) {
+        val kept = activityEvents.filter { it.dayKey == todayKey }
+        if (kept.size != activityEvents.size) activityEvents = kept
+    }
+
+    // Canlı Şantiye Akışı'na olay ekler (en yeni üstte). Yalnız BUGÜNÜN olayları tutulur;
+    // gün değişince (yeni olayla) önceki günün kayıtları düşer. En fazla 50 olay.
     // actorEmail = olayı yapan kişi → kendi olayını kendi akışında GÖRMEZ (Dashboard'da elenir).
     val pushActivity: (String, String, String) -> Unit = { kind, message, actorEmail ->
         activityCounter += 1
-        val ev = ActivityEvent("act_${nowMillis()}_$activityCounter", kind, message, nowMillis(), actorEmail)
-        activityEvents = (listOf(ev) + activityEvents).take(50)
+        val ev = ActivityEvent("act_${nowMillis()}_$activityCounter", kind, message, nowMillis(), actorEmail, todayKey)
+        activityEvents = (listOf(ev) + activityEvents.filter { it.dayKey == todayKey }).take(50)
     }
 
     var createdWorkspaceName by remember { mutableStateOf<String?>(null) }

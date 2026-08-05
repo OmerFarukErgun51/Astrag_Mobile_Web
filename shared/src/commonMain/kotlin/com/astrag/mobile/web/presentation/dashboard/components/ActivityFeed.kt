@@ -1,6 +1,8 @@
 package com.astrag.mobile.web.presentation.dashboard.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -44,7 +46,8 @@ private fun iconFor(kind: String): String = when (kind) {
 
 /**
  * Canlı Şantiye Akışı kartı — Dashboard'un en altında, yalnız yönetici/İK/mühendise gösterilir.
- * En yeni olay üstte; en fazla 12 satır. Boşsa bilgilendirme metni.
+ * En yeni olay üstte; yaklaşık 5 satır görünür, gerisi kart içinde kaydırılarak görülür.
+ * Boşsa bilgilendirme metni.
  */
 @Composable
 fun ActivityFeedCard(events: List<ActivityEvent>, lang: String) {
@@ -65,25 +68,33 @@ fun ActivityFeedCard(events: List<ActivityEvent>, lang: String) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                events.take(12).forEach { e ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Text(text = iconFor(e.kind), fontSize = 16.sp)
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = Localization.t(e.message, lang),
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = relativeTime(now, e.timeMillis, lang),
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
+                // ~5 satır görünür; fazlası kart içinde dikey kaydırılarak görülür.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    events.forEach { e ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text(text = iconFor(e.kind), fontSize = 16.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = Localization.t(e.message, lang),
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = relativeTime(now, e.timeMillis, lang),
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
                         }
                     }
                 }

@@ -11,5 +11,6 @@ data class ActivityEvent(
     val kind: String,
     val message: String,
     val timeMillis: Long,
-    val actorEmail: String = "" // olayı YAPAN kişinin kimliği — kendi olayını kendi akışında görmesin diye
+    val actorEmail: String = "", // olayı YAPAN kişinin kimliği — kendi olayını kendi akışında görmesin diye
+    val dayKey: String = "" // olayın YEREL günü "yyyy-M-d"; gün değişince eski gün kayıtları silinir (yer kaplamasın)
 )
