@@ -56,8 +56,11 @@ fun WorkersScreen(
             p.shortId.contains(searchQuery, ignoreCase = true) ||
             roleName(p.role).contains(searchQuery, ignoreCase = true)
     }
-    // Onay bekleyenler en üstte
-    val sorted = filtered.sortedBy { it.workspaceStatus != "pending" }
+    // Onay bekleyenler ayrı üst grup; onaylılar role göre 4 kategoriye ayrılır (İK, Mühendis, Formen, İşçi).
+    // Hangi kategorilerin görüneceği zaten visiblePeopleFor ile yetkiye göre sınırlıdır.
+    val pending = filtered.filter { it.workspaceStatus == "pending" || it.role.isBlank() }
+    val approved = filtered.filter { !(it.workspaceStatus == "pending" || it.role.isBlank()) }
+    val roleOrder = listOf("hr", "engineer", "foreman", "worker")
 
     Column(
         modifier = Modifier
@@ -72,7 +75,7 @@ fun WorkersScreen(
             onQueryChange = { searchQuery = it }
         )
 
-        if (sorted.isEmpty()) {
+        if (filtered.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center
@@ -90,18 +93,53 @@ fun WorkersScreen(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(sorted) { person ->
-                    PersonCard(
-                        person = person,
-                        lang = lang,
-                        assignableRoles = assignable,
-                        canDelete = canDelete,
-                        onApprove = { role -> onApprove(person, role) },
-                        onDelete = { onDelete(person) }
-                    )
+                // Onay bekleyenler (rolü henüz atanmamış) — üstte
+                if (pending.isNotEmpty()) {
+                    item { CategoryHeader(Localization.t("Onay Bekleyen", lang), pending.size, Color(0xFFFF7043)) }
+                    items(pending) { person ->
+                        PersonCard(person, lang, assignable, canDelete,
+                            onApprove = { role -> onApprove(person, role) }, onDelete = { onDelete(person) })
+                    }
+                }
+                // Rol kategorileri (yalnız içinde kişi olanlar görünür)
+                roleOrder.forEach { role ->
+                    val group = approved.filter { it.role == role }
+                    if (group.isNotEmpty()) {
+                        item { CategoryHeader(roleName(role), group.size, roleColor(role)) }
+                        items(group) { person ->
+                            PersonCard(person, lang, assignable, canDelete,
+                                onApprove = { role2 -> onApprove(person, role2) }, onDelete = { onDelete(person) })
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+/** Rolün ayırt edici rengi (kategori başlığı + ManagerPanel sayılarıyla tutarlı). */
+private fun roleColor(role: String): Color = when (role) {
+    "engineer" -> Color(0xFF1E88E5)
+    "hr" -> Color(0xFFBA68C8)
+    "foreman" -> Color(0xFF26A69A)
+    "worker" -> Color(0xFFFFA726)
+    else -> Color(0xFF90A4AE)
+}
+
+/** Kategori başlığı: renkli rozet içinde "Kategori • sayı". */
+@Composable
+private fun CategoryHeader(title: String, count: Int, accent: Color) {
+    Box(
+        modifier = Modifier
+            .background(accent.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = "$title  •  $count",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = accent
+        )
     }
 }
 

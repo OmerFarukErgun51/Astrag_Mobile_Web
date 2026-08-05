@@ -1,7 +1,9 @@
 package com.astrag.mobile.web.presentation.dashboard.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,44 +64,78 @@ fun ActivityFeedCard(events: List<ActivityEvent>, lang: String) {
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
-            if (events.isEmpty()) {
-                Text(
+            when {
+                events.isEmpty() -> Text(
                     text = Localization.t("Henüz bir hareket yok.", lang),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            } else {
-                // ~5 satır görünür; fazlası kart içinde dikey kaydırılarak görülür.
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 300.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    events.forEach { e ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.Top
+                // 5 veya daha az: hepsi doğrudan görünür (kendi kaydırması yok → sayfayla çakışmaz).
+                events.size <= 5 -> Column(modifier = Modifier.fillMaxWidth()) {
+                    events.forEach { FeedRow(it, now, lang) }
+                }
+                // 5'ten fazla: ~5 satır sabit yükseklikte, kendi içinde kaydırılır + sağda ince scrollbar.
+                else -> {
+                    val scrollState = rememberScrollState()
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(280.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(scrollState)
+                                .padding(end = 10.dp)
                         ) {
-                            Text(text = iconFor(e.kind), fontSize = 16.sp)
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = Localization.t(e.message, lang),
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = relativeTime(now, e.timeMillis, lang),
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 2.dp)
-                                )
-                            }
+                            events.forEach { FeedRow(it, now, lang) }
+                        }
+                        // Masaüstü tarzı kaydırma çubuğu (thumb): konumu ve boyu kaydırmaya göre.
+                        val maxScroll = scrollState.maxValue
+                        if (maxScroll > 0) {
+                            val density = LocalDensity.current
+                            val viewportPx = with(density) { maxHeight.toPx() }
+                            val contentPx = viewportPx + maxScroll
+                            val minThumb = with(density) { 28.dp.toPx() }
+                            val thumbPx = (viewportPx * viewportPx / contentPx).coerceAtLeast(minThumb)
+                            val travel = viewportPx - thumbPx
+                            val offY = (scrollState.value.toFloat() / maxScroll) * travel
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(y = with(density) { offY.toDp() })
+                                    .width(4.dp)
+                                    .height(with(density) { thumbPx.toDp() })
+                                    .background(
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        RoundedCornerShape(2.dp)
+                                    )
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** Canlı akış tek satırı: ikon + mesaj + göreli zaman. */
+@Composable
+private fun FeedRow(e: ActivityEvent, now: Long, lang: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(text = iconFor(e.kind), fontSize = 16.sp)
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = Localization.t(e.message, lang),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = relativeTime(now, e.timeMillis, lang),
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
     }
 }
