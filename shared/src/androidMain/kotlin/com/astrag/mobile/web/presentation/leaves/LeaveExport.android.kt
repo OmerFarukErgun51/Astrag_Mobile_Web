@@ -141,19 +141,18 @@ private fun statusName(status: String): String = when (status) {
  * Sütunlar: İsim, Rol, Başlangıç, Bitiş, Gün, İzin Türü, Gerekçe, Durum.
  */
 private fun writeLeavesXlsx(out: File, leaves: List<LeaveRequest>): File {
-    val headers = listOf("İsim", "Rol", "Başlangıç", "Bitiş", "Gün", "İzin Türü", "Gerekçe", "Durum")
+    val headers = listOf("ID", "İsim", "Rol", "Başlangıç", "Bitiş", "Gün", "İzin Türü")
 
     // Her satır için hücre metinlerini hazırla
     val rows = leaves.map { r ->
         listOf(
+            r.id,
             r.workerName,
             roleName(r.role),
             r.startDate,
             r.endDate,
             r.totalDays.toString(),
-            r.leaveType,
-            r.reason,
-            statusName(r.status)
+            r.leaveType
         )
     }
 
@@ -179,8 +178,8 @@ private fun writeLeavesXlsx(out: File, leaves: List<LeaveRequest>): File {
         val rowNo = idx + 2
         data.append("<row r=\"$rowNo\">")
         row.forEachIndexed { i, cell ->
-            // "Gün" sütunu (index 4) sayısal, diğerleri metin
-            if (i == 4 && cell.toIntOrNull() != null) {
+            // "Gün" sütunu (index 5) sayısal, diğerleri metin
+            if (i == 5 && cell.toIntOrNull() != null) {
                 data.append("<c r=\"${colLetter(i)}$rowNo\"><v>$cell</v></c>")
             } else {
                 data.append("<c r=\"${colLetter(i)}$rowNo\" t=\"inlineStr\"><is><t>${xmlEscape(cell)}</t></is></c>")

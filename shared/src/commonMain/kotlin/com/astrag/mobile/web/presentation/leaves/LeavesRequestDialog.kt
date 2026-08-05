@@ -258,7 +258,7 @@ fun LeaveRequestDialog(
                                 role = user.role,
                                 startDate = formatDate(start.first, start.second, start.third),
                                 endDate = formatDate(end.first, end.second, end.third),
-                                reason = selectedType ?: reason.trim(),
+                                reason = reason.trim(),
                                 status = "pending",
                                 leaveType = selectedType ?: "Diğer",
                                 totalDays = totalDays

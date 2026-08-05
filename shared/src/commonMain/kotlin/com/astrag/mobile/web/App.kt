@@ -4,6 +4,7 @@ import com.astrag.mobile.web.presentation.workers.WorkersScreen
 import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
 import com.astrag.mobile.web.presentation.receipts.nextReceiptId
+import com.astrag.mobile.web.presentation.leaves.nextLeaveId
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -224,9 +225,8 @@ fun App() {
 
                 // Yeni izin talebi → veritabanına kaydet + yönetici/İK'ya bildirim üret
                 val submitLeave: (LeaveRequest) -> Unit = { raw ->
-                    // Benzersiz ID (zaman + sayaç) — random çakışması yok.
-                    activityCounter += 1
-                    val req = raw.copy(id = "lv_${nowMillis()}_$activityCounter")
+                    val newId = nextLeaveId(leaveRequests)
+                    val req = raw.copy(id = newId)
                     leavesRepo.saveLeave(req) { _, _ -> }
                     pushActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
                     notifCounter += 1
