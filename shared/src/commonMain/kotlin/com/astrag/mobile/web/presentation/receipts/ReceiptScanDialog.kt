@@ -65,14 +65,24 @@ fun ReceiptScanDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(
-                text = Localization.t("${receiptCategoryName(category)} Fişi Tara (OCR)", lang),
-                fontSize = 18.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                color = Color.Black,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center
-            )
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = Localization.t("${receiptCategoryName(category)} Fişi Tara (OCR)", lang),
+                    fontSize = 18.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = Color.Black,
+                    modifier = Modifier.weight(1f)
+                )
+                if (scanStep == 5) {
+                    IconButton(onClick = { scanStep = 3 }) {
+                        Text("✕", fontSize = 20.sp, color = Color.Gray, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    }
+                }
+            }
         },
         text = {
             Column(
@@ -199,20 +209,8 @@ fun ReceiptScanDialog(
                             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             color = Color(0xFF10222F),
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(bottom = 24.dp)
+                            modifier = Modifier.padding(vertical = 16.dp)
                         )
-                        
-                        // Büyük Yeşil Tik (Onay) Butonu
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .background(Color(0xFF2E7D32), RoundedCornerShape(36.dp))
-                                .clickable { scanStep = 3 }
-                                .border(1.dp, Color(0xFF2E7D32), RoundedCornerShape(36.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("✓", fontSize = 36.sp, color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        }
                     }
                 }
             }
@@ -244,7 +242,7 @@ fun ReceiptScanDialog(
             }
         },
         dismissButton = {
-            if (scanStep != 2) {
+            if (scanStep != 2 && scanStep != 5) {
                 TextButton(onClick = onDismiss) {
                     Text(Localization.t("Vazgeç", lang), color = Color.Red)
                 }
