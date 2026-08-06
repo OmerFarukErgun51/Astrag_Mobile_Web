@@ -134,25 +134,37 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 }
             },
             deleteReceipt = { id, category, monthFolder, onDone ->
+                // Firestore belgesini anında sil (yerel veritabanında hemen kaybolur, çevrimdışı-dostu!)
+                receiptDoc(db, category, monthFolder, id).delete()
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) {
+                            onDone(true, null)
+                        } else {
+                            onDone(false, task.exception?.message)
+                        }
+                    }
+                
+                // Storage'daki resmi arka planda silmeyi dene
                 FirebaseStorage.getInstance().reference
                     .child(receiptStoragePath(category, monthFolder, id))
-                    .delete().addOnCompleteListener {
-                        receiptDoc(db, category, monthFolder, id)
-                            .delete()
-                            .addOnSuccessListener { onDone(true, null) }
-                            .addOnFailureListener { e -> onDone(false, e.message) }
-                    }
+                    .delete()
             },
             payReceipt = { id, category, monthFolder, onDone ->
-                // 1) Ağır fotoğrafı Storage'dan sil (yer açılır). 2) Firestore'da paid=true, foto yolu temizle.
+                // Firestore belgesini anında güncelle (çevrimdışı-dostu)
+                receiptDoc(db, category, monthFolder, id)
+                    .update(mapOf("paid" to true, "photoPath" to ""))
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) {
+                            onDone(true, null)
+                        } else {
+                            onDone(false, task.exception?.message)
+                        }
+                    }
+
+                // Storage'daki resmi arka planda sil
                 FirebaseStorage.getInstance().reference
                     .child(receiptStoragePath(category, monthFolder, id))
-                    .delete().addOnCompleteListener {
-                        receiptDoc(db, category, monthFolder, id)
-                            .update(mapOf("paid" to true, "photoPath" to ""))
-                            .addOnSuccessListener { onDone(true, null) }
-                            .addOnFailureListener { e -> onDone(false, e.message) }
-                    }
+                    .delete()
             }
         )
     }

@@ -578,7 +578,10 @@ fun App() {
                                         receipts = receipts.map { if (it.id == u.id) u else it }
                                         receiptsRepo.saveReceipt(u) { _, _ -> }
                                     },
-                                    onDeleteReceipt = { r -> receiptsRepo.deleteReceipt(r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> } },
+                                    onDeleteReceipt = { r ->
+                                        receipts = receipts.filterNot { it.id == r.id }
+                                        receiptsRepo.deleteReceipt(r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
+                                    },
                                     // Öde: anında uygulamada "Ödendi" yap (foto yolu temizlenir), arka planda Storage foto silinir + Firestore paid=true.
                                     onPayReceipt = { r ->
                                         receipts = receipts.map { if (it.id == r.id) it.copy(paid = true, photoPath = "") else it }
