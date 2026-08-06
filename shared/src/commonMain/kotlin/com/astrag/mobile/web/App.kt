@@ -129,10 +129,13 @@ fun App() {
     // Canlı Şantiye Akışı'na olay ekler (en yeni üstte). Yalnız BUGÜNÜN olayları tutulur;
     // gün değişince (yeni olayla) önceki günün kayıtları düşer. En fazla 50 olay.
     // actorEmail = olayı yapan kişi → kendi olayını kendi akışında GÖRMEZ (Dashboard'da elenir).
-    val pushActivity: (String, String, String) -> Unit = { kind, message, actorEmail ->
+    fun pushActivity(kind: String, message: String, actorEmail: String, customId: String? = null) {
         activityCounter += 1
-        val ev = ActivityEvent("act_${nowMillis()}_$activityCounter", kind, message, nowMillis(), actorEmail, todayKey)
-        activityEvents = (listOf(ev) + activityEvents.filter { it.dayKey == todayKey }).take(50)
+        val finalId = customId ?: "act_${nowMillis()}_$activityCounter"
+        val ev = ActivityEvent(finalId, kind, message, nowMillis(), actorEmail, todayKey)
+        // Eğer aynı ID'ye sahip bir aktivete varsa (örn. güncelleme veya üzerine yazma), eski olanı siler
+        val filtered = activityEvents.filter { it.dayKey == todayKey && it.id != finalId }
+        activityEvents = (listOf(ev) + filtered).take(50)
     }
 
     var createdWorkspaceName by remember { mutableStateOf<String?>(null) }
@@ -572,7 +575,7 @@ fun App() {
                                         val toSave = r.copy(id = nextReceiptId(receipts))
                                         receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
                                         receiptsRepo.saveReceipt(toSave) { _, _ -> }
-                                        pushActivity("receipt", "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)", currentUser!!.email)
+                                        pushActivity("receipt", "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)", currentUser!!.email, "receipt_${toSave.id}")
                                     },
                                     onUpdateReceipt = { u ->
                                         val original = receipts.firstOrNull { it.id == u.id }
@@ -595,11 +598,13 @@ fun App() {
                                     },
                                     onDeleteReceipt = { r ->
                                         receipts = receipts.filterNot { it.id == r.id }
+                                        activityEvents = activityEvents.filterNot { it.id == "receipt_${r.id}" }
                                         receiptsRepo.deleteReceipt(r.id, r.category, receiptMonthFolder(r.date), true) { _, _ -> }
                                     },
                                     // Öde: anında uygulamada "Ödendi" yap (foto yolu temizlenir), arka planda Storage foto silinir + Firestore paid=true.
                                     onPayReceipt = { r ->
                                         receipts = receipts.map { if (it.id == r.id) it.copy(paid = true, photoPath = "") else it }
+                                        activityEvents = activityEvents.filterNot { it.id == "receipt_${r.id}" }
                                         receiptsRepo.payReceipt(r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
                                     },
                                     year = selReceiptYear,
