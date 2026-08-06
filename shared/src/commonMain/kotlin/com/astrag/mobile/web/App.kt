@@ -16,10 +16,15 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Warning
+import com.astrag.mobile.web.presentation.network.rememberIsOnline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,6 +63,7 @@ import com.astrag.mobile.web.presentation.notifications.NotificationsPanel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App() {
+    val isOnline = rememberIsOnline()
     var currentUser by remember { mutableStateOf<User?>(null) }
     // Kayıt olan tüm kişiler artık Firestore 'users' koleksiyonunda tutulur; canlı dinlenir.
     var registeredUsers by remember { mutableStateOf<List<User>>(emptyList()) }
@@ -502,14 +508,22 @@ fun App() {
                             )
                         }
                     ) { paddingValues ->
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(paddingValues)
                                 .background(MaterialTheme.colorScheme.background)
                         ) {
-                            AnimatedContent(
-                                targetState = activeTab,
+                            AnimatedVisibility(
+                                visible = !isOnline,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut()
+                            ) {
+                                OfflineBanner(currentLanguage)
+                            }
+                            Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+                                AnimatedContent(
+                                    targetState = activeTab,
                                 transitionSpec = {
                                     (fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 12 })
                                         .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { -it / 12 })
@@ -636,6 +650,7 @@ fun App() {
                                 )
                             }
                             }
+                            }
                         }
                     }
 
@@ -676,5 +691,35 @@ fun PlaceholderView(title: String) {
         contentAlignment = Alignment.Center
     ) {
         Text(text = title, fontSize = 16.sp, color = Color.Gray)
+    }
+}
+
+@Composable
+fun OfflineBanner(lang: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFFFFF3E0))
+            .padding(vertical = 8.dp, horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = "Offline",
+                tint = Color(0xFFE65100),
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (lang == "en") "Working offline (saving locally)" else "Çevrimdışı çalışılıyor (veriler yerel kaydediliyor)",
+                color = Color(0xFFE65100),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }

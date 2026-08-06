@@ -2,6 +2,14 @@ package com.astrag.mobile.web.data
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import java.util.concurrent.TimeUnit
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
 import com.google.firebase.firestore.FirebaseFirestore
@@ -49,8 +57,9 @@ private fun parseReceipt(doc: DocumentSnapshot): Receipt? {
 @Composable
 actual fun rememberReceiptsRepository(): ReceiptsRepository {
     val db = remember { FirebaseFirestore.getInstance() }
+    val context = LocalContext.current.applicationContext
 
-    return remember {
+    return remember(db, context) {
         // Seçili aya ait 4 kategori dinleyicisi; ay değişince eskiler kaldırılır.
         val activeRegs = mutableListOf<ListenerRegistration>()
         val perCat = HashMap<String, List<Receipt>>()
@@ -79,19 +88,32 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     .addOnSuccessListener {
                         onDone(true, null)
                         if (isLocal) {
-                            val file = File(receipt.photoPath)
-                            if (file.exists()) {
-                                val storageRef = FirebaseStorage.getInstance().reference
-                                    .child(receiptStoragePath(receipt.category, monthFolder, receipt.id))
-                                val compressedBytes = compressImageToBytes(receipt.photoPath)
-                                val uploadTask = if (compressedBytes != null) storageRef.putBytes(compressedBytes)
-                                    else storageRef.putFile(Uri.fromFile(file))
-                                uploadTask.addOnSuccessListener {
-                                    storageRef.downloadUrl.addOnSuccessListener { uri ->
-                                        docRef.update("photoPath", uri.toString())
-                                    }
-                                }
-                            }
+                            val workManager = WorkManager.getInstance(context)
+                            val syncData = workDataOf(
+                                "id" to receipt.id,
+                                "category" to receipt.category,
+                                "date" to receipt.date,
+                                "photoPath" to receipt.photoPath
+                            )
+                            val constraints = Constraints.Builder()
+                                .setRequiredNetworkType(NetworkType.CONNECTED)
+                                .build()
+
+                            val workRequest = OneTimeWorkRequestBuilder<ReceiptSyncWorker>()
+                                .setInputData(syncData)
+                                .setConstraints(constraints)
+                                .setBackoffCriteria(
+                                    androidx.work.BackoffPolicy.EXPONENTIAL,
+                                    10,
+                                    TimeUnit.SECONDS
+                                )
+                                .build()
+
+                            workManager.enqueueUniqueWork(
+                                "sync_${receipt.id}",
+                                ExistingWorkPolicy.REPLACE,
+                                workRequest
+                            )
                         }
                     }
                     .addOnFailureListener { e -> onDone(false, e.message) }

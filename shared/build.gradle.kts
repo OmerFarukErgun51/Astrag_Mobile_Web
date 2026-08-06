@@ -54,6 +54,7 @@ kotlin {
             implementation(libs.firebase.firestore)
             implementation(libs.firebase.storage)
             implementation(libs.play.services.auth)
+            implementation("androidx.work:work-runtime-ktx:2.9.0")
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
