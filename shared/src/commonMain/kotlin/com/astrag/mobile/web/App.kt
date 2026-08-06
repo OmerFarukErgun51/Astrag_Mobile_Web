@@ -646,6 +646,20 @@ fun App() {
                                                 }
                                             }
                                         }
+                                    },
+                                    onDeleteAccount = { onResult ->
+                                        val cu = currentUser
+                                        if (cu == null) {
+                                            onResult(false, "Oturum açık değil.")
+                                        } else {
+                                            usersRepo.deleteUser(cu.email) { ok, msg ->
+                                                if (ok) {
+                                                    currentUser = null
+                                                    activeTab = ScreenTab.DASHBOARD
+                                                }
+                                                onResult(ok, msg)
+                                            }
+                                        }
                                     }
                                 )
                             }

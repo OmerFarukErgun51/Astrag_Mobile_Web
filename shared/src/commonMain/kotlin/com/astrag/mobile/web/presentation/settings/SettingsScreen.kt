@@ -30,7 +30,8 @@ fun SettingsScreen(
     currentLanguage: String,
     onLanguageChange: (String) -> Unit,
     // Yeni Google hesabı seçilince çağrılır; App profili taşır, sonucu geri bildirir.
-    onSwitchAccount: (newEmail: String, newUid: String, onResult: (Boolean, String?) -> Unit) -> Unit
+    onSwitchAccount: (newEmail: String, newUid: String, onResult: (Boolean, String?) -> Unit) -> Unit,
+    onDeleteAccount: (onResult: (Boolean, String?) -> Unit) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -166,6 +167,8 @@ fun SettingsScreen(
 
         // 3. HESAP KARTI (hesap değiştir — oturum kapatmadan profili yeni hesaba taşır)
         var switching by remember { mutableStateOf(false) }
+        var deleting by remember { mutableStateOf(false) }
+        var showDeleteConfirm by remember { mutableStateOf(false) }
         var statusMsg by remember { mutableStateOf<String?>(null) }
         var statusIsError by remember { mutableStateOf(false) }
 
@@ -192,6 +195,63 @@ fun SettingsScreen(
             }
         }
 
+        if (showDeleteConfirm) {
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirm = false },
+                title = {
+                    Text(
+                        if (currentLanguage == "en") "Delete Account" else "Hesabı Sil",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                text = {
+                    Text(
+                        if (currentLanguage == "en")
+                            "Are you sure you want to delete your account? This will erase your user profile from the database."
+                        else
+                            "Hesabınızın silinmesinden emin misiniz? Bu işlem kullanıcı profilinizi veritabanından tamamen sildikten sonra oturumunuzu kapatacaktır.",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showDeleteConfirm = false
+                            deleting = true
+                            onDeleteAccount { ok, msg ->
+                                deleting = false
+                                if (!ok) {
+                                    statusIsError = true
+                                    statusMsg = msg ?: (if (currentLanguage == "en") "Could not delete account." else "Hesap silinemedi.")
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFC62828))
+                    ) {
+                        Text(
+                            if (currentLanguage == "en") "Delete Account" else "Hesabı Sil",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showDeleteConfirm = false }
+                    ) {
+                        Text(
+                            Localization.t("İptal", currentLanguage),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surface,
+                textContentColor = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
         AppCard(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -208,15 +268,6 @@ fun SettingsScreen(
                     Text(user.email, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
 
-                Text(
-                    text = if (currentLanguage == "en")
-                        "Pick another Google account to move your profile (role and approval are kept). Your old login record is deleted automatically. You stay logged in."
-                    else
-                        "Profilini taşımak için başka bir Google hesabı seç (rolün ve onayın korunur). Eski giriş kaydın otomatik silinir. Oturumun açık kalır.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 if (statusMsg != null) {
                     Text(
                         text = statusMsg!!,
@@ -227,29 +278,65 @@ fun SettingsScreen(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Button(
-                    onClick = {
-                        statusMsg = null
-                        switching = true
-                        googleAuth.signIn()
-                    },
-                    enabled = !switching,
+
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F))
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (switching) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onSurface
+                    // Hesap Değiştir
+                    Button(
+                        onClick = {
+                            statusMsg = null
+                            switching = true
+                            googleAuth.signIn()
+                        },
+                        enabled = !switching && !deleting,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F))
+                    ) {
+                        if (switching) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                        }
+                        Text(
+                            if (currentLanguage == "en") "Switch Account" else "Hesap Değiştir",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
                     }
-                    Text(
-                        if (currentLanguage == "en") "Switch Account" else "Hesap Değiştir",
-                        fontWeight = FontWeight.Bold
-                    )
+
+                    // Hesabı Sil
+                    Button(
+                        onClick = {
+                            showDeleteConfirm = true
+                        },
+                        enabled = !switching && !deleting,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))
+                    ) {
+                        if (deleting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                        }
+                        Text(
+                            if (currentLanguage == "en") "Delete Account" else "Hesabı Sil",
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

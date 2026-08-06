@@ -80,7 +80,18 @@ actual fun rememberUsersRepository(): UsersRepository {
             deleteUser = { email, onDone ->
                 db.collection(USERS).document(email.lowercase())
                     .delete()
-                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnSuccessListener {
+                        val auth = FirebaseAuth.getInstance()
+                        val currentUser = auth.currentUser
+                        if (currentUser != null && currentUser.email?.lowercase() == email.lowercase()) {
+                            currentUser.delete()
+                                .addOnCompleteListener {
+                                    onDone(true, null)
+                                }
+                        } else {
+                            onDone(true, null)
+                        }
+                    }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
             migrateUser = { oldEmail, newUser, onDone ->
