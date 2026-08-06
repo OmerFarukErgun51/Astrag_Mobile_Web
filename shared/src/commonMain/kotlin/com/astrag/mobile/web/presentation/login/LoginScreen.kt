@@ -234,8 +234,10 @@ private fun GoogleButton(
     onNeedRegister: (email: String, firstName: String, lastName: String) -> Unit
 ) {
     var errorMessage by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
 
     val googleAuth = rememberGoogleAuthClient { authUser, error ->
+        isLoading = false
         when {
             error != null -> errorMessage = error
             authUser != null -> {
@@ -256,16 +258,25 @@ private fun GoogleButton(
 
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Button(
-            onClick = { errorMessage = ""; googleAuth.signIn() },
+            onClick = { errorMessage = ""; isLoading = true; googleAuth.signIn() },
+            enabled = !isLoading,
             modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(12.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, LineSoft),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink)
         ) {
-            Text("G", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF4285F4))
-            Spacer(modifier = Modifier.width(12.dp))
-            Text("Google ile Giriş Yap", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = AccentBlue,
+                    strokeWidth = 2.5.dp
+                )
+            } else {
+                Text("G", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color(0xFF4285F4))
+                Spacer(modifier = Modifier.width(12.dp))
+                Text("Google ile Giriş Yap", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
         }
 
         if (errorMessage.isNotEmpty()) {
