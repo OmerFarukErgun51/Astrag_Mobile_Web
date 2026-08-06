@@ -53,28 +53,9 @@ fun ReceiptScanDialog(
             date = result.date ?: date
             amount = result.amount?.let { formatAmount(it) } ?: ""
             photoPath = result.imagePath ?: ""
-            if (result.date != null && result.amount != null && !result.vendor.isNullOrBlank()) {
-                // Çok net foto: isim, MAKUL tarih ve toplam okundu → doğrudan kaydet
-                onSave(
-                    Receipt(
-                        id = "", // gerçek benzersiz ID App.onAddReceipt'te atanır
-                        category = category,
-                        date = result.date,
-                        amount = result.amount,
-                        uploadedBy = uploadedBy,
-                        uploaderEmail = uploaderEmail,
-                        vendor = result.vendor,
-                        photoPath = result.imagePath ?: ""
-                    )
-                )
-            } else if (result.amount != null) {
-                // Tutar okundu ama tarih okunamadı/geçersiz ve/veya isim eksik →
-                // elle giriş adımına git (özellikle düzgün tarih girilsin).
-                scanStep = 3
-            } else {
-                // Tutar bile okunamadı → uyarı (elle gir / tekrar çek)
-                scanStep = 4
-            }
+            
+            // Fiş okundu, her durumda önce kontrol ekranını göster (otomatik direkt kayıt engellendi)
+            scanStep = 5
         }
     }
 
@@ -207,6 +188,32 @@ fun ReceiptScanDialog(
                             Text(Localization.t("Fotoğrafı Tekrar Çek", lang), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
                     }
+                    5 -> {
+                        // Fiş kontrol uyarısı
+                        Text(
+                            text = if (lang == "en")
+                                "Please check the receipt details! Make sure the details are correct."
+                            else
+                                "Lütfen fiş bilgilerini kontrol edin, bilgileri doğru girdiniz mi?",
+                            fontSize = 15.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = Color(0xFF10222F),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(bottom = 24.dp)
+                        )
+                        
+                        // Büyük Yeşil Tik (Onay) Butonu
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .background(Color(0xFF2E7D32), RoundedCornerShape(36.dp))
+                                .clickable { scanStep = 3 }
+                                .border(1.dp, Color(0xFF2E7D32), RoundedCornerShape(36.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("✓", fontSize = 36.sp, color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
                 }
             }
         },
@@ -232,7 +239,7 @@ fun ReceiptScanDialog(
                         )
                     }
                 ) {
-                    Text(Localization.t("Kaydet ve Onayla", lang))
+                    Text(Localization.t("Kaydet", lang))
                 }
             }
         },
