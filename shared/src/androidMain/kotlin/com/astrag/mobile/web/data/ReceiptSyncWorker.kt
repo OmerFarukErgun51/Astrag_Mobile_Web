@@ -20,6 +20,9 @@ class ReceiptSyncWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
+        if (com.google.firebase.FirebaseApp.getApps(applicationContext).isEmpty()) {
+            com.google.firebase.FirebaseApp.initializeApp(applicationContext)
+        }
         val id = inputData.getString("id") ?: return Result.failure()
         val category = inputData.getString("category") ?: return Result.failure()
         val date = inputData.getString("date") ?: return Result.failure()

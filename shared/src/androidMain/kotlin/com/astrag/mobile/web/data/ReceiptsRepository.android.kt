@@ -85,38 +85,38 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
 
                 val docRef = receiptDoc(db, receipt.category, monthFolder, receipt.id)
                 docRef.set(data)
-                    .addOnSuccessListener {
-                        onDone(true, null)
-                        if (isLocal) {
-                            val workManager = WorkManager.getInstance(context)
-                            val syncData = workDataOf(
-                                "id" to receipt.id,
-                                "category" to receipt.category,
-                                "date" to receipt.date,
-                                "photoPath" to receipt.photoPath
-                            )
-                            val constraints = Constraints.Builder()
-                                .setRequiredNetworkType(NetworkType.CONNECTED)
-                                .build()
 
-                            val workRequest = OneTimeWorkRequestBuilder<ReceiptSyncWorker>()
-                                .setInputData(syncData)
-                                .setConstraints(constraints)
-                                .setBackoffCriteria(
-                                    androidx.work.BackoffPolicy.EXPONENTIAL,
-                                    10,
-                                    TimeUnit.SECONDS
-                                )
-                                .build()
+                // Arayüze anında yanıt vermek için onDone callback'ini hemen tetikliyoruz (offline-safe)
+                onDone(true, null)
 
-                            workManager.enqueueUniqueWork(
-                                "sync_${receipt.id}",
-                                ExistingWorkPolicy.REPLACE,
-                                workRequest
-                            )
-                        }
-                    }
-                    .addOnFailureListener { e -> onDone(false, e.message) }
+                if (isLocal) {
+                    val workManager = WorkManager.getInstance(context)
+                    val syncData = workDataOf(
+                        "id" to receipt.id,
+                        "category" to receipt.category,
+                        "date" to receipt.date,
+                        "photoPath" to receipt.photoPath
+                    )
+                    val constraints = Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+
+                    val workRequest = OneTimeWorkRequestBuilder<ReceiptSyncWorker>()
+                        .setInputData(syncData)
+                        .setConstraints(constraints)
+                        .setBackoffCriteria(
+                            androidx.work.BackoffPolicy.EXPONENTIAL,
+                            10,
+                            TimeUnit.SECONDS
+                        )
+                        .build()
+
+                    workManager.enqueueUniqueWork(
+                        "sync_${receipt.id}",
+                        ExistingWorkPolicy.REPLACE,
+                        workRequest
+                    )
+                }
             },
             observeReceiptsForMonth = { monthFolder, onReceipts ->
                 // Önceki ayın dinleyicilerini bırak
