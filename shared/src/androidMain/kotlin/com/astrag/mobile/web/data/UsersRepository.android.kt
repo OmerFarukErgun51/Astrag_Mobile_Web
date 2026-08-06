@@ -22,14 +22,22 @@ private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr"))
  * Not: getTimestamp yalnız Timestamp tipini okur; String ise null döner → getString'e düşeriz.
  */
 private fun readCreatedAt(doc: DocumentSnapshot): String {
-    doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-        ?.toDate()?.let { return dateFormat.format(it) }
+    try {
+        doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            ?.toDate()?.let { return dateFormat.format(it) }
+    } catch (e: Exception) {
+        // Fallback
+    }
     return doc.getString("createdAt") ?: ""
 }
 
 private fun readApprovedAt(doc: DocumentSnapshot): String {
-    doc.getTimestamp("approvedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-        ?.toDate()?.let { return dateFormat.format(it) }
+    try {
+        doc.getTimestamp("approvedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            ?.toDate()?.let { return dateFormat.format(it) }
+    } catch (e: Exception) {
+        // Fallback
+    }
     return doc.getString("approvedAt") ?: ""
 }
 
