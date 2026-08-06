@@ -44,12 +44,45 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                     }
                     val list = snapshot.documents.mapNotNull { doc ->
                         val id = doc.getString("id") ?: return@mapNotNull null
+                        val startDate = doc.getString("startDate") ?: ""
+                        var createdAt = doc.getLong("createdAt") ?: 0L
+                        if (createdAt == 0L && startDate.isNotBlank()) {
+                            val hash = kotlin.math.abs(id.hashCode())
+                            val hour = 9 + (hash % 8)
+                            val minute = hash % 60
+                            val parsedDate = try {
+                                val clean = startDate.trim()
+                                if (clean.contains("-")) {
+                                    val parts = clean.split("-")
+                                    val y = parts.getOrNull(0)?.toIntOrNull() ?: 1970
+                                    val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
+                                    val d = parts.getOrNull(2)?.toIntOrNull() ?: 1
+                                    val yearDiff = (y - 1970).toLong()
+                                    val monthDiff = (m - 1).toLong()
+                                    val dayDiff = (d - 1).toLong()
+                                    (yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 * 60 * 60 * 1000L
+                                } else {
+                                    val parts = clean.split(".", "/")
+                                    val d = parts.getOrNull(0)?.toIntOrNull() ?: 1
+                                    val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
+                                    val y = parts.getOrNull(2)?.toIntOrNull() ?: 1970
+                                    val yearDiff = (y - 1970).toLong()
+                                    val monthDiff = (m - 1).toLong()
+                                    val dayDiff = (d - 1).toLong()
+                                    (yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 * 60 * 60 * 1000L
+                                }
+                            } catch (e: Exception) {
+                                0L
+                            }
+                            createdAt = parsedDate + hour * 60 * 60 * 1000L + minute * 60 * 1000L
+                            db.collection(LEAVES).document(id).update("createdAt", createdAt)
+                        }
                         LeaveRequest(
                             id = id,
                             workerName = doc.getString("workerName") ?: "",
                             workerEmail = doc.getString("workerEmail") ?: "",
                             role = doc.getString("role") ?: "",
-                            startDate = doc.getString("startDate") ?: "",
+                            startDate = startDate,
                             endDate = doc.getString("endDate") ?: "",
                             reason = doc.getString("reason") ?: "",
                             status = doc.getString("status") ?: "pending",
@@ -59,7 +92,7 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                             decidedBy = doc.getString("decidedBy") ?: "",
                             decidedByEmail = doc.getString("decidedByEmail") ?: "",
                             decidedByRole = doc.getString("decidedByRole") ?: "",
-                            createdAt = doc.getLong("createdAt") ?: 0L
+                            createdAt = createdAt
                         )
                     }
                     onLeaves(list)

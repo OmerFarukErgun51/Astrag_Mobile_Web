@@ -129,9 +129,39 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 RECEIPT_CATEGORIES.forEach { cat ->
                     val reg = db.collection(RECEIPTS).document(cat).collection(monthFolder)
                         .addSnapshotListener { snap, err ->
-                            perCat[cat] = if (err != null || snap == null) emptyList()
-                                else snap.documents.mapNotNull { parseReceipt(it) }
-                            onReceipts(perCat.values.flatten().sortedByDescending { it.date })
+                            if (err == null && snap != null) {
+                                val list = snap.documents.mapNotNull { doc ->
+                                    val r = parseReceipt(doc)
+                                    if (r != null) {
+                                        if (r.createdAt == 0L && r.photoPath.isNotBlank()) {
+                                            try {
+                                                val storage = FirebaseStorage.getInstance()
+                                                val ref = if (r.photoPath.startsWith("http://") || r.photoPath.startsWith("https://") || r.photoPath.startsWith("gs://")) {
+                                                    storage.getReferenceFromUrl(r.photoPath)
+                                                } else {
+                                                    storage.reference.child(r.photoPath)
+                                                }
+                                                ref.metadata.addOnSuccessListener { metadata ->
+                                                    val timeCreated = metadata.creationTimeMillis
+                                                    if (timeCreated > 0L) {
+                                                        db.collection(RECEIPTS).document(cat)
+                                                            .collection(monthFolder).document(r.id)
+                                                            .update("createdAt", timeCreated)
+                                                    }
+                                                }
+                                            } catch (e: Exception) {
+                                                // Ignored
+                                            }
+                                        }
+                                        r
+                                    } else null
+                                }
+                                perCat[cat] = list
+                                onReceipts(perCat.values.flatten().sortedByDescending { it.date })
+                            } else {
+                                perCat[cat] = emptyList()
+                                onReceipts(perCat.values.flatten().sortedByDescending { it.date })
+                            }
                         }
                     activeRegs.add(reg)
                 }
