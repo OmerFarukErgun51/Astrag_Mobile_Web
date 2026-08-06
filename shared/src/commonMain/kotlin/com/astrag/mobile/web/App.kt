@@ -109,33 +109,107 @@ fun App() {
     var darkTheme by remember { mutableStateOf(localStore.loadDarkTheme()) }
     LaunchedEffect(darkTheme) { localStore.saveDarkTheme(darkTheme) }
 
-    var activityEvents by remember { mutableStateOf(localStore.loadActivity()) }
     var notifications by remember { mutableStateOf(listOf<AppNotification>()) }
     var showNotifications by remember { mutableStateOf(false) }
     var notifCounter by remember { mutableStateOf(0) }
-    var activityCounter by remember { mutableStateOf(0) }
-
-    LaunchedEffect(activityEvents) { localStore.saveActivity(activityEvents) }
 
     // Bugünün yerel gün anahtarı ("yyyy-M-d"). currentDate() cihazın yerel tarihini verir.
     val todayKey = run { val (y, m, d) = currentDate(); "$y-$m-$d" }
-    // GÜNLÜK SIFIRLAMA: gün değişince (açılışta veya gün atlayınca) bugüne ait olmayan
-    // (önceki gün) kayıtları sil — sistemde yer kaplamasın.
-    LaunchedEffect(todayKey) {
-        val kept = activityEvents.filter { it.dayKey == todayKey }
-        if (kept.size != activityEvents.size) activityEvents = kept
-    }
 
-    // Canlı Şantiye Akışı'na olay ekler (en yeni üstte). Yalnız BUGÜNÜN olayları tutulur;
-    // gün değişince (yeni olayla) önceki günün kayıtları düşer. En fazla 50 olay.
-    // actorEmail = olayı yapan kişi → kendi olayını kendi akışında GÖRMEZ (Dashboard'da elenir).
-    fun pushActivity(kind: String, message: String, actorEmail: String, customId: String? = null) {
-        activityCounter += 1
-        val finalId = customId ?: "act_${nowMillis()}_$activityCounter"
-        val ev = ActivityEvent(finalId, kind, message, nowMillis(), actorEmail, todayKey)
-        // Eğer aynı ID'ye sahip bir aktivete varsa (örn. güncelleme veya üzerine yazma), eski olanı siler
-        val filtered = activityEvents.filter { it.dayKey == todayKey && it.id != finalId }
-        activityEvents = (listOf(ev) + filtered).take(50)
+    // Canlı Şantiye Akışı (activityEvents) fişler, izinler ve çalışanlardan dinamik olarak üretilir (en yeni üstte)
+    val activityEvents = remember(receipts, leaveRequests, registeredUsers, todayKey) {
+        val list = mutableListOf<ActivityEvent>()
+
+        fun parseDateToMillis(dateStr: String): Long {
+            return try {
+                val parts = dateStr.trim().split(".", "/")
+                val d = parts.getOrNull(0)?.toIntOrNull() ?: 1
+                val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
+                val y = parts.getOrNull(2)?.toIntOrNull() ?: 1970
+                val yearDiff = (y - 1970).toLong()
+                val monthDiff = (m - 1).toLong()
+                val dayDiff = (d - 1).toLong()
+                (yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 * 60 * 60 * 1000L
+            } catch (e: Exception) {
+                0L
+            }
+        }
+
+        fun parseIdNumber(idStr: String): Int {
+            return idStr.filter { it.isDigit() }.toIntOrNull() ?: 0
+        }
+
+        // Fişler (Ödenmiş olanlar hariç)
+        receipts.forEach { r ->
+            if (!r.paid) {
+                list.add(
+                    ActivityEvent(
+                        id = "receipt_${r.id}",
+                        kind = "receipt",
+                        message = "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)",
+                        timeMillis = parseDateToMillis(r.date),
+                        actorEmail = r.uploaderEmail,
+                        dayKey = todayKey
+                    )
+                )
+            }
+        }
+
+        // İzin Talepleri
+        leaveRequests.forEach { req ->
+            val kind = when (req.status) {
+                "approved" -> "leave_approved"
+                "rejected" -> "leave_rejected"
+                else -> "leave_request"
+            }
+            val message = when (req.status) {
+                "approved" -> "${req.decidedBy.ifBlank { "Yetkili" }}, ${req.workerName} adlı çalışanın iznini onayladı"
+                "rejected" -> "${req.decidedBy.ifBlank { "Yetkili" }}, ${req.workerName} adlı çalışanın iznini reddetti"
+                else -> "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti"
+            }
+            list.add(
+                ActivityEvent(
+                    id = "leave_${req.id}",
+                    kind = kind,
+                    message = message,
+                    timeMillis = parseDateToMillis(req.startDate),
+                    actorEmail = if (req.status == "pending") req.workerEmail else req.decidedByEmail,
+                    dayKey = todayKey
+                )
+            )
+        }
+
+        // Kayıtlı Çalışanlar
+        registeredUsers.forEach { u ->
+            if (u.workspaceStatus == "pending") {
+                list.add(
+                    ActivityEvent(
+                        id = "worker_new_${u.email}",
+                        kind = "worker_new",
+                        message = "${u.name} ${u.surname} sisteme kaydoldu (onay bekliyor)",
+                        timeMillis = 0L,
+                        actorEmail = u.email,
+                        dayKey = todayKey
+                    )
+                )
+            } else if (u.workspaceStatus == "approved" && u.role != "manager") {
+                list.add(
+                    ActivityEvent(
+                        id = "worker_approved_${u.email}",
+                        kind = "worker_approved",
+                        message = "${u.name} ${u.surname} onaylandı (${roleDisplayName(u.role, "tr")})",
+                        timeMillis = 1L,
+                        actorEmail = "",
+                        dayKey = todayKey
+                    )
+                )
+            }
+        }
+
+        list.sortedWith(
+            compareByDescending<ActivityEvent> { it.timeMillis }
+                .thenByDescending { parseIdNumber(it.id) }
+        )
     }
 
     var createdWorkspaceName by remember { mutableStateOf<String?>(null) }
@@ -194,7 +268,6 @@ fun App() {
                                     actorEmail = user.email
                                 )
                             ) + notifications
-                            pushActivity("worker_new", "${"${user.name} ${user.surname}".trim()} sisteme kaydoldu (onay bekliyor)", user.email)
                         }
                         currentUser = toSave.copy(workspaceId = "w_astrag")
                     },
@@ -277,7 +350,6 @@ fun App() {
                     val newId = nextLeaveId(leaveRequests)
                     val req = raw.copy(id = newId)
                     leavesRepo.saveLeave(req) { _, _ -> }
-                    pushActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
                     notifCounter += 1
                     notifications = listOf(
                         AppNotification(
@@ -310,7 +382,6 @@ fun App() {
                     } else {
                         "${req.workerName} iznini ${req.totalDays} güne kısalttı (Onay Bekliyor)"
                     }
-                    pushActivity("leave_request", activityMsg, req.workerEmail)
 
                     notifCounter += 1
                     notifications = listOf(
@@ -348,12 +419,6 @@ fun App() {
                     )
                     leavesRepo.saveLeave(updatedReq) { _, _ -> }
 
-                    val decisionWord = if (status == "approved") "onayladı" else "reddetti"
-                    pushActivity(
-                        if (status == "approved") "leave_approved" else "leave_rejected",
-                        "$decider, ${req.workerName} adlı çalışanın iznini $decisionWord",
-                        deciderEmail
-                    )
                     val withoutRequest = notifications.filterNot { it.leaveId == req.id && it.kind == "request" }
 
                     val fresh = mutableListOf<AppNotification>()
@@ -575,7 +640,6 @@ fun App() {
                                         val toSave = r.copy(id = nextReceiptId(receipts))
                                         receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
                                         receiptsRepo.saveReceipt(toSave) { _, _ -> }
-                                        pushActivity("receipt", "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)", currentUser!!.email, "receipt_${toSave.id}")
                                     },
                                     onUpdateReceipt = { u ->
                                         val original = receipts.firstOrNull { it.id == u.id }
@@ -598,13 +662,11 @@ fun App() {
                                     },
                                     onDeleteReceipt = { r ->
                                         receipts = receipts.filterNot { it.id == r.id }
-                                        activityEvents = activityEvents.filterNot { it.id == "receipt_${r.id}" }
                                         receiptsRepo.deleteReceipt(r.id, r.category, receiptMonthFolder(r.date), true) { _, _ -> }
                                     },
                                     // Öde: anında uygulamada "Ödendi" yap (foto yolu temizlenir), arka planda Storage foto silinir + Firestore paid=true.
                                     onPayReceipt = { r ->
                                         receipts = receipts.map { if (it.id == r.id) it.copy(paid = true, photoPath = "") else it }
-                                        activityEvents = activityEvents.filterNot { it.id == "receipt_${r.id}" }
                                         receiptsRepo.payReceipt(r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
                                     },
                                     year = selReceiptYear,
@@ -644,11 +706,6 @@ fun App() {
                                                 actorRole = currentUser!!.role
                                             )
                                         ) + withoutNew
-                                        pushActivity(
-                                            "worker_approved",
-                                            "${currentUser!!.name}, ${"${person.name} ${person.surname}".trim()} adlı çalışanı ${roleDisplayName(role, "tr")} olarak onayladı",
-                                            currentUser!!.email
-                                        )
                                     },
                                     onDelete = { person ->
                                         // Firestore'dan sil; canlı dinleyici listeyi güncelleyecek.
