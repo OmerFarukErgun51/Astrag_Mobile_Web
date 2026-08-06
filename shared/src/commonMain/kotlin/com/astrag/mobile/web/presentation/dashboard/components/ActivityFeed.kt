@@ -131,7 +131,7 @@ private fun FeedRow(e: ActivityEvent, now: Long, lang: String) {
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = relativeTime(now, e.timeMillis, lang),
+                text = e.dayKey,
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp)

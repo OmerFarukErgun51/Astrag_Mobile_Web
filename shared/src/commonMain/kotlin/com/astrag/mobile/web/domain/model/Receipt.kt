@@ -9,5 +9,6 @@ data class Receipt(
     val uploaderEmail: String = "", // yükleyenin BENZERSİZ kimliği (işçi/formen yalnız kendi fişini görür)
     val vendor: String, // Bayi / Fişi kesen işletme
     val photoPath: String = "", // Çekilen fiş fotoğrafının cihazdaki dosya yolu (boşsa foto yok)
-    val paid: Boolean = false // Ödendi mi? Ödenince foto Storage'dan silinir, küçük kayıt "Ödendi" kalır.
+    val paid: Boolean = false, // Ödendi mi? Ödenince foto Storage'dan silinir, küçük kayıt "Ödendi" kalır.
+    val createdAt: Long = 0L
 )

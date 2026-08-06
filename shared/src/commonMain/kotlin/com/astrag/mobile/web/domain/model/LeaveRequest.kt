@@ -14,5 +14,6 @@ data class LeaveRequest(
     var rejectionReason: String = "", // reddedilince yöneticinin yazdığı sebep
     var decidedBy: String = "", // onaylayan/reddeden kişinin adı
     var decidedByEmail: String = "", // onaylayan/reddeden kişinin e-postası (üst-onay iptali bildirimini doğru kişiye yollamak için)
-    var decidedByRole: String = "" // onaylayan/reddeden kişinin rolü (rütbe gösterimi + üst-onay iptali için)
+    var decidedByRole: String = "", // onaylayan/reddeden kişinin rolü (rütbe gösterimi + üst-onay iptali için)
+    val createdAt: Long = 0L
 )

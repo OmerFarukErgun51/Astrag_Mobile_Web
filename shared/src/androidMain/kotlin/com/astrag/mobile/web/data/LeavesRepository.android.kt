@@ -10,10 +10,10 @@ private const val LEAVES = "leaves"
 @Composable
 actual fun rememberLeavesRepository(): LeavesRepository {
     val db = remember { FirebaseFirestore.getInstance() }
-
     return remember {
         LeavesRepository(
             saveLeave = { leave, onDone ->
+                val createdAtVal = if (leave.createdAt == 0L) System.currentTimeMillis() else leave.createdAt
                 val data = hashMapOf(
                     "id" to leave.id,
                     "workerName" to leave.workerName,
@@ -28,7 +28,8 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                     "rejectionReason" to leave.rejectionReason,
                     "decidedBy" to leave.decidedBy,
                     "decidedByEmail" to leave.decidedByEmail,
-                    "decidedByRole" to leave.decidedByRole
+                    "decidedByRole" to leave.decidedByRole,
+                    "createdAt" to createdAtVal
                 )
                 db.collection(LEAVES).document(leave.id)
                     .set(data)
@@ -57,7 +58,8 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                             rejectionReason = doc.getString("rejectionReason") ?: "",
                             decidedBy = doc.getString("decidedBy") ?: "",
                             decidedByEmail = doc.getString("decidedByEmail") ?: "",
-                            decidedByRole = doc.getString("decidedByRole") ?: ""
+                            decidedByRole = doc.getString("decidedByRole") ?: "",
+                            createdAt = doc.getLong("createdAt") ?: 0L
                         )
                     }
                     onLeaves(list)

@@ -50,7 +50,8 @@ private fun parseReceipt(doc: DocumentSnapshot): Receipt? {
         uploaderEmail = doc.getString("uploaderEmail") ?: "",
         vendor = doc.getString("vendor") ?: "",
         photoPath = doc.getString("photoPath") ?: "",
-        paid = doc.getBoolean("paid") ?: false
+        paid = doc.getBoolean("paid") ?: false,
+        createdAt = doc.getLong("createdAt") ?: 0L
     )
 }
 
@@ -71,6 +72,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                         !receipt.photoPath.startsWith("http://") &&
                         !receipt.photoPath.startsWith("https://")
 
+                val createdAtVal = if (receipt.createdAt == 0L) System.currentTimeMillis() else receipt.createdAt
                 val data = hashMapOf(
                     "id" to receipt.id,
                     "category" to receipt.category,
@@ -80,7 +82,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     "uploaderEmail" to receipt.uploaderEmail,
                     "vendor" to receipt.vendor,
                     "photoPath" to receipt.photoPath,
-                    "paid" to receipt.paid
+                    "paid" to receipt.paid,
+                    "createdAt" to createdAtVal
                 )
 
                 val docRef = receiptDoc(db, receipt.category, monthFolder, receipt.id)

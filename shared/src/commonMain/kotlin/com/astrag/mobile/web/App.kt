@@ -48,6 +48,7 @@ import com.astrag.mobile.web.domain.model.AppNotification
 import com.astrag.mobile.web.domain.model.ActivityEvent
 import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
+import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.receipts.formatTl
 import com.astrag.mobile.web.presentation.navigation.ScreenTab
 import com.astrag.mobile.web.presentation.navigation.Localization
@@ -139,17 +140,25 @@ fun App() {
             return idStr.filter { it.isDigit() }.toIntOrNull() ?: 0
         }
 
+        val todayDateFormatted = run {
+            val (y, m, d) = currentDate()
+            val dd = d.toString().padStart(2, '0')
+            val mm = m.toString().padStart(2, '0')
+            "$dd.$mm.$y"
+        }
+
         // Fişler (Ödenmiş olanlar hariç)
         receipts.forEach { r ->
             if (!r.paid) {
+                val time = if (r.createdAt > 0L) r.createdAt else parseDateToMillis(r.date)
                 list.add(
                     ActivityEvent(
                         id = "receipt_${r.id}",
                         kind = "receipt",
                         message = "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)",
-                        timeMillis = parseDateToMillis(r.date),
+                        timeMillis = time,
                         actorEmail = r.uploaderEmail,
-                        dayKey = todayKey
+                        dayKey = if (r.createdAt > 0L) formatTimestamp(r.createdAt) else r.date
                     )
                 )
             }
@@ -167,14 +176,15 @@ fun App() {
                 "rejected" -> "${req.decidedBy.ifBlank { "Yetkili" }}, ${req.workerName} adlı çalışanın iznini reddetti"
                 else -> "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti"
             }
+            val time = if (req.createdAt > 0L) req.createdAt else parseDateToMillis(req.startDate)
             list.add(
                 ActivityEvent(
                     id = "leave_${req.id}",
                     kind = kind,
                     message = message,
-                    timeMillis = parseDateToMillis(req.startDate),
+                    timeMillis = time,
                     actorEmail = if (req.status == "pending") req.workerEmail else req.decidedByEmail,
-                    dayKey = todayKey
+                    dayKey = if (req.createdAt > 0L) formatTimestamp(req.createdAt) else req.startDate
                 )
             )
         }
@@ -189,7 +199,7 @@ fun App() {
                         message = "${u.name} ${u.surname} sisteme kaydoldu (onay bekliyor)",
                         timeMillis = 0L,
                         actorEmail = u.email,
-                        dayKey = todayKey
+                        dayKey = todayDateFormatted
                     )
                 )
             } else if (u.workspaceStatus == "approved" && u.role != "manager") {
@@ -200,7 +210,7 @@ fun App() {
                         message = "${u.name} ${u.surname} onaylandı (${roleDisplayName(u.role, "tr")})",
                         timeMillis = 1L,
                         actorEmail = "",
-                        dayKey = todayKey
+                        dayKey = todayDateFormatted
                     )
                 )
             }
