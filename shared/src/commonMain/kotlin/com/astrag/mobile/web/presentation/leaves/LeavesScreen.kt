@@ -66,26 +66,38 @@ fun LeavesScreen(
 
     // Rol bazlı görünürlük (kesin matris): işçi/formen sadece kendi; mühendis kendi+işçi+formen;
     // İK kendi+mühendis+formen+işçi; yönetici TÜM kullanıcılar.
-    val visibleRequests = requests.filter { request ->
-        canSeeLeaveOf(user.role, request.role, isOwn = isMine(request))
+    val visibleRequests = remember(requests, user.role, user.email, user.name) {
+        requests.filter { request ->
+            canSeeLeaveOf(user.role, request.role, isOwn = isMine(request))
+        }
     }
     // Arama filtresi (Kapsam dışı kalmaması için Column dışındadır)
-    val filteredList = visibleRequests.filter { request ->
-        request.reason.contains(searchQuery, ignoreCase = true) ||
-                request.workerName.contains(searchQuery, ignoreCase = true)
+    val filteredList = remember(visibleRequests, searchQuery) {
+        visibleRequests.filter { request ->
+            request.reason.contains(searchQuery, ignoreCase = true) ||
+                    request.workerName.contains(searchQuery, ignoreCase = true)
+        }
     }
     // Kendi izinleri ile yönettiği ekip izinleri AYRI gösterilir (aynı yerde olmasın).
     // Yönetici izin talebi açmaz → "Benim İzinlerim" bölümü HİÇ gösterilmez; her şey ekip listesinde.
     val showMySection = user.role != "manager"
-    val myRequests = if (showMySection) filteredList.filter { isMine(it) } else emptyList()
-    val teamRequests = if (showMySection) filteredList.filter { !isMine(it) } else filteredList
+    val myRequests = remember(filteredList, showMySection, user.email, user.name) {
+        if (showMySection) filteredList.filter { isMine(it) } else emptyList()
+    }
+    val teamRequests = remember(filteredList, showMySection, user.email, user.name) {
+        if (showMySection) filteredList.filter { !isMine(it) } else filteredList
+    }
     // Takvim yalnızca EKİP izinlerini gösterir (kendi izni çakışma görünümünü kirletmesin).
-    val teamCalendar = visibleRequests.filter { !isMine(it) }
+    val teamCalendar = remember(visibleRequests, user.email, user.name) {
+        visibleRequests.filter { !isMine(it) }
+    }
 
-    val hasActiveLeave = requests.any {
-        isMine(it) &&
-                (it.status == "pending" || it.status == "approved") &&
-                it.endDate >= todayStr
+    val hasActiveLeave = remember(requests, user.email, user.name, todayStr) {
+        requests.any {
+            isMine(it) &&
+                    (it.status == "pending" || it.status == "approved") &&
+                    it.endDate >= todayStr
+        }
     }
 
     Column(

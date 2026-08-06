@@ -50,13 +50,15 @@ fun ReceiptsScreen(
         else r.uploadedBy == user.name
 
     // Kategori + ödeme durumu + (yetki) sahiplik + arama (isim veya ID) filtresi
-    val filteredReceipts = receipts.filter { r ->
-        r.category == selectedCategory && r.paid == showPaid &&
-        (seesAllReceipts || isOwnReceipt(r)) && (
-            searchQuery.isBlank() ||
-            r.vendor.contains(searchQuery, ignoreCase = true) ||
-            r.id.contains(searchQuery, ignoreCase = true)
-        )
+    val filteredReceipts = remember(receipts, selectedCategory, showPaid, seesAllReceipts, searchQuery, user.email, user.name) {
+        receipts.filter { r ->
+            r.category == selectedCategory && r.paid == showPaid &&
+            (seesAllReceipts || isOwnReceipt(r)) && (
+                searchQuery.isBlank() ||
+                r.vendor.contains(searchQuery, ignoreCase = true) ||
+                r.id.contains(searchQuery, ignoreCase = true)
+            )
+        }
     }
 
     // Platforma özel dışa aktarıcı (Aç = görüntüle, İndir = konum seç)

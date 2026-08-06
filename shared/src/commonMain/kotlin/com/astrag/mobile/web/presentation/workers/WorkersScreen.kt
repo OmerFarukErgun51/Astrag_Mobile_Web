@@ -50,34 +50,52 @@ fun WorkersScreen(
     var searchQuery by remember { mutableStateOf("") }
 
     // Önce rol bazlı görünürlük: kullanıcı yalnızca yetkisi dahilindekileri görür.
-    val visible = visiblePeopleFor(user, people)
+    val visible = remember(user, people) {
+        visiblePeopleFor(user, people)
+    }
     // Bu kullanıcının onay sırasında atayabileceği roller (etiketleriyle).
-    val assignable = assignableRolesFor(user.role).map { it to roleName(it) }
-    val canDelete = canDeleteWorkers(user.role)
+    val assignable = remember(user.role) {
+        assignableRolesFor(user.role).map { it to roleName(it) }
+    }
+    val canDelete = remember(user.role) {
+        canDeleteWorkers(user.role)
+    }
 
-    val filtered = visible.filter { p ->
-        fullName(p).contains(searchQuery, ignoreCase = true) ||
-            p.email.contains(searchQuery, ignoreCase = true) ||
-            p.shortId.contains(searchQuery, ignoreCase = true) ||
-            roleName(p.role).contains(searchQuery, ignoreCase = true)
+    val filtered = remember(visible, searchQuery) {
+        visible.filter { p ->
+            fullName(p).contains(searchQuery, ignoreCase = true) ||
+                p.email.contains(searchQuery, ignoreCase = true) ||
+                p.shortId.contains(searchQuery, ignoreCase = true) ||
+                roleName(p.role).contains(searchQuery, ignoreCase = true)
+        }
     }
     // Onay bekleyenler ayrı üst grup; onaylılar role göre 4 kategoriye ayrılır (İK, Mühendis, Formen, İşçi).
     // Hangi kategorilerin görüneceği zaten visiblePeopleFor ile yetkiye göre sınırlıdır.
-    val pending = filtered.filter { it.workspaceStatus == "pending" || it.role.isBlank() }
-    val approved = filtered.filter { !(it.workspaceStatus == "pending" || it.role.isBlank()) }
+    val pending = remember(filtered) {
+        filtered.filter { it.workspaceStatus == "pending" || it.role.isBlank() }
+    }
+    val approved = remember(filtered) {
+        filtered.filter { !(it.workspaceStatus == "pending" || it.role.isBlank()) }
+    }
     // Kategori sekmeleri (fişlerdeki sekme mantığı gibi): (varsa) Onay Bekleyen + yetkiye göre
     // görülebilen rol kategorileri. Bir sekmeye basınca yalnız o kategorideki kişiler listelenir.
-    val visibleRoleCats = listOf("hr", "engineer", "foreman", "worker").filter { roleRank(it) < roleRank(user.role) }
-    val tabs = buildList {
-        if (pending.isNotEmpty()) add("pending")
-        addAll(visibleRoleCats)
+    val visibleRoleCats = remember(user.role) {
+        listOf("hr", "engineer", "foreman", "worker").filter { roleRank(it) < roleRank(user.role) }
+    }
+    val tabs = remember(pending, visibleRoleCats) {
+        buildList {
+            if (pending.isNotEmpty()) add("pending")
+            addAll(visibleRoleCats)
+        }
     }
     var selectedCat by remember { mutableStateOf("") }
     val activeCat = if (selectedCat in tabs) selectedCat else (tabs.firstOrNull() ?: "")
-    val shown = when (activeCat) {
-        "pending" -> pending
-        "" -> emptyList()
-        else -> approved.filter { it.role == activeCat }
+    val shown = remember(activeCat, pending, approved) {
+        when (activeCat) {
+            "pending" -> pending
+            "" -> emptyList()
+            else -> approved.filter { it.role == activeCat }
+        }
     }
 
     Column(
