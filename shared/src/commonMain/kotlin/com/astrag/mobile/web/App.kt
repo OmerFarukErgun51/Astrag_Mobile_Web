@@ -123,16 +123,45 @@ fun App() {
 
         fun parseDateToMillis(dateStr: String): Long {
             return try {
-                val parts = dateStr.trim().split(".", "/")
-                val d = parts.getOrNull(0)?.toIntOrNull() ?: 1
-                val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
-                val y = parts.getOrNull(2)?.toIntOrNull() ?: 1970
-                val yearDiff = (y - 1970).toLong()
-                val monthDiff = (m - 1).toLong()
-                val dayDiff = (d - 1).toLong()
-                (yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 * 60 * 60 * 1000L
+                val clean = dateStr.trim()
+                if (clean.contains("-")) {
+                    val parts = clean.split("-")
+                    val y = parts.getOrNull(0)?.toIntOrNull() ?: 1970
+                    val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
+                    val d = parts.getOrNull(2)?.toIntOrNull() ?: 1
+                    val yearDiff = (y - 1970).toLong()
+                    val monthDiff = (m - 1).toLong()
+                    val dayDiff = (d - 1).toLong()
+                    (yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 * 60 * 60 * 1000L
+                } else {
+                    val parts = clean.split(".", "/")
+                    val d = parts.getOrNull(0)?.toIntOrNull() ?: 1
+                    val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
+                    val y = parts.getOrNull(2)?.toIntOrNull() ?: 1970
+                    val yearDiff = (y - 1970).toLong()
+                    val monthDiff = (m - 1).toLong()
+                    val dayDiff = (d - 1).toLong()
+                    (yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 * 60 * 60 * 1000L
+                }
             } catch (e: Exception) {
                 0L
+            }
+        }
+
+        fun formatFallbackDate(dateStr: String): String {
+            val clean = dateStr.trim()
+            return try {
+                if (clean.contains("-")) {
+                    val parts = clean.split("-")
+                    val y = parts.getOrNull(0) ?: ""
+                    val m = parts.getOrNull(1)?.padStart(2, '0') ?: ""
+                    val d = parts.getOrNull(2)?.padStart(2, '0') ?: ""
+                    if (y.isNotBlank() && m.isNotBlank() && d.isNotBlank()) "$d.$m.$y" else dateStr
+                } else {
+                    dateStr
+                }
+            } catch (e: Exception) {
+                dateStr
             }
         }
 
@@ -140,27 +169,32 @@ fun App() {
             return idStr.filter { it.isDigit() }.toIntOrNull() ?: 0
         }
 
+        val (curYr, curMo, curDy) = currentDate()
+        val todayStartMillis = parseDateToMillis("$curDy.$curMo.$curYr")
+        val todayEndMillis = todayStartMillis + 24 * 60 * 60 * 1000L
+
         val todayDateFormatted = run {
-            val (y, m, d) = currentDate()
-            val dd = d.toString().padStart(2, '0')
-            val mm = m.toString().padStart(2, '0')
-            "$dd.$mm.$y"
+            val dd = curDy.toString().padStart(2, '0')
+            val mm = curMo.toString().padStart(2, '0')
+            "$dd.$mm.$curYr"
         }
 
         // Fişler (Ödenmiş olanlar hariç)
         receipts.forEach { r ->
             if (!r.paid) {
                 val time = if (r.createdAt > 0L) r.createdAt else parseDateToMillis(r.date)
-                list.add(
-                    ActivityEvent(
-                        id = "receipt_${r.id}",
-                        kind = "receipt",
-                        message = "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)",
-                        timeMillis = time,
-                        actorEmail = r.uploaderEmail,
-                        dayKey = if (r.createdAt > 0L) formatTimestamp(r.createdAt) else r.date
+                if (time >= todayStartMillis && time < todayEndMillis) {
+                    list.add(
+                        ActivityEvent(
+                            id = "receipt_${r.id}",
+                            kind = "receipt",
+                            message = "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)",
+                            timeMillis = time,
+                            actorEmail = r.uploaderEmail,
+                            dayKey = if (r.createdAt > 0L) formatTimestamp(r.createdAt) else "${r.date} 00:00"
+                        )
                     )
-                )
+                }
             }
         }
 
@@ -177,16 +211,19 @@ fun App() {
                 else -> "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti"
             }
             val time = if (req.createdAt > 0L) req.createdAt else parseDateToMillis(req.startDate)
-            list.add(
-                ActivityEvent(
-                    id = "leave_${req.id}",
-                    kind = kind,
-                    message = message,
-                    timeMillis = time,
-                    actorEmail = if (req.status == "pending") req.workerEmail else req.decidedByEmail,
-                    dayKey = if (req.createdAt > 0L) formatTimestamp(req.createdAt) else req.startDate
+            if (time >= todayStartMillis && time < todayEndMillis) {
+                val fallbackFormatted = formatFallbackDate(req.startDate)
+                list.add(
+                    ActivityEvent(
+                        id = "leave_${req.id}",
+                        kind = kind,
+                        message = message,
+                        timeMillis = time,
+                        actorEmail = if (req.status == "pending") req.workerEmail else req.decidedByEmail,
+                        dayKey = if (req.createdAt > 0L) formatTimestamp(req.createdAt) else "$fallbackFormatted 00:00"
+                    )
                 )
-            )
+            }
         }
 
         // Kayıtlı Çalışanlar
@@ -197,7 +234,7 @@ fun App() {
                         id = "worker_new_${u.email}",
                         kind = "worker_new",
                         message = "${u.name} ${u.surname} sisteme kaydoldu (onay bekliyor)",
-                        timeMillis = 0L,
+                        timeMillis = todayStartMillis,
                         actorEmail = u.email,
                         dayKey = todayDateFormatted
                     )
@@ -208,7 +245,7 @@ fun App() {
                         id = "worker_approved_${u.email}",
                         kind = "worker_approved",
                         message = "${u.name} ${u.surname} onaylandı (${roleDisplayName(u.role, "tr")})",
-                        timeMillis = 1L,
+                        timeMillis = todayStartMillis + 1L,
                         actorEmail = "",
                         dayKey = todayDateFormatted
                     )
