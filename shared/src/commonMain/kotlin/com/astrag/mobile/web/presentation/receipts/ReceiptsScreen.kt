@@ -129,7 +129,7 @@ fun ReceiptsScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(filteredReceipts) { receipt ->
+                    items(filteredReceipts, key = { it.id }) { receipt ->
                         ReceiptCard(
                             receipt = receipt,
                             lang = lang,

@@ -160,7 +160,7 @@ fun LeavesScreen(
                         // Benim İzinlerim (yalnız kendi talebi olanlar — İK/mühendis; yöneticide boş).
                         if (myRequests.isNotEmpty()) {
                             item { LeaveSectionHeader(if (lang == "en") "My Leaves" else "Benim İzinlerim") }
-                            items(myRequests) { request ->
+                            items(myRequests, key = { it.id }) { request ->
                                 LeaveListCard(request, user.role, isOwn = true, lang,
                                     onApprove = { onApprove(request) },
                                     onReject = { rejectingRequest = request },
@@ -176,7 +176,7 @@ fun LeavesScreen(
                         }
                         if (teamPending.isNotEmpty()) {
                             item { LeaveSubHeader(if (lang == "en") "Pending" else "Onay Bekleyenler") }
-                            items(teamPending) { request ->
+                            items(teamPending, key = { it.id }) { request ->
                                 LeaveListCard(request, user.role, isOwn = false, lang,
                                     onApprove = { onApprove(request) },
                                     onReject = { rejectingRequest = request })
@@ -184,7 +184,7 @@ fun LeavesScreen(
                         }
                         if (teamApproved.isNotEmpty()) {
                             item { LeaveSubHeader(if (lang == "en") "Approved" else "Onaylananlar") }
-                            items(teamApproved) { request ->
+                            items(teamApproved, key = { it.id }) { request ->
                                 LeaveListCard(request, user.role, isOwn = false, lang,
                                     onApprove = { onApprove(request) },
                                     onReject = { rejectingRequest = request })
@@ -192,7 +192,7 @@ fun LeavesScreen(
                         }
                         if (teamRejected.isNotEmpty()) {
                             item { LeaveSubHeader(if (lang == "en") "Rejected" else "Reddedilenler") }
-                            items(teamRejected) { request ->
+                            items(teamRejected, key = { it.id }) { request ->
                                 LeaveListCard(request, user.role, isOwn = false, lang,
                                     onApprove = { onApprove(request) },
                                     onReject = { rejectingRequest = request })
@@ -200,7 +200,7 @@ fun LeavesScreen(
                         }
                     } else {
                         // İşçi/formen: sadece kendi izinleri, bölüm başlığı olmadan.
-                        items(filteredList) { request ->
+                        items(filteredList, key = { it.id }) { request ->
                             LeaveListCard(request, user.role, isOwn = true, lang,
                                 onApprove = { onApprove(request) },
                                 onReject = { rejectingRequest = request },

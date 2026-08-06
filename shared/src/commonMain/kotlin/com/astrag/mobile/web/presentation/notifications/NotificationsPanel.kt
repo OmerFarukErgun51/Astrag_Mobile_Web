@@ -153,14 +153,14 @@ fun NotificationsPanel(
                     ) {
                         if (leaveNotifs.isNotEmpty()) {
                             item { NotifCategoryHeader(Localization.t("İzinler", lang), Color(0xFFFFA726)) }
-                            items(leaveNotifs) { n ->
+                            items(leaveNotifs, key = { it.id }) { n ->
                                 NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
                                     onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
                             }
                         }
                         if (workerNotifs.isNotEmpty()) {
                             item { NotifCategoryHeader(Localization.t("Çalışanlar", lang), Color(0xFF26C6DA)) }
-                            items(workerNotifs) { n ->
+                            items(workerNotifs, key = { it.id }) { n ->
                                 NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
                                     onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
                             }

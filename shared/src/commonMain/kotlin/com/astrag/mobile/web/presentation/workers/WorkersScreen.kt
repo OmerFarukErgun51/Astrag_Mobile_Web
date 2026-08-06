@@ -149,7 +149,7 @@ fun WorkersScreen(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(shown) { person ->
+                items(shown, key = { it.email }) { person ->
                     PersonCard(person, lang, assignable, canDelete,
                         onApprove = { role -> onApprove(person, role) }, onDelete = { onDelete(person) })
                 }
