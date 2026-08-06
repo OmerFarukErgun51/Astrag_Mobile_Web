@@ -9,7 +9,7 @@ class ReceiptsRepository(
     // YALNIZ seçili ayın fişlerini (4 kategori) canlı dinler. monthFolder ör. "Temmuz_2026".
     val observeReceiptsForMonth: (monthFolder: String, onReceipts: (List<Receipt>) -> Unit) -> Unit,
     // category + monthFolder: Firestore yolu ve Storage foto yolu için gerekli.
-    val deleteReceipt: (id: String, category: String, monthFolder: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val deleteReceipt: (id: String, category: String, monthFolder: String, deleteStorage: Boolean, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Öde: ağır fotoğrafı Storage'dan siler (yer açılır), Firestore kaydını paid=true + photoPath="" yapar.
     // Küçük kayıt "Ödendi" olarak kalır (muhasebe izi).
     val payReceipt: (id: String, category: String, monthFolder: String, onDone: (Boolean, String?) -> Unit) -> Unit

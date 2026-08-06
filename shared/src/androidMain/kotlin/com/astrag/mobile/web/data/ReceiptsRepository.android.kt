@@ -133,7 +133,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     activeRegs.add(reg)
                 }
             },
-            deleteReceipt = { id, category, monthFolder, onDone ->
+            deleteReceipt = { id, category, monthFolder, deleteStorage, onDone ->
                 // Firestore belgesini anında sil (yerel veritabanında hemen kaybolur, çevrimdışı-dostu!)
                 receiptDoc(db, category, monthFolder, id).delete()
                     .addOnCompleteListener { task ->
@@ -144,10 +144,12 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                         }
                     }
                 
-                // Storage'daki resmi arka planda silmeyi dene
-                FirebaseStorage.getInstance().reference
-                    .child(receiptStoragePath(category, monthFolder, id))
-                    .delete()
+                // Eğer deleteStorage true ise resmi Storage'dan da arka planda sil
+                if (deleteStorage) {
+                    FirebaseStorage.getInstance().reference
+                        .child(receiptStoragePath(category, monthFolder, id))
+                        .delete()
+                }
             },
             payReceipt = { id, category, monthFolder, onDone ->
                 // Firestore belgesini anında güncelle (çevrimdışı-dostu)

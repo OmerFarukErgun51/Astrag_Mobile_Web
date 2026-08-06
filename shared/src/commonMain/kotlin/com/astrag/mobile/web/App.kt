@@ -575,12 +575,27 @@ fun App() {
                                         pushActivity("receipt", "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)", currentUser!!.email)
                                     },
                                     onUpdateReceipt = { u ->
+                                        val original = receipts.firstOrNull { it.id == u.id }
                                         receipts = receipts.map { if (it.id == u.id) u else it }
+                                        
+                                        if (original != null) {
+                                            val oldFolder = receiptMonthFolder(original.date)
+                                            val newFolder = receiptMonthFolder(u.date)
+                                            if (original.category != u.category || oldFolder != newFolder) {
+                                                // Kategori veya tarih klasörü değişti! Eski dökümanı sil (Storage dosyası korunur).
+                                                receiptsRepo.deleteReceipt(original.id, original.category, oldFolder, false) { _, _ -> }
+                                                
+                                                // Eğer yeni tarih o an dinlediğimiz ay klasörünün dışındaysa yerel listeden çıkar
+                                                if (newFolder != selReceiptMonthFolder) {
+                                                    receipts = receipts.filterNot { it.id == u.id }
+                                                }
+                                            }
+                                        }
                                         receiptsRepo.saveReceipt(u) { _, _ -> }
                                     },
                                     onDeleteReceipt = { r ->
                                         receipts = receipts.filterNot { it.id == r.id }
-                                        receiptsRepo.deleteReceipt(r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
+                                        receiptsRepo.deleteReceipt(r.id, r.category, receiptMonthFolder(r.date), true) { _, _ -> }
                                     },
                                     // Öde: anında uygulamada "Ödendi" yap (foto yolu temizlenir), arka planda Storage foto silinir + Firestore paid=true.
                                     onPayReceipt = { r ->
