@@ -20,13 +20,6 @@ kotlin {
     //     }
     // }
 
-    // Web (Compose for Web / WebAssembly) — Windows'ta derlenir; iPhone dahil tarayıcıda çalışır.
-    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
-    wasmJs {
-        browser()
-        binaries.executable()
-    }
-
     android {
        namespace = "com.astrag.mobile.web.shared"
        compileSdk = libs.versions.android.compileSdk.get().toInt()

@@ -67,6 +67,9 @@ fun App() {
     var currentUser by remember { mutableStateOf<User?>(null) }
     // Kayıt olan tüm kişiler artık Firestore 'users' koleksiyonunda tutulur; canlı dinlenir.
     var registeredUsers by remember { mutableStateOf<List<User>>(emptyList()) }
+    // Kullanıcı listesi buluttan İLK kez gelene kadar giriş/kayıt kararı verilmez.
+    // "Henüz yüklenmedi" ile "gerçekten boş"u ayırır; boş pencere kaynaklı rol/giriş hatalarını önler.
+    var usersLoaded by remember { mutableStateOf(false) }
     val usersRepo = rememberUsersRepository()
     val leavesRepo = rememberLeavesRepository()
     val receiptsRepo = rememberReceiptsRepository()
@@ -81,7 +84,7 @@ fun App() {
     val selReceiptMonthFolder = receiptMonthFolder(selReceiptYear, selReceiptMonth)
 
     LaunchedEffect(Unit) {
-        usersRepo.observeUsers { registeredUsers = it }
+        usersRepo.observeUsers { registeredUsers = it; usersLoaded = true }
         leavesRepo.observeLeaves { leaveRequests = it }
     }
     LaunchedEffect(selReceiptMonthFolder) {
@@ -146,11 +149,24 @@ fun App() {
             color = MaterialTheme.colorScheme.background
         ) {
             if (currentUser == null) {
-                LoginScreen(
+                if (!usersLoaded) {
+                    // Bulut kullanıcı listesi İLK kez gelene kadar bekle. Aksi halde boş liste,
+                    // kayıtlı kullanıcıyı yanlışlıkla kayıt/kurucu akışına düşürür (rol kayması).
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else LoginScreen(
                     registeredUsers = registeredUsers,
+                    // Girişte bulut doğrulaması: bellekteki liste bayat olabilir (ör. kendi hesabını
+                    // silen kullanıcı). Kaydı gerçekten silinmişse eşleşme bulunmasın → onay bekler.
+                    lookupUser = { email, onResult -> usersRepo.getUser(email, onResult) },
                     onRegister = { user ->
                         // İlk kaydolan kişi kurucu = otomatik onaylı yönetici; sonrakiler onay bekler.
-                        val isFounder = registeredUsers.isEmpty()
+                        // Güvenlik: zaten kayıtlı bir e-posta veya sistemde bir yönetici varsa
+                        // ASLA kurucu (yönetici) atama — bu, rol kaymasını (İK→yönetici) engeller.
+                        val alreadyRegistered = registeredUsers.any { it.email.equals(user.email, ignoreCase = true) }
+                        val hasManager = registeredUsers.any { it.role == "manager" }
+                        val isFounder = registeredUsers.isEmpty() && !alreadyRegistered && !hasManager
                         val toSave = if (isFounder)
                             user.copy(role = "manager", workspaceStatus = "approved")
                         else
@@ -649,11 +665,20 @@ fun App() {
                                     },
                                     onDeleteAccount = { onResult ->
                                         val cu = currentUser
+                                        val managerCount = registeredUsers.count { it.role == "manager" }
                                         if (cu == null) {
                                             onResult(false, "Oturum açık değil.")
+                                        } else if (cu.role == "manager" && managerCount <= 1) {
+                                            // Tek yönetici kendini silemez: sistem yöneticisiz kalmasın.
+                                            // Önce başka birine yöneticilik verilmeli.
+                                            onResult(false, "Sistemdeki tek yöneticisin; hesabını silemezsin. Önce başka bir kullanıcıya yöneticilik ver.")
                                         } else {
                                             usersRepo.deleteUser(cu.email) { ok, msg ->
                                                 if (ok) {
+                                                    // Bellekteki listeden de çıkar: bayat kayıtla tekrar
+                                                    // giriş yapıp onaysız içeri girmeyi önler.
+                                                    registeredUsers = registeredUsers
+                                                        .filterNot { it.email.equals(cu.email, ignoreCase = true) }
                                                     currentUser = null
                                                     activeTab = ScreenTab.DASHBOARD
                                                 }

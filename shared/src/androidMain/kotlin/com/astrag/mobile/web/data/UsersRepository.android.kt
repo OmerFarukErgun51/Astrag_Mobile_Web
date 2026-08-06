@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.User
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.text.SimpleDateFormat
@@ -12,6 +13,40 @@ import java.util.Locale
 private const val USERS = "users"
 
 private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr"))
+
+/**
+ * Kayıt tarihini DAYANIKLI okur:
+ *  - Timestamp (çözülmüş ya da bekleyen yazımda ESTIMATE ile tahmini) → biçimlenir.
+ *  - Alan String olarak saklanmışsa (eski kayıtlar) → doğrudan kullanılır.
+ *  - Hiç yoksa → "".
+ * Not: getTimestamp yalnız Timestamp tipini okur; String ise null döner → getString'e düşeriz.
+ */
+private fun readCreatedAt(doc: DocumentSnapshot): String {
+    doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        ?.toDate()?.let { return dateFormat.format(it) }
+    return doc.getString("createdAt") ?: ""
+}
+
+/** Firestore dokümanını User'a çevirir (yoksa null). saveUser'daki alan adlarıyla birebir. */
+private fun docToUser(doc: DocumentSnapshot): User? {
+    if (!doc.exists()) return null
+    val email = doc.getString("email") ?: return null
+    val createdStr = readCreatedAt(doc)
+    return User(
+        username = email.substringBefore("@"),
+        email = email,
+        name = doc.getString("name") ?: "",
+        surname = doc.getString("surname") ?: "",
+        role = doc.getString("role") ?: "",
+        phone = doc.getString("phone") ?: "",
+        hireDate = "",
+        dailyWage = 0.0,
+        workspaceStatus = doc.getString("status"),
+        uid = doc.getString("uid") ?: "",
+        shortId = doc.getString("shortId") ?: "",
+        createdAt = createdStr
+    )
+}
 
 @Composable
 actual fun rememberUsersRepository(): UsersRepository {
@@ -39,29 +74,13 @@ actual fun rememberUsersRepository(): UsersRepository {
             },
             observeUsers = { onUsers ->
                 db.collection(USERS).addSnapshotListener { snapshot, error ->
+                    // Geçici hata/null'da listeyi SİLME: son bilinen durumu koru.
+                    // Aksi halde boş liste, kayıtlı kullanıcıları "yok" sanıp giriş yerine
+                    // kayda yönlendirir ve kurucu mantığını yanlışlıkla tetikler.
                     if (error != null || snapshot == null) {
-                        onUsers(emptyList())
                         return@addSnapshotListener
                     }
-                    val list = snapshot.documents.mapNotNull { doc ->
-                        val email = doc.getString("email") ?: return@mapNotNull null
-                        val createdStr = doc.getTimestamp("createdAt")?.toDate()
-                            ?.let { dateFormat.format(it) } ?: ""
-                        User(
-                            username = email.substringBefore("@"),
-                            email = email,
-                            name = doc.getString("name") ?: "",
-                            surname = doc.getString("surname") ?: "",
-                            role = doc.getString("role") ?: "",
-                            phone = doc.getString("phone") ?: "",
-                            hireDate = "",
-                            dailyWage = 0.0,
-                            workspaceStatus = doc.getString("status"),
-                            uid = doc.getString("uid") ?: "",
-                            shortId = doc.getString("shortId") ?: "",
-                            createdAt = createdStr
-                        )
-                    }
+                    val list = snapshot.documents.mapNotNull { doc -> docToUser(doc) }
                     onUsers(list)
                 }
             },
@@ -93,6 +112,11 @@ actual fun rememberUsersRepository(): UsersRepository {
                         }
                     }
                     .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+            getUser = { email, onResult ->
+                db.collection(USERS).document(email.lowercase()).get()
+                    .addOnSuccessListener { doc -> onResult(docToUser(doc), null) }
+                    .addOnFailureListener { e -> onResult(null, e.message ?: "read_failed") }
             },
             migrateUser = { oldEmail, newUser, onDone ->
                 val oldId = oldEmail.lowercase()

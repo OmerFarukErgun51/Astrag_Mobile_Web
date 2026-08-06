@@ -57,6 +57,9 @@ private fun generateShortId(): String {
 @Composable
 fun LoginScreen(
     registeredUsers: List<User>,
+    // Girişte bulut doğrulaması (bayat listeye güvenme). onResult(user, error):
+    // error==null&&user!=null → var; error==null&&user==null → yok; error!=null → okuma başarısız.
+    lookupUser: (email: String, onResult: (User?, String?) -> Unit) -> Unit,
     onRegister: (User) -> Unit,
     onLoginSuccess: (User) -> Unit
 ) {
@@ -136,6 +139,7 @@ fun LoginScreen(
             } else {
                 GoogleButton(
                     registeredUsers = registeredUsers,
+                    lookupUser = lookupUser,
                     onLoginSuccess = onLoginSuccess,
                     onNeedRegister = { email, firstName, lastName ->
                         prefillEmail = email
@@ -230,6 +234,7 @@ private fun LoginBackdrop() {
 @Composable
 private fun GoogleButton(
     registeredUsers: List<User>,
+    lookupUser: (email: String, onResult: (User?, String?) -> Unit) -> Unit,
     onLoginSuccess: (User) -> Unit,
     onNeedRegister: (email: String, firstName: String, lastName: String) -> Unit
 ) {
@@ -237,20 +242,30 @@ private fun GoogleButton(
     var isLoading by remember { mutableStateOf(false) }
 
     val googleAuth = rememberGoogleAuthClient { authUser, error ->
-        isLoading = false
         when {
-            error != null -> errorMessage = error
+            error != null -> { isLoading = false; errorMessage = error }
             authUser != null -> {
-                val match = registeredUsers.firstOrNull {
-                    it.email.equals(authUser.email, ignoreCase = true)
-                }
-                if (match != null) {
-                    onLoginSuccess(match)
-                } else {
-                    val parts = authUser.displayName.trim().split(" ")
-                    val firstName = parts.firstOrNull() ?: ""
-                    val lastName = if (parts.size > 1) parts.drop(1).joinToString(" ") else ""
-                    onNeedRegister(authUser.email, firstName, lastName)
+                val parts = authUser.displayName.trim().split(" ")
+                val firstName = parts.firstOrNull() ?: ""
+                val lastName = if (parts.size > 1) parts.drop(1).joinToString(" ") else ""
+                // Giriş kararını BELLEKTEKİ listeye değil, buluttan TAZE okumaya dayandır.
+                // Böylece kendi hesabını silen kullanıcı, bayat kayıtla eşleşip onaysız giremez.
+                lookupUser(authUser.email) { fresh, readError ->
+                    isLoading = false
+                    when {
+                        // Okuma başarısız (ör. çevrimdışı): bilinen listeye düş.
+                        readError != null -> {
+                            val match = registeredUsers.firstOrNull {
+                                it.email.equals(authUser.email, ignoreCase = true)
+                            }
+                            if (match != null) onLoginSuccess(match)
+                            else onNeedRegister(authUser.email, firstName, lastName)
+                        }
+                        // Bulutta kayıt var → giriş.
+                        fresh != null -> onLoginSuccess(fresh)
+                        // Bulutta kayıt yok (silinmiş/hiç yok) → kaydol (onay bekler).
+                        else -> onNeedRegister(authUser.email, firstName, lastName)
+                    }
                 }
             }
         }

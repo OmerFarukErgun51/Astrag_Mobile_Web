@@ -47,10 +47,15 @@ fun parseReceiptText(raw: String, currentYear: Int = DEFAULT_RECEIPT_YEAR): Rece
     val amountRegex = Regex("""\d{1,3}(?:[.\s]\d{3})*[.,]\d{2}""")
     // "İşlem bedeli / KDV / ara toplam" gibi ara satırları toplam sanmayı önle
     val excludeWords = listOf("ARA TOPLAM", "İŞLEM", "IŞLEM", "ISLEM", "BEDEL", "KDV")
-    val totalKeywords = listOf("GENEL TOPLAM", "TOPLAM", "ÖDENECEK", "ODENECEK", "TOTAL")
+    
+    // Yüksek ve düşük öncelikli anahtar kelimeler
+    val highPriorityKeywords = listOf("GENEL TOPLAM", "TOPLAM", "ÖDENECEK", "ODENECEK", "TOTAL")
+    val lowPriorityKeywords = listOf("TOP.", "TOP", "TL", "TRY", "KKARTI", "K.KARTI", "NAKİT", "NAKIT", "NET TUTAR")
 
     var amount: Double? = null
-    for (kw in totalKeywords) {
+    
+    // 1. Aşama: Yüksek öncelikli kelimeleri ara
+    for (kw in highPriorityKeywords) {
         val line = lines.lastOrNull { l ->
             val u = l.uppercase()
             u.contains(kw) && excludeWords.none { u.contains(it) }
@@ -60,7 +65,22 @@ fun parseReceiptText(raw: String, currentYear: Int = DEFAULT_RECEIPT_YEAR): Rece
             if (v != null) { amount = v; break }
         }
     }
-    // Bulunamazsa: tüm metindeki en büyük para benzeri sayıyı al (genelde toplamdır)
+    
+    // 2. Aşama: Bulunamadıysa düşük öncelikli kelimeleri ara (boşlukları ve noktaları temizleyerek kontrol et)
+    if (amount == null) {
+        for (kw in lowPriorityKeywords) {
+            val line = lines.lastOrNull { l ->
+                val u = l.uppercase().replace(" ", "").replace(".", "")
+                u.contains(kw.replace(" ", "").replace(".", "")) && excludeWords.none { u.contains(it) }
+            }
+            if (line != null) {
+                val v = amountRegex.findAll(line).lastOrNull()?.value?.let { normalizeAmount(it) }
+                if (v != null) { amount = v; break }
+            }
+        }
+    }
+
+    // 3. Aşama: Hala bulunamadıysa metindeki en büyük para benzeri sayıyı al
     if (amount == null) {
         amount = amountRegex.findAll(raw)
             .mapNotNull { normalizeAmount(it.value) }
@@ -68,16 +88,22 @@ fun parseReceiptText(raw: String, currentYear: Int = DEFAULT_RECEIPT_YEAR): Rece
     }
 
     // --- TARIH --- Önce "TARİH" içeren satırı, olmazsa tüm metni tara.
-    // Yalnızca MAKUL (güncel yıla yakın, ay/gün geçerli) tarih kabul edilir; aksi halde null.
     val dateKeywords = listOf("TARİH", "TARIH", "DATE")
     val dateLine = lines.firstOrNull { l -> dateKeywords.any { l.uppercase().contains(it) } }
     val date = normalizeReceiptDate(dateLine ?: "", currentYear) ?: normalizeReceiptDate(raw, currentYear)
 
-    // --- İŞLETME (İSİM) --- Yalnızca net okunan, RAKAM İÇERMEYEN bir isim satırı doldurulur
-    // (fişin üstündeki ilk temiz satır). Okunamıyorsa null döner ve isim elle girilir.
-    // Böylece hem net fotoğraflarda isim yazılır hem de sayı asla isim alanına düşmez.
+    // --- İŞLETME (İSİM) --- Yalnızca net okunan gürültüsüz satırlar işletme adı olarak atanır
+    val noiseWords = listOf(
+        "TARIH", "TARİH", "SAAT", "FİŞ", "FIS", "NO", "KDV", "VKN", "TCK", 
+        "TOPLAM", "MALI", "MALİ", "GELIR", "GELİR", "TEL", "FAX", "GSM", 
+        "ADRES", "VERGI", "VERGİ", "MÜŞTERİ", "MUSTERI", "TÜRKİYE", "TURKIYE",
+        "İDARESİ", "IDARESI", "BAKANLIĞI", "BAKANLIGI", "MÜDÜRLÜĞÜ", "MUDURLUGU"
+    )
     val vendor = lines.firstOrNull { l ->
-        l.length in 3..40 && l.none { it.isDigit() } && l.count { it.isLetter() } >= 3
+        l.length in 3..40 && 
+        l.none { it.isDigit() } && 
+        l.count { it.isLetter() } >= 3 &&
+        noiseWords.none { l.uppercase().contains(it) }
     }
 
     return ReceiptOcrResult(vendor = vendor, date = date, amount = amount, rawText = raw)
@@ -85,22 +111,14 @@ fun parseReceiptText(raw: String, currentYear: Int = DEFAULT_RECEIPT_YEAR): Rece
 
 /**
  * Metinden MAKUL bir tarih ayıklar ve "gg.AA.yyyy" olarak normalize eder.
- * Desteklenen biçimler: dd.MM.yyyy, d/M/yy, dd-MM-yyyy (gün önce) ve yyyy-MM-dd (yıl önce).
- *
- * Katı kurallar (sahte tarih üretimini önlemek için):
- *  - Ayıraç YALNIZCA `.`, `/`, `-` — BOŞLUK KABUL EDİLMEZ. Böylece fişteki alakasız
- *    rakamlar (fiş no, adet, saat vb.) boşlukla birleşip uydurma tarih oluşturamaz.
- *  - Ay 1-12, gün 1-31 olmalı.
- *  - Yıl [currentYear-1 .. currentYear+1] aralığında olmalı (güncel yıla yakın).
- *
- * Uygun tarih yoksa null döner; çağıran taraf kullanıcıdan elle giriş ister.
+ * Tarih işaretlerinin etrafında oluşabilecek gereksiz boşlukları (\s*) tolere eder.
  */
 fun normalizeReceiptDate(text: String, currentYear: Int): String? {
     if (text.isBlank()) return null
     val range = (currentYear - 1)..(currentYear + 1)
 
     // Yıl önce: yyyy-MM-dd
-    Regex("""(\d{4})[./\-](\d{1,2})[./\-](\d{1,2})""").findAll(text).forEach { m ->
+    Regex("""(\d{4})\s*[./\-]\s*(\d{1,2})\s*[./\-]\s*(\d{1,2})""").findAll(text).forEach { m ->
         val y = m.groupValues[1].toIntOrNull() ?: return@forEach
         val mo = m.groupValues[2].toIntOrNull() ?: return@forEach
         val d = m.groupValues[3].toIntOrNull() ?: return@forEach
@@ -108,7 +126,7 @@ fun normalizeReceiptDate(text: String, currentYear: Int): String? {
     }
 
     // Gün önce: dd.MM.yyyy veya dd.MM.yy
-    Regex("""(\d{1,2})[./\-](\d{1,2})[./\-](\d{2,4})""").findAll(text).forEach { m ->
+    Regex("""(\d{1,2})\s*[./\-]\s*(\d{1,2})\s*[./\-]\s*(\d{2,4})""").findAll(text).forEach { m ->
         val d = m.groupValues[1].toIntOrNull() ?: return@forEach
         val mo = m.groupValues[2].toIntOrNull() ?: return@forEach
         var y = m.groupValues[3].toIntOrNull() ?: return@forEach
