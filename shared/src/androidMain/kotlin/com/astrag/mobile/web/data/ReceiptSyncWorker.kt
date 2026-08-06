@@ -12,6 +12,7 @@ import com.google.firebase.storage.FirebaseStorage
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.tasks.await
+import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
 
 class ReceiptSyncWorker(
     appContext: Context,
@@ -37,8 +38,7 @@ class ReceiptSyncWorker(
             // 1. Sıkıştırma işlemi
             val compressedBytes = compressImageToBytes(photoPath) ?: file.readBytes()
             
-            val parts = date.split(".")
-            val monthFolder = if (parts.size >= 3) "${parts[1]}_${parts[2]}" else "diger"
+            val monthFolder = receiptMonthFolder(date)
             val storagePath = "receipts/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
             
             // 2. Firebase Storage'a yükle
