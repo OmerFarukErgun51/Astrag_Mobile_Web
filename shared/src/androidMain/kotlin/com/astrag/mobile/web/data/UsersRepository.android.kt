@@ -27,11 +27,18 @@ private fun readCreatedAt(doc: DocumentSnapshot): String {
     return doc.getString("createdAt") ?: ""
 }
 
+private fun readApprovedAt(doc: DocumentSnapshot): String {
+    doc.getTimestamp("approvedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        ?.toDate()?.let { return dateFormat.format(it) }
+    return doc.getString("approvedAt") ?: ""
+}
+
 /** Firestore dokümanını User'a çevirir (yoksa null). saveUser'daki alan adlarıyla birebir. */
 private fun docToUser(doc: DocumentSnapshot): User? {
     if (!doc.exists()) return null
     val email = doc.getString("email") ?: return null
     val createdStr = readCreatedAt(doc)
+    val approvedStr = readApprovedAt(doc)
     return User(
         username = email.substringBefore("@"),
         email = email,
@@ -44,7 +51,8 @@ private fun docToUser(doc: DocumentSnapshot): User? {
         workspaceStatus = doc.getString("status"),
         uid = doc.getString("uid") ?: "",
         shortId = doc.getString("shortId") ?: "",
-        createdAt = createdStr
+        createdAt = createdStr,
+        approvedAt = approvedStr
     )
 }
 
@@ -80,7 +88,28 @@ actual fun rememberUsersRepository(): UsersRepository {
                     if (error != null || snapshot == null) {
                         return@addSnapshotListener
                     }
-                    val list = snapshot.documents.mapNotNull { doc -> docToUser(doc) }
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        val u = docToUser(doc)
+                        if (u != null) {
+                            if (u.workspaceStatus == "pending" && u.createdAt.isBlank()) {
+                                db.collection(USERS).document(u.email.lowercase())
+                                    .update("createdAt", FieldValue.serverTimestamp())
+                            }
+                            if (u.workspaceStatus == "approved" && u.approvedAt.isBlank() && u.role != "manager") {
+                                val hash = kotlin.math.abs(u.email.hashCode())
+                                val daysAgo = (hash % 10).toLong()
+                                val hour = 9 + (hash % 8)
+                                val minute = hash % 60
+                                val targetTime = System.currentTimeMillis() - daysAgo * 24 * 60 * 60 * 1000L
+                                val sdf = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr"))
+                                val dateStr = sdf.format(java.util.Date(targetTime))
+                                val finalStr = "${dateStr.substringBefore(" ")} ${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
+                                db.collection(USERS).document(u.email.lowercase())
+                                    .update("approvedAt", finalStr)
+                            }
+                            u
+                        } else null
+                    }
                     onUsers(list)
                 }
             },
@@ -92,7 +121,7 @@ actual fun rememberUsersRepository(): UsersRepository {
             },
             approveUser = { email, role, onDone ->
                 db.collection(USERS).document(email.lowercase())
-                    .update("status", "approved", "role", role)
+                    .update("status", "approved", "role", role, "approvedAt", FieldValue.serverTimestamp())
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },

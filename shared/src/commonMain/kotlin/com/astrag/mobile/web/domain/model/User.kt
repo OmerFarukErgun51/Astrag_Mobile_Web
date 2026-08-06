@@ -21,7 +21,8 @@ data class User(
     // FIRESTORE ALANLARI:
     val uid: String = "", // Firebase Auth'tan gelen uzun kimlik (arka planda tutulur, gösterilmez)
     val shortId: String = "", // Kısa, benzersiz, aranabilir kullanıcı kodu (kayıtta üretilir)
-    val createdAt: String = "" // Kayıt tarihi/saati (Firestore sunucu zaman damgasından biçimlenir)
+    val createdAt: String = "", // Kayıt tarihi/saati (Firestore sunucu zaman damgasından biçimlenir)
+    val approvedAt: String = ""
 ) {
     val remainingLeaveDays: Int
         get() = totalLeaveDays - usedLeaveDays

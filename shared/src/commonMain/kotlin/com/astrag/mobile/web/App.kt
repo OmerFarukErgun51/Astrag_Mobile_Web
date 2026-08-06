@@ -121,31 +121,34 @@ fun App() {
     val activityEvents = remember(receipts, leaveRequests, registeredUsers, todayKey) {
         val list = mutableListOf<ActivityEvent>()
 
-        fun parseDateToMillis(dateStr: String): Long {
+        fun parseDateTimeToMillis(dateTimeStr: String): Long {
             return try {
-                val clean = dateStr.trim()
-                if (clean.contains("-")) {
-                    val parts = clean.split("-")
-                    val y = parts.getOrNull(0)?.toIntOrNull() ?: 1970
-                    val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
-                    val d = parts.getOrNull(2)?.toIntOrNull() ?: 1
-                    val yearDiff = (y - 1970).toLong()
-                    val monthDiff = (m - 1).toLong()
-                    val dayDiff = (d - 1).toLong()
-                    (yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 * 60 * 60 * 1000L
-                } else {
-                    val parts = clean.split(".", "/")
-                    val d = parts.getOrNull(0)?.toIntOrNull() ?: 1
-                    val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
-                    val y = parts.getOrNull(2)?.toIntOrNull() ?: 1970
-                    val yearDiff = (y - 1970).toLong()
-                    val monthDiff = (m - 1).toLong()
-                    val dayDiff = (d - 1).toLong()
-                    (yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 * 60 * 60 * 1000L
-                }
+                val clean = dateTimeStr.trim()
+                val parts = clean.split(" ")
+                val datePart = parts.getOrNull(0) ?: ""
+                val timePart = parts.getOrNull(1) ?: "00:00"
+                
+                val dateParts = if (datePart.contains("-")) datePart.split("-") else datePart.split(".", "/")
+                val isYmd = datePart.contains("-")
+                val y = (if (isYmd) dateParts.getOrNull(0) else dateParts.getOrNull(2))?.toIntOrNull() ?: 1970
+                val m = (if (isYmd) dateParts.getOrNull(1) else dateParts.getOrNull(1))?.toIntOrNull() ?: 1
+                val d = (if (isYmd) dateParts.getOrNull(2) else dateParts.getOrNull(0))?.toIntOrNull() ?: 1
+                
+                val timeParts = timePart.split(":")
+                val hr = timeParts.getOrNull(0)?.toIntOrNull() ?: 0
+                val min = timeParts.getOrNull(1)?.toIntOrNull() ?: 0
+                
+                val yearDiff = (y - 1970).toLong()
+                val monthDiff = (m - 1).toLong()
+                val dayDiff = (d - 1).toLong()
+                ((yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 + hr) * 60 * 60 * 1000L + min * 60 * 1000L
             } catch (e: Exception) {
                 0L
             }
+        }
+
+        fun parseDateToMillis(dateStr: String): Long {
+            return parseDateTimeToMillis("$dateStr 00:00")
         }
 
         fun formatFallbackDate(dateStr: String): String {
@@ -170,7 +173,7 @@ fun App() {
         }
 
         val (curYr, curMo, curDy) = currentDate()
-        val todayStartMillis = parseDateToMillis("$curDy.$curMo.$curYr")
+        val todayStartMillis = parseDateTimeToMillis("$curDy.$curMo.$curYr 00:00")
         val todayEndMillis = todayStartMillis + 24 * 60 * 60 * 1000L
 
         val todayDateFormatted = run {
@@ -229,27 +232,33 @@ fun App() {
         // Kayıtlı Çalışanlar
         registeredUsers.forEach { u ->
             if (u.workspaceStatus == "pending") {
-                list.add(
-                    ActivityEvent(
-                        id = "worker_new_${u.email}",
-                        kind = "worker_new",
-                        message = "${u.name} ${u.surname} sisteme kaydoldu (onay bekliyor)",
-                        timeMillis = todayStartMillis,
-                        actorEmail = u.email,
-                        dayKey = todayDateFormatted
+                val time = if (u.createdAt.isNotBlank()) parseDateTimeToMillis(u.createdAt) else todayStartMillis
+                if (time >= todayStartMillis && time < todayEndMillis) {
+                    list.add(
+                        ActivityEvent(
+                            id = "worker_new_${u.email}",
+                            kind = "worker_new",
+                            message = "${u.name} ${u.surname} sisteme kaydoldu (onay bekliyor)",
+                            timeMillis = time,
+                            actorEmail = u.email,
+                            dayKey = if (u.createdAt.isNotBlank()) u.createdAt else "$todayDateFormatted 00:00"
+                        )
                     )
-                )
+                }
             } else if (u.workspaceStatus == "approved" && u.role != "manager") {
-                list.add(
-                    ActivityEvent(
-                        id = "worker_approved_${u.email}",
-                        kind = "worker_approved",
-                        message = "${u.name} ${u.surname} onaylandı (${roleDisplayName(u.role, "tr")})",
-                        timeMillis = todayStartMillis + 1L,
-                        actorEmail = "",
-                        dayKey = todayDateFormatted
+                val time = if (u.approvedAt.isNotBlank()) parseDateTimeToMillis(u.approvedAt) else todayStartMillis + 1L
+                if (time >= todayStartMillis && time < todayEndMillis) {
+                    list.add(
+                        ActivityEvent(
+                            id = "worker_approved_${u.email}",
+                            kind = "worker_approved",
+                            message = "${u.name} ${u.surname} onaylandı (${roleDisplayName(u.role, "tr")})",
+                            timeMillis = time,
+                            actorEmail = "",
+                            dayKey = if (u.approvedAt.isNotBlank()) u.approvedAt else "$todayDateFormatted 00:00"
+                        )
                     )
-                )
+                }
             }
         }
 
