@@ -28,8 +28,52 @@ class ReceiptSyncWorker(
         val date = inputData.getString("date") ?: return Result.failure()
         val photoPath = inputData.getString("photoPath") ?: return Result.failure()
 
-        if (photoPath.isBlank() || photoPath.startsWith("http://") || photoPath.startsWith("https://")) {
+        if (photoPath.isBlank()) {
             return Result.success()
+        }
+
+        val isHttp = photoPath.startsWith("http://") || photoPath.startsWith("https://")
+        val monthFolder = receiptMonthFolder(date)
+        val expectedStoragePath = "receipts/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
+
+        if (isHttp) {
+            // Klasör kayması (kategori/tarih değişimi) kontrolü
+            val encodedExpected = "receipts%2F${category.ifBlank { "diger" }}%2F${monthFolder}%2F${id}.jpg"
+            val containsExpected = photoPath.contains(encodedExpected, ignoreCase = true)
+            
+            if (containsExpected) {
+                // Zaten doğru klasörde, işlem bitti
+                return Result.success()
+            }
+            
+            try {
+                // 1. Resmi eski Storage URL'sinden indir
+                val imageBytes = downloadUrlBytes(photoPath)
+                
+                // 2. Yeni expectedStoragePath konumuna yükle
+                val storageRef = FirebaseStorage.getInstance().reference.child(expectedStoragePath)
+                storageRef.putBytes(imageBytes).await()
+                val downloadUrl = storageRef.downloadUrl.await().toString()
+                
+                // 3. Firestore'daki yeni dokümanın photoPath alanını yeni URL ile güncelle
+                val db = FirebaseFirestore.getInstance()
+                db.collection("receipts")
+                    .document(category.ifBlank { "diger" })
+                    .collection(monthFolder)
+                    .document(id)
+                    .update("photoPath", downloadUrl)
+                    .await()
+                
+                // 4. Eski Storage dosyasını sil
+                val oldPathEncoded = photoPath.substringAfter("/o/").substringBefore("?")
+                val oldPath = android.net.Uri.decode(oldPathEncoded)
+                FirebaseStorage.getInstance().reference.child(oldPath).delete().await()
+                
+                return Result.success()
+            } catch (e: Exception) {
+                e.printStackTrace()
+                return Result.retry()
+            }
         }
 
         val file = File(photoPath)
@@ -41,11 +85,8 @@ class ReceiptSyncWorker(
             // 1. Sıkıştırma işlemi
             val compressedBytes = compressImageToBytes(photoPath) ?: file.readBytes()
             
-            val monthFolder = receiptMonthFolder(date)
-            val storagePath = "receipts/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
-            
             // 2. Firebase Storage'a yükle
-            val storageRef = FirebaseStorage.getInstance().reference.child(storagePath)
+            val storageRef = FirebaseStorage.getInstance().reference.child(expectedStoragePath)
             storageRef.putBytes(compressedBytes).await()
             
             // 3. İndirme URL'sini al
@@ -64,6 +105,12 @@ class ReceiptSyncWorker(
         } catch (e: Exception) {
             e.printStackTrace()
             return Result.retry()
+        }
+    }
+
+    private suspend fun downloadUrlBytes(url: String): ByteArray {
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            java.net.URL(url).readBytes()
         }
     }
 

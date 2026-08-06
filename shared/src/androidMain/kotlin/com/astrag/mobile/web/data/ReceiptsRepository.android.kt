@@ -89,7 +89,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 // Arayüze anında yanıt vermek için onDone callback'ini hemen tetikliyoruz (offline-safe)
                 onDone(true, null)
 
-                if (isLocal) {
+                if (receipt.photoPath.isNotBlank()) {
                     val workManager = WorkManager.getInstance(context)
                     val syncData = workDataOf(
                         "id" to receipt.id,
