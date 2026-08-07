@@ -97,24 +97,37 @@ fun App() {
     var selReceiptMonth by remember { mutableStateOf(initialDate.second) }
     val selReceiptMonthFolder = receiptMonthFolder(selReceiptYear, selReceiptMonth)
 
+    // Global dinleyiciler: giriş / kurucu tespiti / şantiye listesi.
     LaunchedEffect(Unit) {
-        usersRepo.observeUsers { registeredUsers = it; usersLoaded = true }
-        leavesRepo.observeLeaves { leaveRequests = it }
-        activityRepo.observeActivity { activityEventsRaw = it }
+        usersRepo.observeGlobalUsers { registeredUsers = it; usersLoaded = true }
         workspaceRepo.observeWorkspaces { workspaces = it }
     }
-    LaunchedEffect(selReceiptMonthFolder) {
-        receiptsRepo.observeReceiptsForMonth(selReceiptMonthFolder) { receipts = it }
-    }
 
+    // Aktif şantiyeye göre veriler: üyeler, izinler, canlı akış, şantiye bilgisi.
     LaunchedEffect(currentUser?.workspaceId) {
-        val wsId = currentUser?.workspaceId
-        if (wsId != null) {
+        val wsId = currentUser?.workspaceId ?: ""
+        if (wsId.isNotBlank()) {
+            usersRepo.observeUsers(wsId) { registeredUsers = it; usersLoaded = true }
+            leavesRepo.observeLeaves(wsId) { leaveRequests = it }
+            activityRepo.observeActivity(wsId) { activityEventsRaw = it }
             workspaceRepo.getWorkspaceById(wsId) { ws, _ ->
                 currentWorkspace = ws
             }
         } else {
             currentWorkspace = null
+            registeredUsers = emptyList()
+            leaveRequests = emptyList()
+            activityEventsRaw = emptyList()
+        }
+    }
+
+    // Aktif şantiye + seçili ay değişince fişleri dinle.
+    LaunchedEffect(currentUser?.workspaceId, selReceiptMonthFolder) {
+        val wsId = currentUser?.workspaceId ?: ""
+        if (wsId.isNotBlank()) {
+            receiptsRepo.observeReceiptsForMonth(wsId, selReceiptMonthFolder) { receipts = it }
+        } else {
+            receipts = emptyList()
         }
     }
 
@@ -145,18 +158,21 @@ fun App() {
 
     // Canlı akışa olay yazar: zaman = İŞLEM ANI (saat/dakika/tarih), gün anahtarı = bugün.
     val logActivity: (kind: String, message: String, actorEmail: String) -> Unit = { kind, message, actorEmail ->
-        activityCounter += 1
-        val ts = nowMillis()
-        val ev = ActivityEvent(
-            id = "act_${ts}_$activityCounter",
-            kind = kind,
-            message = message,
-            timeMillis = ts,
-            actorEmail = actorEmail,
-            dayKey = todayKey,
-            stamp = formatTimestamp(ts) // olay ANINDAKİ yerel tarih+saat "dd.MM.yyyy HH:mm"
-        )
-        activityRepo.logActivity(ev) { _, _ -> }
+        val wsId = currentUser?.workspaceId ?: ""
+        if (wsId.isNotBlank()) {
+            activityCounter += 1
+            val ts = nowMillis()
+            val ev = ActivityEvent(
+                id = "act_${ts}_$activityCounter",
+                kind = kind,
+                message = message,
+                timeMillis = ts,
+                actorEmail = actorEmail,
+                dayKey = todayKey,
+                stamp = formatTimestamp(ts) // olay ANINDAKİ yerel tarih+saat "dd.MM.yyyy HH:mm"
+            )
+            activityRepo.logActivity(wsId, ev) { _, _ -> }
+        }
     }
 
     val myWorkspaceId = currentUser?.workspaceId
@@ -185,7 +201,10 @@ fun App() {
     }
 
     // Gün değişince (veya açılışta) bugüne ait olmayan eski olayları temizle → veri birikmez.
-    LaunchedEffect(todayKey) { activityRepo.purgeOldEvents(todayKey) }
+    LaunchedEffect(todayKey, currentUser?.workspaceId) {
+        val wsId = currentUser?.workspaceId ?: ""
+        if (wsId.isNotBlank()) activityRepo.purgeOldEvents(wsId, todayKey)
+    }
 
     // Canlı Şantiye Akışı olayları Firestore 'canli_akis' koleksiyonundan gelir (her olay İŞLEM ANINDA yazılır).
     // Yalnız BUGÜNÜN olayları gösterilir (dayKey == bugün), en yeni üstte. Eski günler purge ile silinir.
@@ -415,7 +434,7 @@ fun App() {
                 val submitLeave: (LeaveRequest) -> Unit = { raw ->
                     val newId = nextLeaveId(leaveRequests)
                     val req = raw.copy(id = newId)
-                    leavesRepo.saveLeave(req) { _, _ -> }
+                    leavesRepo.saveLeave(currentUser?.workspaceId ?: "", req) { _, _ -> }
                     logActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
                 }
 
@@ -428,7 +447,7 @@ fun App() {
                         decidedByEmail = "",
                         decidedByRole = ""
                     )
-                    leavesRepo.saveLeave(updatedReq) { _, _ -> }
+                    leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { _, _ -> }
 
                     val activityMsg = if (isLengthened) {
                         "${req.workerName} iznini ${req.totalDays} güne uzattı (Onay Bekliyor)"
@@ -450,7 +469,7 @@ fun App() {
                         decidedByEmail = deciderEmail,
                         decidedByRole = deciderRole
                     )
-                    leavesRepo.saveLeave(updatedReq) { _, _ -> }
+                    leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { _, _ -> }
                     if (status == "approved") {
                         logActivity("leave_approved", "$decider, ${req.workerName} adlı çalışanın iznini onayladı", deciderEmail)
                     } else {
@@ -692,7 +711,7 @@ fun App() {
                                     onAddReceipt = { r ->
                                         val toSave = r.copy(id = nextReceiptId(receipts))
                                         receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
-                                        receiptsRepo.saveReceipt(toSave) { _, _ -> }
+                                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", toSave) { _, _ -> }
                                         logActivity("receipt", "${toSave.uploadedBy} yeni bir fiş yükledi (${formatTl(toSave.amount)} TL)", toSave.uploaderEmail)
                                     },
                                     onUpdateReceipt = { u ->
@@ -704,7 +723,7 @@ fun App() {
                                             val newFolder = receiptMonthFolder(u.date)
                                             if (original.category != u.category || oldFolder != newFolder) {
                                                 // Kategori veya tarih klasörü değişti! Eski dökümanı sil (Storage dosyası korunur).
-                                                receiptsRepo.deleteReceipt(original.id, original.category, oldFolder, false) { _, _ -> }
+                                                receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", original.id, original.category, oldFolder, false) { _, _ -> }
                                                 
                                                 // Eğer yeni tarih o an dinlediğimiz ay klasörünün dışındaysa yerel listeden çıkar
                                                 if (newFolder != selReceiptMonthFolder) {
@@ -712,16 +731,16 @@ fun App() {
                                                 }
                                             }
                                         }
-                                        receiptsRepo.saveReceipt(u) { _, _ -> }
+                                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", u) { _, _ -> }
                                     },
                                     onDeleteReceipt = { r ->
                                         receipts = receipts.filterNot { it.id == r.id }
-                                        receiptsRepo.deleteReceipt(r.id, r.category, receiptMonthFolder(r.date), true) { _, _ -> }
+                                        receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date), true) { _, _ -> }
                                     },
                                     // Öde: anında uygulamada "Ödendi" yap (foto yolu temizlenir), arka planda Storage foto silinir + Firestore paid=true.
                                     onPayReceipt = { r ->
                                         receipts = receipts.map { if (it.id == r.id) it.copy(paid = true, photoPath = "") else it }
-                                        receiptsRepo.payReceipt(r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
+                                        receiptsRepo.payReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
                                     },
                                     year = selReceiptYear,
                                     month = selReceiptMonth,

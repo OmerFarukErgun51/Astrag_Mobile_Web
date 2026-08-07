@@ -24,6 +24,7 @@ class ReceiptSyncWorker(
             com.google.firebase.FirebaseApp.initializeApp(applicationContext)
         }
         val id = inputData.getString("id") ?: return Result.failure()
+        val workspaceId = inputData.getString("workspaceId") ?: return Result.failure()
         val category = inputData.getString("category") ?: return Result.failure()
         val date = inputData.getString("date") ?: return Result.failure()
         val photoPath = inputData.getString("photoPath") ?: return Result.failure()
@@ -34,13 +35,14 @@ class ReceiptSyncWorker(
 
         val isHttp = photoPath.startsWith("http://") || photoPath.startsWith("https://")
         val monthFolder = receiptMonthFolder(date)
-        val expectedStoragePath = "receipts/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
+        val expectedStoragePath = "Şantiyeler/$workspaceId/Fişler/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
 
         if (isHttp) {
-            // Klasör kayması (kategori/tarih değişimi) kontrolü
-            val encodedExpected = "receipts%2F${category.ifBlank { "diger" }}%2F${monthFolder}%2F${id}.jpg"
-            val containsExpected = photoPath.contains(encodedExpected, ignoreCase = true)
-            
+            // Klasör kayması (kategori/tarih/şantiye değişimi) kontrolü.
+            // URL kodlu da olabilir, düz de; ikisini de dene (URL decode edilerek karşılaştır).
+            val decodedPhotoPath = android.net.Uri.decode(photoPath)
+            val containsExpected = decodedPhotoPath.contains(expectedStoragePath, ignoreCase = true)
+
             if (containsExpected) {
                 // Zaten doğru klasörde, işlem bitti
                 return Result.success()
@@ -94,7 +96,9 @@ class ReceiptSyncWorker(
             
             // 4. Firestore dokümanındaki yerel yolu internet linkiyle güncelle
             val db = FirebaseFirestore.getInstance()
-            db.collection("receipts")
+            db.collection("Şantiyeler")
+                .document(workspaceId)
+                .collection("Fişler")
                 .document(category.ifBlank { "diger" })
                 .collection(monthFolder)
                 .document(id)

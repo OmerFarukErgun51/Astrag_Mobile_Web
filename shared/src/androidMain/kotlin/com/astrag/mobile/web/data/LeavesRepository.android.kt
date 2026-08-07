@@ -5,14 +5,16 @@ import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.google.firebase.firestore.FirebaseFirestore
 
-private const val LEAVES = "leaves"
+// Hiyerarşik yapı: /Şantiyeler/{workspaceId}/İzinler/{id}
+private const val SANTIYELER = "Şantiyeler"
+private const val IZINLER = "İzinler"
 
 @Composable
 actual fun rememberLeavesRepository(): LeavesRepository {
     val db = remember { FirebaseFirestore.getInstance() }
     return remember {
         LeavesRepository(
-            saveLeave = { leave, onDone ->
+            saveLeave = { workspaceId, leave, onDone ->
                 val createdAtVal = if (leave.createdAt == 0L) System.currentTimeMillis() else leave.createdAt
                 val data = hashMapOf(
                     "id" to leave.id,
@@ -31,13 +33,13 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                     "decidedByRole" to leave.decidedByRole,
                     "createdAt" to createdAtVal
                 )
-                db.collection(LEAVES).document(leave.id)
+                db.collection(SANTIYELER).document(workspaceId).collection(IZINLER).document(leave.id)
                     .set(data)
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
-            observeLeaves = { onLeaves ->
-                db.collection(LEAVES).addSnapshotListener { snapshot, error ->
+            observeLeaves = { workspaceId, onLeaves ->
+                db.collection(SANTIYELER).document(workspaceId).collection(IZINLER).addSnapshotListener { snapshot, error ->
                     if (error != null || snapshot == null) {
                         onLeaves(emptyList())
                         return@addSnapshotListener
@@ -75,7 +77,7 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                                 0L
                             }
                             createdAt = parsedDate + hour * 60 * 60 * 1000L + minute * 60 * 1000L
-                            db.collection(LEAVES).document(id).update("createdAt", createdAt)
+                            db.collection(SANTIYELER).document(workspaceId).collection(IZINLER).document(id).update("createdAt", createdAt)
                         }
                         LeaveRequest(
                             id = id,
@@ -98,8 +100,8 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                     onLeaves(list)
                 }
             },
-            deleteLeave = { id, onDone ->
-                db.collection(LEAVES).document(id)
+            deleteLeave = { workspaceId, id, onDone ->
+                db.collection(SANTIYELER).document(workspaceId).collection(IZINLER).document(id)
                     .delete()
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }

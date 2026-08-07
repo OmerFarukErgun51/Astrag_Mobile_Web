@@ -4,9 +4,9 @@ import androidx.compose.runtime.Composable
 import com.astrag.mobile.web.domain.model.LeaveRequest
 
 class LeavesRepository(
-    val saveLeave: (leave: LeaveRequest, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val observeLeaves: (onLeaves: (List<LeaveRequest>) -> Unit) -> Unit,
-    val deleteLeave: (id: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    val saveLeave: (workspaceId: String, leave: LeaveRequest, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val observeLeaves: (workspaceId: String, onLeaves: (List<LeaveRequest>) -> Unit) -> Unit,
+    val deleteLeave: (workspaceId: String, id: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable

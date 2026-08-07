@@ -2,11 +2,23 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // GEÇİCİ GELİŞTİRME KURALI:
-    // Giriş yapmış (Firebase Auth ile kimliği doğrulanmış) her kullanıcı okuyup yazabilir.
-    // Böylece dışarıdan (giriş yapmamış) hiç kimse veriye erişemez.
-    // NOT: Rol bazlı sıkı kurallar (sadece manager/hr onay verir/siler) sonraki
-    // güvenlik adımında bu dosyada güncellenecek.
+    // =========================================================================
+    //  ASTRAG — GEÇİCİ GÜVENLİ TABAN (yeni hiyerarşik yapı için)
+    //
+    //  Yapı artık şöyle:
+    //    /Kullanıcılar/{email}                          (global kimlik)
+    //    /Şantiyeler/{workspaceId}                       (şantiye)
+    //    /Şantiyeler/{workspaceId}/Kullanıcılar/{email}  (şantiye üyeleri)
+    //    /Şantiyeler/{workspaceId}/İzinler/{id}
+    //    /Şantiyeler/{workspaceId}/Fişler/{kategori}/{Ay_Yıl}/{id}
+    //    /Şantiyeler/{workspaceId}/CanlıAkış/{id}
+    //
+    //  Giriş yapmış (kimliği doğrulanmış) her kullanıcı okuyup yazabilir.
+    //  Dışarıdan (giriş yapmamış) hiç kimse erişemez.
+    //
+    //  NOT: Rol bazlı sıkı kurallar (rol yükseltmeyi kapatma, fiş/izin yetkileri)
+    //  bir sonraki güvenlik adımında bu yeni yapıya göre yeniden yazılacak.
+    // =========================================================================
     match /{document=**} {
       allow read, write: if request.auth != null;
     }

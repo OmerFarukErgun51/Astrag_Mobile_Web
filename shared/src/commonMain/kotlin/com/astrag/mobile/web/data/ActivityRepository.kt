@@ -14,9 +14,9 @@ import com.astrag.mobile.web.domain.model.ActivityEvent
  * - purgeOldEvents: dayKey'i bugüne ait OLMAYAN (günü bitmiş) olayları siler → veri birikmez.
  */
 class ActivityRepository(
-    val logActivity: (event: ActivityEvent, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val observeActivity: (onEvents: (List<ActivityEvent>) -> Unit) -> Unit,
-    val purgeOldEvents: (todayKey: String) -> Unit
+    val logActivity: (workspaceId: String, event: ActivityEvent, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val observeActivity: (workspaceId: String, onEvents: (List<ActivityEvent>) -> Unit) -> Unit,
+    val purgeOldEvents: (workspaceId: String, todayKey: String) -> Unit
 )
 
 @Composable

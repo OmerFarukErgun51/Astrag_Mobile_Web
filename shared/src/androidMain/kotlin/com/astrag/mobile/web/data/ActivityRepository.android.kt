@@ -6,7 +6,9 @@ import com.astrag.mobile.web.domain.model.ActivityEvent
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 
-private const val ACTIVITY = "canli_akis"
+// Hiyerarşik yapı: /Şantiyeler/{workspaceId}/CanlıAkış/{id}
+private const val SANTIYELER = "Şantiyeler"
+private const val CANLI_AKIS = "CanlıAkış"
 
 private fun docToEvent(doc: DocumentSnapshot): ActivityEvent? {
     val id = doc.getString("id") ?: return null
@@ -27,7 +29,7 @@ actual fun rememberActivityRepository(): ActivityRepository {
 
     return remember {
         ActivityRepository(
-            logActivity = { event, onDone ->
+            logActivity = { workspaceId, event, onDone ->
                 val data = hashMapOf(
                     "id" to event.id,
                     "kind" to event.kind,
@@ -37,21 +39,22 @@ actual fun rememberActivityRepository(): ActivityRepository {
                     "dayKey" to event.dayKey,
                     "stamp" to event.stamp
                 )
-                db.collection(ACTIVITY).document(event.id)
+                db.collection(SANTIYELER).document(workspaceId).collection(CANLI_AKIS).document(event.id)
                     .set(data)
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
-            observeActivity = { onEvents ->
-                db.collection(ACTIVITY).addSnapshotListener { snap, err ->
-                    // Geçici hata/null'da mevcut durumu koru (boş liste yayma).
-                    if (err != null || snap == null) return@addSnapshotListener
-                    onEvents(snap.documents.mapNotNull { docToEvent(it) })
-                }
+            observeActivity = { workspaceId, onEvents ->
+                db.collection(SANTIYELER).document(workspaceId).collection(CANLI_AKIS)
+                    .addSnapshotListener { snap, err ->
+                        // Geçici hata/null'da mevcut durumu koru (boş liste yayma).
+                        if (err != null || snap == null) return@addSnapshotListener
+                        onEvents(snap.documents.mapNotNull { docToEvent(it) })
+                    }
             },
-            purgeOldEvents = { todayKey ->
+            purgeOldEvents = { workspaceId, todayKey ->
                 // Gün bitince: bugüne ait OLMAYAN olayları sil (dün ve öncesi tamamen temizlenir).
-                db.collection(ACTIVITY)
+                db.collection(SANTIYELER).document(workspaceId).collection(CANLI_AKIS)
                     .whereNotEqualTo("dayKey", todayKey)
                     .get()
                     .addOnSuccessListener { snap ->

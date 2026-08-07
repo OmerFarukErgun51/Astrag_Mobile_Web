@@ -7,7 +7,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 
-private const val WORKSPACES = "workspaces"
+private const val WORKSPACES = "Şantiyeler"
 
 private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
     if (!doc.exists()) return null
@@ -33,21 +33,22 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
     return remember {
         WorkspaceRepository(
             createWorkspace = { name, creatorEmail, onDone ->
-                val wsId = "ws_" + System.currentTimeMillis()
+                // Doküman kimliği = şantiyenin adı (Firestore'da ID doğrudan isim olur).
+                val docId = name.trim()
                 val randomDigits = (1000..9999).random().toString()
                 val randomChar = ('A'..'Z').random().toString()
                 val inviteCode = "CNST-$randomDigits$randomChar"
                 val data = hashMapOf(
-                    "id" to wsId,
-                    "name" to name,
+                    "id" to docId,
+                    "name" to name.trim(),
                     "inviteCode" to inviteCode,
                     "creatorEmail" to creatorEmail,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-                db.collection(WORKSPACES).document(wsId)
+                db.collection(WORKSPACES).document(docId)
                     .set(data)
                     .addOnSuccessListener {
-                        onDone(Workspace(wsId, name, inviteCode, creatorEmail, System.currentTimeMillis()), null)
+                        onDone(Workspace(docId, name.trim(), inviteCode, creatorEmail, System.currentTimeMillis()), null)
                     }
                     .addOnFailureListener { e ->
                         onDone(null, e.message)

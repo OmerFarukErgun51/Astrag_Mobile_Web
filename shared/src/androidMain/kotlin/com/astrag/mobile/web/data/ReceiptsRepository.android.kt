@@ -24,20 +24,23 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import java.io.ByteArrayOutputStream
 
-private const val RECEIPTS = "receipts"
+// Hiyerarşik yapı: /Şantiyeler/{workspaceId}/Fişler/{kategori}/{Ay_Yıl}/{id}
+private const val SANTIYELER = "Şantiyeler"
+private const val FISLER = "Fişler"
 private val RECEIPT_CATEGORIES = listOf("fuel", "meal", "transport", "material")
 
 /** Kategori klasör/doküman adı (boşsa "diger"). */
 private fun categoryFolder(category: String): String =
     category.ifBlank { "diger" }
 
-/** Fişin Storage yolu: receipts/<kategori>/<Ay_Yıl>/<id>.jpg — kategori + ay klasörlü. */
-private fun receiptStoragePath(category: String, monthFolder: String, id: String): String =
-    "receipts/${categoryFolder(category)}/$monthFolder/$id.jpg"
+/** Fişin Storage yolu: Şantiyeler/<workspaceId>/Fişler/<kategori>/<Ay_Yıl>/<id>.jpg */
+private fun receiptStoragePath(workspaceId: String, category: String, monthFolder: String, id: String): String =
+    "$SANTIYELER/$workspaceId/$FISLER/${categoryFolder(category)}/$monthFolder/$id.jpg"
 
-/** Firestore fiş dokümanı: receipts/<kategori>/<Ay_Yıl>/<id> */
-private fun receiptDoc(db: FirebaseFirestore, category: String, monthFolder: String, id: String) =
-    db.collection(RECEIPTS).document(categoryFolder(category)).collection(monthFolder).document(id)
+/** Firestore fiş dokümanı: /Şantiyeler/<workspaceId>/Fişler/<kategori>/<Ay_Yıl>/<id> */
+private fun receiptDoc(db: FirebaseFirestore, workspaceId: String, category: String, monthFolder: String, id: String) =
+    db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
+        .document(categoryFolder(category)).collection(monthFolder).document(id)
 
 private fun parseReceipt(doc: DocumentSnapshot): Receipt? {
     val id = doc.getString("id") ?: return null
@@ -66,7 +69,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
         val perCat = HashMap<String, List<Receipt>>()
 
         ReceiptsRepository(
-            saveReceipt = { receipt, onDone ->
+            saveReceipt = { workspaceId, receipt, onDone ->
                 val monthFolder = receiptMonthFolder(receipt.date)
                 val isLocal = receipt.photoPath.isNotBlank() &&
                         !receipt.photoPath.startsWith("http://") &&
@@ -86,7 +89,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     "createdAt" to createdAtVal
                 )
 
-                val docRef = receiptDoc(db, receipt.category, monthFolder, receipt.id)
+                val docRef = receiptDoc(db, workspaceId, receipt.category, monthFolder, receipt.id)
                 docRef.set(data)
 
                 // Arayüze anında yanıt vermek için onDone callback'ini hemen tetikliyoruz (offline-safe)
@@ -96,6 +99,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     val workManager = WorkManager.getInstance(context)
                     val syncData = workDataOf(
                         "id" to receipt.id,
+                        "workspaceId" to workspaceId,
                         "category" to receipt.category,
                         "date" to receipt.date,
                         "photoPath" to receipt.photoPath
@@ -121,13 +125,14 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     )
                 }
             },
-            observeReceiptsForMonth = { monthFolder, onReceipts ->
+            observeReceiptsForMonth = { workspaceId, monthFolder, onReceipts ->
                 // Önceki ayın dinleyicilerini bırak
                 activeRegs.forEach { it.remove() }
                 activeRegs.clear()
                 perCat.clear()
                 RECEIPT_CATEGORIES.forEach { cat ->
-                    val reg = db.collection(RECEIPTS).document(cat).collection(monthFolder)
+                    val reg = db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
+                        .document(cat).collection(monthFolder)
                         .addSnapshotListener { snap, err ->
                             if (err == null && snap != null) {
                                 val list = snap.documents.mapNotNull { doc ->
@@ -144,8 +149,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                                                 ref.metadata.addOnSuccessListener { metadata ->
                                                     val timeCreated = metadata.creationTimeMillis
                                                     if (timeCreated > 0L) {
-                                                        db.collection(RECEIPTS).document(cat)
-                                                            .collection(monthFolder).document(r.id)
+                                                        db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
+                                                            .document(cat).collection(monthFolder).document(r.id)
                                                             .update("createdAt", timeCreated)
                                                     }
                                                 }
@@ -166,9 +171,9 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     activeRegs.add(reg)
                 }
             },
-            deleteReceipt = { id, category, monthFolder, deleteStorage, onDone ->
+            deleteReceipt = { workspaceId, id, category, monthFolder, deleteStorage, onDone ->
                 // Firestore belgesini anında sil (yerel veritabanında hemen kaybolur, çevrimdışı-dostu!)
-                receiptDoc(db, category, monthFolder, id).delete()
+                receiptDoc(db, workspaceId, category, monthFolder, id).delete()
                     .addOnCompleteListener { task ->
                         if (task.isSuccessful) {
                             onDone(true, null)
@@ -176,17 +181,17 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                             onDone(false, task.exception?.message)
                         }
                     }
-                
+
                 // Eğer deleteStorage true ise resmi Storage'dan da arka planda sil
                 if (deleteStorage) {
                     FirebaseStorage.getInstance().reference
-                        .child(receiptStoragePath(category, monthFolder, id))
+                        .child(receiptStoragePath(workspaceId, category, monthFolder, id))
                         .delete()
                 }
             },
-            payReceipt = { id, category, monthFolder, onDone ->
+            payReceipt = { workspaceId, id, category, monthFolder, onDone ->
                 // Firestore belgesini anında güncelle (çevrimdışı-dostu)
-                receiptDoc(db, category, monthFolder, id)
+                receiptDoc(db, workspaceId, category, monthFolder, id)
                     .update(mapOf("paid" to true, "photoPath" to ""))
                     .addOnCompleteListener { task ->
                         if (task.isSuccessful) {
@@ -198,7 +203,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
 
                 // Storage'daki resmi arka planda sil
                 FirebaseStorage.getInstance().reference
-                    .child(receiptStoragePath(category, monthFolder, id))
+                    .child(receiptStoragePath(workspaceId, category, monthFolder, id))
                     .delete()
             }
         )

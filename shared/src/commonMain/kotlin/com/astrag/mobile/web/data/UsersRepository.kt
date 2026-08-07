@@ -11,7 +11,10 @@ import com.astrag.mobile.web.domain.model.User
  */
 class UsersRepository(
     val saveUser: (user: User, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val observeUsers: (onUsers: (List<User>) -> Unit) -> Unit,
+    // Aktif şantiyedeki kullanıcıları dinler: /Şantiyeler/{workspaceId}/Kullanıcılar
+    val observeUsers: (workspaceId: String, onUsers: (List<User>) -> Unit) -> Unit,
+    // Global kullanıcı listesini dinler: /Kullanıcılar (giriş/kurucu tespiti için)
+    val observeGlobalUsers: (onUsers: (List<User>) -> Unit) -> Unit,
     val setStatus: (email: String, status: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Onay: durumu "approved" yapar ve rolü atar (kayıt tarihi/kısa ID bozulmaz).
     val approveUser: (email: String, role: String, onDone: (Boolean, String?) -> Unit) -> Unit,
