@@ -72,6 +72,7 @@ fun TasksScreen(
     onUploadEvidence: (String, String, (String?) -> Unit) -> Unit // (taskId, localPath, callback)
 ) {
     val canAssign = user.role == "manager" || user.role == "engineer" || user.role == "hr"
+    val exporter = rememberTaskExporter { _, _ -> }
     
     var showCreateDialog by remember { mutableStateOf(false) }
     var selectedTaskForDetail by remember { mutableStateOf<Task?>(null) }
@@ -110,9 +111,11 @@ fun TasksScreen(
             onDismiss = { selectedTaskForDetail = null },
             onUpdate = { updated ->
                 onSaveTask(updated)
+                // Detay ekranındaki referansı güncelle
+                selectedTaskForDetail = updated
             },
             onDelete = {
-                onDeleteTask(currentTask.id)
+                onDeleteTask(selectedTaskForDetail!!.id)
                 selectedTaskForDetail = null
             },
             onUploadEvidence = onUploadEvidence
@@ -131,14 +134,28 @@ fun TasksScreen(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
-            if (canAssign) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Button(
-                    onClick = { showCreateDialog = true },
+                    onClick = { exporter.download(filteredTasks) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add")
+                    Icon(Icons.Default.Share, contentDescription = "Excel", modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(Localization.t("Görev Ver", lang), fontSize = 13.sp)
+                    Text("Excel", fontSize = 13.sp)
+                }
+                if (canAssign) {
+                    Button(
+                        onClick = { showCreateDialog = true },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Add")
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(Localization.t("Görev Ver", lang), fontSize = 13.sp)
+                    }
                 }
             }
         }
