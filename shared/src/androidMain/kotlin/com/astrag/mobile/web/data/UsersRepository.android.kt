@@ -73,6 +73,8 @@ private fun docToUser(doc: DocumentSnapshot): User? {
 
 /** User → Firestore alan haritası (global ve şantiye kopyasında aynı şema). */
 private fun userToData(user: User, createdAt: Any): HashMap<String, Any> = hashMapOf(
+    // Konsolda dokümana basınca üstte görünsün diye birleşik ad ("a..." → alfabetik başta).
+    "adSoyad" to "${user.name} ${user.surname}".trim(),
     "uid" to (FirebaseAuth.getInstance().currentUser?.uid ?: user.uid),
     "shortId" to user.shortId,
     "email" to user.email,

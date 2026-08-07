@@ -27,38 +27,22 @@ fun StandbyScreen(
     ) {
         AppCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("⏳", fontSize = 64.sp)
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("Onay Bekleniyor", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Merhaba $userName, kaydın alındı. Yöneticin hesabını onaylayıp rolünü atayınca uygulamaya girebileceksin. Onaylandığında bu ekran otomatik olarak geçecek.",
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                // Döngü animasyonu (onay beklendiğini gösterir).
+                CircularProgressIndicator(
+                    modifier = Modifier.size(56.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 5.dp
                 )
-
-                if (shortId.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Text("Yöneticine bu kodu ver:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 20.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = shortId,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    "Onay Bekleniyor",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
 

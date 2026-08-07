@@ -245,9 +245,11 @@ private fun GoogleButton(
         when {
             error != null -> { isLoading = false; errorMessage = error }
             authUser != null -> {
-                val parts = authUser.displayName.trim().split(" ")
-                val firstName = parts.firstOrNull() ?: ""
-                val lastName = if (parts.size > 1) parts.drop(1).joinToString(" ") else ""
+                // Soyad TEK kelime (son kelime); isim ÇOK kelimeli olabilir (öncesi hepsi).
+                // Ör. "Ahmet Can Yıldız" → isim "Ahmet Can", soyad "Yıldız".
+                val parts = authUser.displayName.trim().split(" ").filter { it.isNotBlank() }
+                val firstName = if (parts.size > 1) parts.dropLast(1).joinToString(" ") else (parts.firstOrNull() ?: "")
+                val lastName = if (parts.size > 1) parts.last() else ""
                 // Giriş kararını BELLEKTEKİ listeye değil, buluttan TAZE okumaya dayandır.
                 // Böylece kendi hesabını silen kullanıcı, bayat kayıtla eşleşip onaysız giremez.
                 lookupUser(authUser.email) { fresh, readError ->
