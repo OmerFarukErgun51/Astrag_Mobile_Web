@@ -75,7 +75,8 @@ fun WorkspaceSetupScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = wsNameInput,
-                        onValueChange = { wsNameInput = it },
+                        // "/" ve "\" yol ayıracıdır → şantiye adında yasak.
+                        onValueChange = { wsNameInput = it.replace("/", "").replace("\\", "") },
                         label = { Text("Şantiye Adı") },
                         placeholder = { Text("Örn: İstanbul Metro Şantiyesi") },
                         singleLine = true,

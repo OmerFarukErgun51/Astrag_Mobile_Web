@@ -125,9 +125,11 @@ private fun WorkspacesList(
             text = {
                 OutlinedTextField(
                     value = newWorkspaceName,
-                    onValueChange = { newWorkspaceName = it },
+                    // "/" ve "\" yol ayıracıdır → şantiye adında yasak (girildiği anda ayıklanır).
+                    onValueChange = { newWorkspaceName = it.replace("/", "").replace("\\", "") },
                     label = { Text(Localization.t("Şantiye Adı", lang)) },
                     singleLine = true,
+                    supportingText = { Text(Localization.t("\"/\" ve \"\\\" kullanılamaz.", lang)) },
                     modifier = Modifier.fillMaxWidth()
                 )
             },

@@ -43,6 +43,10 @@ fun ReceiptsScreen(
     // Dışa aktarma + ÖDEME yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
     val canPay = canExport
+    // Yönetici fiş YÜKLEYEMEZ (yalnız görür, dışa aktarır, öder). Diğer roller yükleyebilir.
+    val canUpload = user.role != "manager"
+    // Grafik/analiz fişler ekranında yöneticiye GÖSTERİLMEZ (kendi dashboard'unda tüm şantiyeler için görecek).
+    val canSeeChart = canExport && user.role != "manager"
     // İşçi ve formen YALNIZ kendi yükledikleri fişleri görür; yetkili roller hepsini görür.
     val seesAllReceipts = canExport
     fun isOwnReceipt(r: Receipt): Boolean =
@@ -75,6 +79,7 @@ fun ReceiptsScreen(
             selectedCategory = selectedCategory,
             lang = lang,
             canExport = canExport,
+            canUpload = canUpload,
             chartView = showChart,
             onCategorySelected = { selectedCategory = it },
             onExcelClick = { exportGeneral = false; showExportDialog = true },
@@ -92,12 +97,12 @@ fun ReceiptsScreen(
             )
         }
 
-        // 2. LİSTE / GRAFİK GEÇİŞİ — yalnız yetkili roller (işçi/formende grafik yok)
-        if (canExport) {
+        // 2. LİSTE / GRAFİK GEÇİŞİ — İK/mühendis (yönetici hariç). Yönetici grafiği kendi dashboard'unda görür.
+        if (canSeeChart) {
             ReceiptsViewToggle(chartView = showChart, lang = lang, onChange = { showChart = it })
         }
 
-        if (showChart) {
+        if (showChart && canSeeChart) {
             // 3a. GRAFİK GÖRÜNÜMÜ — harcama analizi (tüm kategoriler + ay seçici)
             ExpenseAnalyticsView(
                 receipts = receipts,

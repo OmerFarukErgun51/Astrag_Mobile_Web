@@ -266,7 +266,10 @@ fun App() {
                         currentUser = user
                     }
                 )
-            } else if (currentUser!!.workspaceId == null) {
+            } else if (currentUser!!.workspaceId.isBlank() && currentUser!!.role != "manager") {
+                // Yönetici ilk girişte şantiye kurmaya ZORLANMAZ; doğrudan uygulamaya girer
+                // ve şantiyeyi "Şantiyeler → Yeni şantiye ekle" bölümünden oluşturur.
+                // Aktif şantiyesi olmayan diğer roller (katılmak için) bu ekranı görür.
                 WorkspaceSetupScreen(
                     user = currentUser!!,
                     workspaceCode = createdWorkspaceCode,
@@ -621,12 +624,73 @@ fun App() {
                                         ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", currentLanguage)
                                         ScreenTab.SETTINGS -> Localization.t("Ayarlar", currentLanguage)
                                     }
-                                    Text(
-                                        text = tabTitle,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    // Başlık = sekme adı + altında ŞANTİYE SEÇİCİ (mavi, her ekranda görünür).
+                                    var showTopWsSwitcher by remember { mutableStateOf(false) }
+                                    val cu = currentUser!!
+                                    // Herkes (yönetici dahil) YALNIZ kendine kayıtlı (onaylı) şantiyelerini görür/seçer.
+                                    val selectableWorkspaces = run {
+                                        val ids = cu.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
+                                        workspaces.filter { ids.contains(it.id) }
+                                    }
+                                    val activeWs = workspaces.firstOrNull { it.id == cu.workspaceId }
+                                    val blue = Color(0xFF2196F3)
+                                    Column {
+                                        Text(
+                                            text = tabTitle,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 18.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Box {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable(enabled = selectableWorkspaces.isNotEmpty()) {
+                                                        showTopWsSwitcher = true
+                                                    }
+                                                    .padding(vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = activeWs?.name ?: Localization.t("Şantiye Seç", currentLanguage),
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = blue
+                                                )
+                                                // Birden fazla şantiye varsa: değiştirme oku.
+                                                if (selectableWorkspaces.size > 1) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.ArrowDropDown,
+                                                        contentDescription = "Şantiye değiştir",
+                                                        tint = blue
+                                                    )
+                                                }
+                                            }
+                                            DropdownMenu(
+                                                expanded = showTopWsSwitcher,
+                                                onDismissRequest = { showTopWsSwitcher = false }
+                                            ) {
+                                                selectableWorkspaces.forEach { ws ->
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                ws.name,
+                                                                fontWeight = if (ws.id == cu.workspaceId) FontWeight.Bold else FontWeight.Normal
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showTopWsSwitcher = false
+                                                            usersRepo.updateUserWorkspace(cu.email, ws.id, "approved") { ok, _ ->
+                                                                if (ok) {
+                                                                    currentUser = cu.copy(workspaceId = ws.id, workspaceStatus = "approved")
+                                                                }
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 },
                                 navigationIcon = {
                                     IconButton(onClick = {
@@ -752,7 +816,18 @@ fun App() {
                                     workspaces = workspaces,
                                     allUsers = registeredUsers,
                                     onCreateWorkspace = { name ->
-                                        workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, _ -> }
+                                        workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, _ ->
+                                            // Oluşturan yönetici bu şantiyeye otomatik KAYDOLUR (onaylı üye).
+                                            // Böylece üst-bar seçicide ve kendi dashboard'unda görünür.
+                                            if (ws != null) {
+                                                usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
+                                                    if (ok) {
+                                                        currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "approved")
+                                                        logActivity("workspace_created", "${currentUser!!.name} ${currentUser!!.surname} yeni bir şantiye kurdu: ${ws.name}", currentUser!!.email)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     },
                                     onDeleteWorkspace = { id ->
                                         workspaceRepo.deleteWorkspace(id) { ok, _ ->

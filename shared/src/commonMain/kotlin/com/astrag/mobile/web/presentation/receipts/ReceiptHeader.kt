@@ -22,6 +22,7 @@ fun ReceiptsHeader(
     selectedCategory: String, // "fuel" veya "meal"
     lang: String,
     canExport: Boolean, // İndirme butonu sadece yönetici/İK/mühendiste görünür
+    canUpload: Boolean, // Fiş yükleme (📷) butonu — yönetici için gizli
     chartView: Boolean, // Grafik görünümünde kategori sekmeleri + tara/dışa-aktar gizlenir
     onCategorySelected: (String) -> Unit,
     onExcelClick: () -> Unit,
@@ -65,15 +66,17 @@ fun ReceiptsHeader(
                     }
                 }
 
-                // Fotoğraf butonu — basınca doğrudan kamera açılır
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(Color(0xFF1E88E5), RoundedCornerShape(10.dp))
-                        .clickable { onScanClick() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("📷", fontSize = 22.sp)
+                // Fotoğraf butonu — basınca doğrudan kamera açılır. Yönetici yükleyemez → gizli.
+                if (canUpload) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(Color(0xFF1E88E5), RoundedCornerShape(10.dp))
+                            .clickable { onScanClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("📷", fontSize = 22.sp)
+                    }
                 }
             }
         }

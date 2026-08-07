@@ -33,14 +33,16 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
     return remember {
         WorkspaceRepository(
             createWorkspace = { name, creatorEmail, onDone ->
-                // Doküman kimliği = şantiyenin adı (Firestore'da ID doğrudan isim olur).
-                val docId = name.trim()
+                // Doküman kimliği = şantiyenin adı. Ad girişinde "/" ve "\" engellendiği için
+                // (yol ayıracı olup iç içe koleksiyon oluşturmaz) ad doğrudan ID olabilir.
+                val displayName = name.trim()
+                val docId = displayName
                 val randomDigits = (1000..9999).random().toString()
                 val randomChar = ('A'..'Z').random().toString()
                 val inviteCode = "CNST-$randomDigits$randomChar"
                 val data = hashMapOf(
                     "id" to docId,
-                    "name" to name.trim(),
+                    "name" to displayName,
                     "inviteCode" to inviteCode,
                     "creatorEmail" to creatorEmail,
                     "createdAt" to FieldValue.serverTimestamp()
@@ -48,7 +50,7 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                 db.collection(WORKSPACES).document(docId)
                     .set(data)
                     .addOnSuccessListener {
-                        onDone(Workspace(docId, name.trim(), inviteCode, creatorEmail, System.currentTimeMillis()), null)
+                        onDone(Workspace(docId, displayName, inviteCode, creatorEmail, System.currentTimeMillis()), null)
                     }
                     .addOnFailureListener { e ->
                         onDone(null, e.message)
