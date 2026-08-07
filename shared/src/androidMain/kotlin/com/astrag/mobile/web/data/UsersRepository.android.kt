@@ -56,8 +56,10 @@ private fun docToUser(doc: DocumentSnapshot): User? {
         phone = doc.getString("phone") ?: "",
         hireDate = "",
         dailyWage = 0.0,
-        workspaceId = doc.getString("workspaceId"),
-        workspaceStatus = doc.getString("status"),
+        workspaceId = doc.getString("workspaceId") ?: "",
+        workspaceStatus = doc.getString("status") ?: "",
+        workspaceIds = doc.getString("workspaceIds") ?: "",
+        approvedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: "",
         uid = doc.getString("uid") ?: "",
         shortId = doc.getString("shortId") ?: "",
         createdAt = createdStr,
@@ -80,8 +82,10 @@ actual fun rememberUsersRepository(): UsersRepository {
                     "surname" to user.surname,
                     "role" to user.role,
                     "phone" to user.phone,
-                    "status" to (user.workspaceStatus ?: "approved"),
+                    "status" to user.workspaceStatus,
                     "workspaceId" to user.workspaceId,
+                    "workspaceIds" to user.workspaceIds,
+                    "approvedWorkspaceIds" to user.approvedWorkspaceIds,
                     // Kayıt tarihi/saati: sunucu zaman damgası (cihaz saatinden bağımsız, güvenilir).
                     "createdAt" to FieldValue.serverTimestamp()
                 )
@@ -130,10 +134,32 @@ actual fun rememberUsersRepository(): UsersRepository {
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
             approveUser = { email, role, onDone ->
-                db.collection(USERS).document(email.lowercase())
-                    .update("status", "approved", "role", role, "approvedAt", FieldValue.serverTimestamp())
-                    .addOnSuccessListener { onDone(true, null) }
-                    .addOnFailureListener { e -> onDone(false, e.message) }
+                val docRef = db.collection(USERS).document(email.lowercase())
+                docRef.get().addOnSuccessListener { doc ->
+                    if (doc.exists()) {
+                        val activeWorkspaceId = doc.getString("workspaceId") ?: ""
+                        val currentApprovedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: ""
+                        
+                        val newApprovedWorkspaceIds = currentApprovedWorkspaceIds.split(",").filter { it.isNotBlank() }.toMutableList()
+                        if (activeWorkspaceId.isNotBlank() && !newApprovedWorkspaceIds.contains(activeWorkspaceId)) {
+                            newApprovedWorkspaceIds.add(activeWorkspaceId)
+                        }
+                        
+                        val updates = hashMapOf(
+                            "status" to "approved",
+                            "role" to role,
+                            "approvedAt" to FieldValue.serverTimestamp(),
+                            "approvedWorkspaceIds" to newApprovedWorkspaceIds.distinct().joinToString(",")
+                        )
+                        docRef.update(updates)
+                            .addOnSuccessListener { onDone(true, null) }
+                            .addOnFailureListener { e -> onDone(false, e.message) }
+                    } else {
+                        onDone(false, "User not found")
+                    }
+                }.addOnFailureListener { e ->
+                    onDone(false, e.message)
+                }
             },
             deleteUser = { email, onDone ->
                 db.collection(USERS).document(email.lowercase())
@@ -171,8 +197,10 @@ actual fun rememberUsersRepository(): UsersRepository {
                             "surname" to newUser.surname,
                             "role" to newUser.role,
                             "phone" to newUser.phone,
-                            "status" to (newUser.workspaceStatus ?: "approved"),
+                            "status" to newUser.workspaceStatus,
                             "workspaceId" to newUser.workspaceId,
+                            "workspaceIds" to newUser.workspaceIds,
+                            "approvedWorkspaceIds" to newUser.approvedWorkspaceIds,
                             // Orijinal kayıt tarihini koru; yoksa şimdiki zamanı kullan.
                             "createdAt" to (oldDoc.getTimestamp("createdAt") ?: FieldValue.serverTimestamp())
                         )
@@ -190,10 +218,78 @@ actual fun rememberUsersRepository(): UsersRepository {
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
             updateUserWorkspace = { email, workspaceId, status, onDone ->
-                db.collection(USERS).document(email.lowercase())
-                    .update("workspaceId", workspaceId, "status", status)
-                    .addOnSuccessListener { onDone(true, null) }
-                    .addOnFailureListener { e -> onDone(false, e.message) }
+                val docRef = db.collection(USERS).document(email.lowercase())
+                docRef.get().addOnSuccessListener { doc ->
+                    if (doc.exists()) {
+                        val currentWorkspaceIds = doc.getString("workspaceIds") ?: ""
+                        val currentApprovedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: ""
+                        
+                        val newWorkspaceIds = currentWorkspaceIds.split(",").filter { it.isNotBlank() }.toMutableList()
+                        val newApprovedWorkspaceIds = currentApprovedWorkspaceIds.split(",").filter { it.isNotBlank() }.toMutableList()
+                        
+                        if (workspaceId.isNotBlank()) {
+                            if (!newWorkspaceIds.contains(workspaceId)) {
+                                newWorkspaceIds.add(workspaceId)
+                            }
+                            if (status == "approved") {
+                                if (!newApprovedWorkspaceIds.contains(workspaceId)) {
+                                    newApprovedWorkspaceIds.add(workspaceId)
+                                }
+                            } else if (status == "pending") {
+                                newApprovedWorkspaceIds.remove(workspaceId)
+                            }
+                        }
+                        
+                        val updates = hashMapOf<String, Any>(
+                            "workspaceId" to workspaceId,
+                            "status" to status,
+                            "workspaceIds" to newWorkspaceIds.distinct().joinToString(","),
+                            "approvedWorkspaceIds" to newApprovedWorkspaceIds.distinct().joinToString(",")
+                        )
+                        docRef.update(updates)
+                            .addOnSuccessListener { onDone(true, null) }
+                            .addOnFailureListener { e -> onDone(false, e.message) }
+                    } else {
+                        onDone(false, "User not found")
+                    }
+                }.addOnFailureListener { e ->
+                    onDone(false, e.message)
+                }
+            },
+            removeUserFromWorkspace = { email, workspaceId, onDone ->
+                val docRef = db.collection(USERS).document(email.lowercase())
+                docRef.get().addOnSuccessListener { doc ->
+                    if (doc.exists()) {
+                        val currentWorkspaceIds = doc.getString("workspaceIds") ?: ""
+                        val currentApprovedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: ""
+                        
+                        val newWorkspaceIds = currentWorkspaceIds.split(",").filter { it.isNotBlank() && it != workspaceId }.joinToString(",")
+                        val newApprovedWorkspaceIds = currentApprovedWorkspaceIds.split(",").filter { it.isNotBlank() && it != workspaceId }.joinToString(",")
+                        
+                        val activeWorkspaceId = doc.getString("workspaceId") ?: ""
+                        val updates = hashMapOf<String, Any>(
+                            "workspaceIds" to newWorkspaceIds,
+                            "approvedWorkspaceIds" to newApprovedWorkspaceIds
+                        )
+                        if (activeWorkspaceId == workspaceId) {
+                            val approvedList = newApprovedWorkspaceIds.split(",").filter { it.isNotBlank() }
+                            if (approvedList.isNotEmpty()) {
+                                updates["workspaceId"] = approvedList.first()
+                                updates["status"] = "approved"
+                            } else {
+                                updates["workspaceId"] = ""
+                                updates["status"] = "pending"
+                            }
+                        }
+                        docRef.update(updates)
+                            .addOnSuccessListener { onDone(true, null) }
+                            .addOnFailureListener { e -> onDone(false, e.message) }
+                    } else {
+                        onDone(false, "User not found")
+                    }
+                }.addOnFailureListener { e ->
+                    onDone(false, e.message)
+                }
             }
         )
     }

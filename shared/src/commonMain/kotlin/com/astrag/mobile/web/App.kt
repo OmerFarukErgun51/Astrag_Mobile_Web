@@ -14,8 +14,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.ArrowDropDown
 import com.astrag.mobile.web.presentation.network.rememberIsOnline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -463,21 +466,68 @@ fun App() {
                             modifier = Modifier.width(300.dp)
                         ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                                Text(
-                                    text = currentWorkspace?.name ?: Localization.t("AstraG Şirketi", currentLanguage),
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                if (currentWorkspace != null) {
-                                    Text(
-                                        text = "${Localization.t("Davet Kodu", currentLanguage)}: ${currentWorkspace!!.inviteCode}",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
-                                }
+                                 var showWorkspaceSwitcher by remember { mutableStateOf(false) }
+                                 val myApprovedWorkspaces = remember(workspaces, currentUser) {
+                                     val ids = currentUser?.approvedWorkspaceIds?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+                                     workspaces.filter { ids.contains(it.id) }
+                                 }
+
+                                 Box {
+                                     Row(
+                                         modifier = Modifier
+                                             .fillMaxWidth()
+                                             .clip(RoundedCornerShape(8.dp))
+                                             .clickable(enabled = myApprovedWorkspaces.size > 1) {
+                                                 showWorkspaceSwitcher = true
+                                             }
+                                             .padding(vertical = 4.dp),
+                                         verticalAlignment = Alignment.CenterVertically
+                                     ) {
+                                         Column(modifier = Modifier.weight(1f)) {
+                                             Text(
+                                                 text = currentWorkspace?.name ?: Localization.t("AstraG Şirketi", currentLanguage),
+                                                 fontSize = 20.sp,
+                                                 fontWeight = FontWeight.Bold,
+                                                 color = MaterialTheme.colorScheme.primary
+                                             )
+                                             if (currentWorkspace != null) {
+                                                 Text(
+                                                     text = "${Localization.t("Davet Kodu", currentLanguage)}: ${currentWorkspace!!.inviteCode}",
+                                                     fontSize = 11.sp,
+                                                     fontWeight = FontWeight.Bold,
+                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                     modifier = Modifier.padding(top = 2.dp)
+                                                 )
+                                             }
+                                         }
+                                         if (myApprovedWorkspaces.size > 1) {
+                                             Icon(
+                                                 imageVector = Icons.Default.ArrowDropDown,
+                                                 contentDescription = "Switch Workspace",
+                                                 tint = MaterialTheme.colorScheme.primary
+                                             )
+                                         }
+                                     }
+
+                                     DropdownMenu(
+                                         expanded = showWorkspaceSwitcher,
+                                         onDismissRequest = { showWorkspaceSwitcher = false }
+                                     ) {
+                                         myApprovedWorkspaces.forEach { ws ->
+                                             DropdownMenuItem(
+                                                 text = { Text(ws.name, fontWeight = if (ws.id == currentWorkspace?.id) FontWeight.Bold else FontWeight.Normal) },
+                                                 onClick = {
+                                                     showWorkspaceSwitcher = false
+                                                     usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
+                                                         if (ok) {
+                                                             currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "approved")
+                                                         }
+                                                     }
+                                                 }
+                                             )
+                                         }
+                                     }
+                                 }
                                 Text(
                                     text = currentUser!!.name,
                                     fontSize = 16.sp,
@@ -691,8 +741,8 @@ fun App() {
                                                 if (currentUser!!.workspaceId == id) {
                                                     currentUser = currentUser!!.copy(workspaceId = "", workspaceStatus = "pending")
                                                 }
-                                                registeredUsers.filter { it.workspaceId == id }.forEach { u ->
-                                                    usersRepo.updateUserWorkspace(u.email, "", "pending") { _, _ -> }
+                                                registeredUsers.filter { it.workspaceIds.split(",").contains(id) }.forEach { u ->
+                                                    usersRepo.removeUserFromWorkspace(u.email, id) { _, _ -> }
                                                 }
                                             }
                                         }
@@ -705,19 +755,18 @@ fun App() {
                                             }
                                         }
                                     },
-                                    onRemoveUserFromWorkspace = { person ->
-                                        usersRepo.updateUserWorkspace(person.email, "", "pending") { ok, _ ->
+                                    onRemoveUserFromWorkspace = { person, workspaceId ->
+                                        usersRepo.removeUserFromWorkspace(person.email, workspaceId) { ok, _ ->
                                             if (ok) {
                                                 logActivity("worker_removed", "${person.name} ${person.surname} şantiyeden çıkarıldı", currentUser!!.email)
                                             }
                                         }
                                     },
                                     onApproveUser = { person, role ->
-                                        usersRepo.approveUser(person.email, role) { _, _ -> }
-                                        logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email)
-                                        registeredUsers = registeredUsers.map {
-                                            if (it.email.equals(person.email, ignoreCase = true))
-                                                it.copy(role = role, workspaceStatus = "approved") else it
+                                        usersRepo.approveUser(person.email, role) { ok, _ ->
+                                            if (ok) {
+                                                logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                            }
                                         }
                                     }
                                 )

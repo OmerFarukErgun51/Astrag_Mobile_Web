@@ -15,8 +15,10 @@ data class User(
     val isActive: Boolean = true,
 
     // YENİ GÜVENLİK ALANLARI:
-    val workspaceId: String? = null, // Şantiye ID'si
-    val workspaceStatus: String? = null, // Katılım Durumu: null (girmemiş), "pending" (beklemede), "approved" (onaylı)
+    val workspaceId: String = "", // Aktif Şantiye ID'si
+    val workspaceStatus: String = "", // Aktif Katılım Durumu: "", "pending" (beklemede), "approved" (onaylı)
+    val workspaceIds: String = "", // Bağlı olduğu tüm şantiyelerin ID'leri (virgülle ayrılmış)
+    val approvedWorkspaceIds: String = "", // Onaylandığı tüm şantiyelerin ID'leri (virgülle ayrılmış)
 
     // FIRESTORE ALANLARI:
     val uid: String = "", // Firebase Auth'tan gelen uzun kimlik (arka planda tutulur, gösterilmez)

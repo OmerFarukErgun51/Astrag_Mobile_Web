@@ -64,7 +64,7 @@ fun WorkspacesScreen(
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
     onAddUserToWorkspace: (User, String, String) -> Unit, // (user, workspaceId, role)
-    onRemoveUserFromWorkspace: (User) -> Unit, // sets workspaceId to null
+    onRemoveUserFromWorkspace: (User, String) -> Unit, // (user, workspaceId)
     onApproveUser: (User, String) -> Unit // (user, role)
 ) {
     val isManager = user.role == "manager"
@@ -239,7 +239,7 @@ private fun WorkspacesList(
             ) {
                 items(filtered, key = { it.id }) { ws ->
                     val workerCount = remember(allUsers, ws.id) {
-                        allUsers.count { it.workspaceId == ws.id && it.workspaceStatus == "approved" }
+                        allUsers.count { it.approvedWorkspaceIds.split(",").contains(ws.id) }
                     }
                     AppCard(
                         modifier = Modifier
@@ -298,7 +298,7 @@ private fun WorkspaceDetailCatalog(
     isManager: Boolean,
     onBack: () -> Unit,
     onAddUserToWorkspace: (User, String, String) -> Unit,
-    onRemoveUserFromWorkspace: (User) -> Unit,
+    onRemoveUserFromWorkspace: (User, String) -> Unit,
     onApproveUser: (User, String) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -306,7 +306,7 @@ private fun WorkspaceDetailCatalog(
 
     // Bu şantiyeye kayıtlı olan kullanıcılar
     val workspaceUsers = remember(allUsers, workspace.id) {
-        allUsers.filter { it.workspaceId == workspace.id }
+        allUsers.filter { it.workspaceIds.split(",").contains(workspace.id) }
     }
 
     val filtered = remember(workspaceUsers, searchQuery) {
@@ -318,15 +318,22 @@ private fun WorkspaceDetailCatalog(
         }
     }
 
-    val pending = remember(filtered) {
-        filtered.filter { it.workspaceStatus == "pending" || it.role.isBlank() }
+    val pending = remember(filtered, workspace.id) {
+        filtered.filter {
+            val ids = it.workspaceIds.split(",")
+            val appIds = it.approvedWorkspaceIds.split(",")
+            ids.contains(workspace.id) && !appIds.contains(workspace.id)
+        }
     }
-    val approved = remember(filtered) {
-        filtered.filter { !(it.workspaceStatus == "pending" || it.role.isBlank()) }
+    val approved = remember(filtered, workspace.id) {
+        filtered.filter {
+            it.approvedWorkspaceIds.split(",").contains(workspace.id)
+        }
     }
 
     val visibleRoleCats = remember(user.role) {
-        listOf("hr", "engineer", "foreman", "worker").filter { roleRank(it) < roleRank(user.role) }
+        listOf("manager", "hr", "engineer", "foreman", "worker")
+            .filter { it == "manager" || roleRank(it) < roleRank(user.role) }
     }
     val tabs = remember(pending, visibleRoleCats) {
         buildList {
@@ -453,7 +460,7 @@ private fun WorkspaceDetailCatalog(
                         currentUser = user,
                         lang = lang,
                         onApprove = onApproveUser,
-                        onRemove = onRemoveUserFromWorkspace
+                        onRemove = { u -> onRemoveUserFromWorkspace(u, workspace.id) }
                     )
                 }
             }
@@ -653,7 +660,7 @@ private fun AddUserToWorkspaceDialog(
     // Boşta olan (workspaceId'si olmayan veya pending/approved fark etmeksizin bu şantiyede olmayan)
     // ve yönetici olmayan kullanıcılar listesi
     val assignableUsers = remember(allUsers, workspaceId) {
-        allUsers.filter { it.workspaceId != workspaceId && it.role != "manager" }
+        allUsers.filter { !it.workspaceIds.split(",").contains(workspaceId) && it.role != "manager" }
     }
 
     val filtered = remember(assignableUsers, searchQuery) {
