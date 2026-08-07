@@ -59,7 +59,9 @@ class ReceiptSyncWorker(
                 
                 // 3. Firestore'daki yeni dokümanın photoPath alanını yeni URL ile güncelle
                 val db = FirebaseFirestore.getInstance()
-                db.collection("receipts")
+                db.collection("Şantiyeler")
+                    .document(workspaceId)
+                    .collection("Fişler")
                     .document(category.ifBlank { "diger" })
                     .collection(monthFolder)
                     .document(id)

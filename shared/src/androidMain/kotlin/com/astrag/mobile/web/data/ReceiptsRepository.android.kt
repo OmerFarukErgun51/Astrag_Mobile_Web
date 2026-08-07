@@ -102,7 +102,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                         "workspaceId" to workspaceId,
                         "category" to receipt.category,
                         "date" to receipt.date,
-                        "photoPath" to receipt.photoPath
+                        "photoPath" to receipt.photoPath,
+                        "workspaceId" to workspaceId
                     )
                     val constraints = Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -144,7 +145,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                                                 val ref = if (r.photoPath.startsWith("http://") || r.photoPath.startsWith("https://") || r.photoPath.startsWith("gs://")) {
                                                     storage.getReferenceFromUrl(r.photoPath)
                                                 } else {
-                                                    storage.reference.child(r.photoPath)
+                                                    storage.reference.child(receiptStoragePath(workspaceId, r.category, monthFolder, r.id))
                                                 }
                                                 ref.metadata.addOnSuccessListener { metadata ->
                                                     val timeCreated = metadata.creationTimeMillis

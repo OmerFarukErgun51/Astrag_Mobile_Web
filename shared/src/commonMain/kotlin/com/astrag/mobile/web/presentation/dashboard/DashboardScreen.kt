@@ -94,8 +94,12 @@ fun DashboardScreen(
         //    Kişi KENDİ yaptığı olayı kendi akışında görmez (actorEmail == kendi e-postası ise elenir).
         if (canManageWorkers(user.role)) {
             Spacer(modifier = Modifier.height(16.dp))
-            val feedEvents = activityEvents.filterNot {
-                it.actorEmail.isNotBlank() && it.actorEmail.equals(user.email, ignoreCase = true)
+            val feedEvents = activityEvents.filter { ev ->
+                // Özel olay (targetEmail dolu) YALNIZ hedefe görünür (ör. Müdür'ün yönetici ataması).
+                val visibleToMe = ev.targetEmail.isBlank() || ev.targetEmail.equals(user.email, ignoreCase = true)
+                // Kişi kendi yaptığı olayı kendi akışında görmez.
+                val notMyOwnAction = !(ev.actorEmail.isNotBlank() && ev.actorEmail.equals(user.email, ignoreCase = true))
+                visibleToMe && notMyOwnAction
             }
             ActivityFeedCard(events = feedEvents, lang = lang)
         }

@@ -414,9 +414,12 @@ private fun WorkspaceDetailCatalog(
         )
     }
 
-    // Bu şantiyeye kayıtlı olan kullanıcılar
-    val workspaceUsers = remember(allUsers, workspace.id) {
-        allUsers.filter { it.workspaceIds.split(",").contains(workspace.id) }
+    // Bu şantiyeye kayıtlı kullanıcılar — KENDİNİ listede gösterme (kimse kendini onaylayamaz/yönetemez).
+    val workspaceUsers = remember(allUsers, workspace.id, user.email) {
+        allUsers.filter {
+            it.workspaceIds.split(",").contains(workspace.id) &&
+                !it.email.equals(user.email, ignoreCase = true)
+        }
     }
 
     val filtered = remember(workspaceUsers, searchQuery) {
@@ -441,9 +444,12 @@ private fun WorkspaceDetailCatalog(
         }
     }
 
+    // Yalnız KENDİNDEN DÜŞÜK rütbe kategorileri görünür.
+    // → Yönetici, "Yönetici" kategorisini GÖRMEZ (başka yöneticiye karışamaz).
+    // → Müdür (rütbe 6), "Yönetici"yi görür ve yönetir.
     val visibleRoleCats = remember(user.role) {
         listOf("manager", "hr", "engineer", "foreman", "worker")
-            .filter { it == "manager" || roleRank(it) < roleRank(user.role) }
+            .filter { roleRank(it) < roleRank(user.role) }
     }
     val tabs = remember(pending, visibleRoleCats) {
         buildList {

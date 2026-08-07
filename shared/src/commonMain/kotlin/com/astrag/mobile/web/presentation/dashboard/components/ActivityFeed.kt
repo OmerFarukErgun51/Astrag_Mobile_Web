@@ -44,6 +44,7 @@ private fun iconFor(kind: String): String = when (kind) {
     "leave_rejected" -> "❌"
     "worker_new" -> "👋"
     "worker_approved" -> "👷"
+    "manager_assigned" -> "⭐"
     else -> "•"
 }
 

@@ -42,6 +42,9 @@ import com.astrag.mobile.web.data.rememberLeavesRepository
 import com.astrag.mobile.web.data.rememberReceiptsRepository
 import com.astrag.mobile.web.data.rememberActivityRepository
 import com.astrag.mobile.web.data.rememberLocalStore
+import com.astrag.mobile.web.data.rememberTasksRepository
+import com.astrag.mobile.web.domain.model.Task
+import com.astrag.mobile.web.presentation.tasks.TasksScreen
 import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.canApproveLeaveOf
 import com.astrag.mobile.web.domain.roleDisplayName
@@ -81,6 +84,7 @@ fun App() {
     val leavesRepo = rememberLeavesRepository()
     val receiptsRepo = rememberReceiptsRepository()
     val workspaceRepo = rememberWorkspaceRepository()
+    val tasksRepo = rememberTasksRepository()
     // Canlı Şantiye Akışı olayları Firestore 'activity' koleksiyonunda tutulur (işlem anında yazılır).
     val activityRepo = rememberActivityRepository()
     var activityEventsRaw by remember { mutableStateOf<List<ActivityEvent>>(emptyList()) }
@@ -90,6 +94,7 @@ fun App() {
 
     var leaveRequests by remember { mutableStateOf<List<LeaveRequest>>(emptyList()) }
     var receipts by remember { mutableStateOf<List<Receipt>>(emptyList()) }
+    var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
 
     // Fişler AY bazlı dinlenir (receipts/{kategori}/{Ay_Yıl}/...). Seçili ay değişince yeniden dinlenir.
     val initialDate = remember { currentDate() } // (yıl, ay, gün)
@@ -103,13 +108,14 @@ fun App() {
         workspaceRepo.observeWorkspaces { workspaces = it }
     }
 
-    // Aktif şantiyeye göre veriler: üyeler, izinler, canlı akış, şantiye bilgisi.
+    // Aktif şantiyeye göre veriler: üyeler, izinler, canlı akış, şantiye bilgisi, görevler.
     LaunchedEffect(currentUser?.workspaceId) {
         val wsId = currentUser?.workspaceId ?: ""
         if (wsId.isNotBlank()) {
             usersRepo.observeUsers(wsId) { registeredUsers = it; usersLoaded = true }
             leavesRepo.observeLeaves(wsId) { leaveRequests = it }
             activityRepo.observeActivity(wsId) { activityEventsRaw = it }
+            tasksRepo.observeTasks(wsId) { tasks = it }
             workspaceRepo.getWorkspaceById(wsId) { ws, _ ->
                 currentWorkspace = ws
             }
@@ -118,6 +124,7 @@ fun App() {
             registeredUsers = emptyList()
             leaveRequests = emptyList()
             activityEventsRaw = emptyList()
+            tasks = emptyList()
         }
     }
 
@@ -157,7 +164,8 @@ fun App() {
     val todayKey = run { val (y, m, d) = currentDate(); "$y-$m-$d" }
 
     // Canlı akışa olay yazar: zaman = İŞLEM ANI (saat/dakika/tarih), gün anahtarı = bugün.
-    val logActivity: (kind: String, message: String, actorEmail: String) -> Unit = { kind, message, actorEmail ->
+    // targetEmail BOŞ → akışı gören herkese; DOLU → yalnız o kişiye özel (ör. Müdür'ün yönetici ataması).
+    fun logActivity(kind: String, message: String, actorEmail: String, targetEmail: String = "") {
         val wsId = currentUser?.workspaceId ?: ""
         if (wsId.isNotBlank()) {
             activityCounter += 1
@@ -169,7 +177,8 @@ fun App() {
                 timeMillis = ts,
                 actorEmail = actorEmail,
                 dayKey = todayKey,
-                stamp = formatTimestamp(ts) // olay ANINDAKİ yerel tarih+saat "dd.MM.yyyy HH:mm"
+                stamp = formatTimestamp(ts), // olay ANINDAKİ yerel tarih+saat "dd.MM.yyyy HH:mm"
+                targetEmail = targetEmail
             )
             activityRepo.logActivity(wsId, ev) { _, _ -> }
         }
@@ -325,15 +334,16 @@ fun App() {
                     ScreenTab.entries.filter { tab ->
                         when (tab) {
                             ScreenTab.WORKSPACES -> canManageWorkers(r)
-                            // Müdür menüsü sade: yalnız Ana Menü + Şantiyeler + Ayarlar. Fiş/İzin sekmesi yok.
+                            // Müdür menüsü sade: yalnız Ana Menü + Şantiyeler + Ayarlar. Fiş/İzin/Görev sekmesi yok.
                             ScreenTab.LEAVES -> r != "boss"
                             ScreenTab.RECEIPTS -> r != "boss"
+                            ScreenTab.TASKS -> r != "boss"
                             else -> true // DASHBOARD, SETTINGS
                         }
                     }
                 }
 
-                val myNotifications = remember(leaveRequestsFiltered, registeredUsersFiltered, currentUser, readNotificationIds, deletedNotificationIds) {
+                val myNotifications = remember(leaveRequestsFiltered, registeredUsersFiltered, tasks, currentUser, readNotificationIds, deletedNotificationIds) {
                     val cu = currentUser ?: return@remember emptyList<AppNotification>()
                     val list = mutableListOf<AppNotification>()
 
@@ -422,6 +432,47 @@ fun App() {
                                         actorEmail = req.decidedByEmail,
                                         actorRole = req.decidedByRole,
                                         read = "leave_decided_${req.id}_${req.status}" in readNotificationIds
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. Tasks -> "task_new", "task_review", "task_blocked"
+                    tasks.forEach { task ->
+                        if (task.assigneeEmail.equals(cu.email, ignoreCase = true)) {
+                            if (task.status == "pending") {
+                                list.add(
+                                    AppNotification(
+                                        id = "task_new_${task.id}",
+                                        leaveId = task.id,
+                                        kind = "task_new",
+                                        recipientName = task.assigneeName,
+                                        recipientEmail = task.assigneeEmail,
+                                        workerName = task.creatorName,
+                                        dateRange = task.deadline,
+                                        message = task.title,
+                                        category = "task",
+                                        read = "task_new_${task.id}" in readNotificationIds
+                                    )
+                                )
+                            }
+                        }
+                        if (task.status == "review" || task.status == "blocked") {
+                            val isAssigner = cu.role == "manager" || cu.role == "engineer" || cu.role == "hr"
+                            if (isAssigner) {
+                                list.add(
+                                    AppNotification(
+                                        id = "task_${task.status}_${task.id}",
+                                        leaveId = task.id,
+                                        kind = "task_${task.status}",
+                                        recipientName = task.creatorName,
+                                        recipientEmail = task.creatorEmail,
+                                        workerName = task.assigneeName,
+                                        dateRange = task.deadline,
+                                        message = if (task.status == "blocked") "Sorun var: ${task.blockedReason}" else "${task.title} tamamlandı, onay bekliyor",
+                                        category = "task",
+                                        read = "task_${task.status}_${task.id}" in readNotificationIds
                                     )
                                 )
                             }
@@ -578,6 +629,7 @@ fun App() {
                                             ScreenTab.LEAVES -> Localization.t("İzinler", currentLanguage)
                                             ScreenTab.RECEIPTS -> Localization.t("Fişler", currentLanguage)
                                             ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", currentLanguage)
+                                            ScreenTab.TASKS -> Localization.t("Görevler", currentLanguage)
                                             ScreenTab.SETTINGS -> Localization.t("Ayarlar", currentLanguage)
                                         }
                                         Text(tabTitle, fontWeight = FontWeight.Medium)
@@ -627,6 +679,7 @@ fun App() {
                                         ScreenTab.LEAVES -> Localization.t("İzinler", currentLanguage)
                                         ScreenTab.RECEIPTS -> Localization.t("Fişler", currentLanguage)
                                         ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", currentLanguage)
+                                         ScreenTab.TASKS -> Localization.t("Görevler", currentLanguage)
                                         ScreenTab.SETTINGS -> Localization.t("Ayarlar", currentLanguage)
                                     }
                                     // Başlık = sekme adı + SAĞINDA şantiye seçici (mavi, her ekranda görünür).
@@ -856,7 +909,12 @@ fun App() {
                                         usersRepo.updateUserWorkspace(person.email, workspaceId, "approved") { ok, _ ->
                                             if (ok) {
                                                 usersRepo.approveUser(person.email, role) { _, _ -> }
-                                                logActivity("worker_approved", "${person.name} ${person.surname} şantiyeye eklendi (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                                // Yönetici ataması → olay YALNIZ o yöneticiye görünür (targetEmail).
+                                                if (role == "manager") {
+                                                    logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)
+                                                } else {
+                                                    logActivity("worker_approved", "${person.name} ${person.surname} şantiyeye eklendi (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                                }
                                             }
                                         }
                                     },
@@ -870,7 +928,12 @@ fun App() {
                                     onApproveUser = { person, role ->
                                         usersRepo.approveUser(person.email, role) { ok, _ ->
                                             if (ok) {
-                                                logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                                // Yönetici ataması → olay YALNIZ o yöneticiye görünür (targetEmail).
+                                                if (role == "manager") {
+                                                    logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)
+                                                } else {
+                                                    logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                                }
                                             }
                                         }
                                     },
@@ -885,7 +948,28 @@ fun App() {
                                         }
                                     }
                                 )
-                                ScreenTab.SETTINGS -> SettingsScreen(
+                                ScreenTab.TASKS -> TasksScreen(
+                                user = currentUser!!,
+                                lang = currentLanguage,
+                                tasks = tasks,
+                                workspaceUsers = registeredUsers,
+                                onSaveTask = { raw ->
+                                    val toSave = if (raw.creatorEmail.isBlank()) {
+                                        raw.copy(creatorEmail = currentUser!!.email, creatorName = "${currentUser!!.name} ${currentUser!!.surname}".trim())
+                                    } else raw
+                                    tasksRepo.saveTask(currentUser!!.workspaceId, toSave) { _, _ -> }
+                                    logActivity("task_update", "${currentUser!!.name} bir görev güncelledi/oluşturdu: ${raw.title}", currentUser!!.email)
+                                },
+                                onDeleteTask = { id ->
+                                    tasksRepo.deleteTask(currentUser!!.workspaceId, id) { _, _ -> }
+                                },
+                                onUploadEvidence = { taskId, path, callback ->
+                                    tasksRepo.uploadEvidencePhoto(currentUser!!.workspaceId, taskId, path) { url, _ ->
+                                        callback(url)
+                                    }
+                                }
+                            )
+                            ScreenTab.SETTINGS -> SettingsScreen(
                                     user = currentUser!!,
                                     currentLanguage = currentLanguage,
                                     onLanguageChange = { currentLanguage = it },
@@ -952,7 +1036,11 @@ fun App() {
                         isAdmin = canManageWorkers(currentUser!!.role),
                         lang = currentLanguage,
                         onNotificationClick = { n ->
-                            activeTab = if (n.category == "worker") ScreenTab.WORKSPACES else ScreenTab.LEAVES
+                            activeTab = when (n.category) {
+                                "worker" -> ScreenTab.WORKSPACES
+                                "task" -> ScreenTab.TASKS
+                                else -> ScreenTab.LEAVES
+                            }
                             markMyNotificationsRead()
                             showNotifications = false
                         },

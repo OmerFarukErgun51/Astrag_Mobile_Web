@@ -19,7 +19,8 @@ private fun docToEvent(doc: DocumentSnapshot): ActivityEvent? {
         timeMillis = doc.getLong("timeMillis") ?: 0L,
         actorEmail = doc.getString("actorEmail") ?: "",
         dayKey = doc.getString("dayKey") ?: "",
-        stamp = doc.getString("stamp") ?: ""
+        stamp = doc.getString("stamp") ?: "",
+        targetEmail = doc.getString("targetEmail") ?: ""
     )
 }
 
@@ -37,7 +38,8 @@ actual fun rememberActivityRepository(): ActivityRepository {
                     "timeMillis" to event.timeMillis,
                     "actorEmail" to event.actorEmail,
                     "dayKey" to event.dayKey,
-                    "stamp" to event.stamp
+                    "stamp" to event.stamp,
+                    "targetEmail" to event.targetEmail
                 )
                 db.collection(SANTIYELER).document(workspaceId).collection(CANLI_AKIS).document(event.id)
                     .set(data)
