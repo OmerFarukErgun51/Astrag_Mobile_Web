@@ -138,31 +138,36 @@ fun TasksScreen(
         ) {
             Text(
                 text = Localization.t("Görevlendirmeler", lang),
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Button(
                     onClick = { exporter.download(filteredTasks) },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(6.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.height(36.dp)
                 ) {
-                    Icon(Icons.Default.Share, contentDescription = "Excel", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Share, contentDescription = "Excel", modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Excel", fontSize = 13.sp)
+                    Text("Excel", fontSize = 11.sp)
                 }
                 if (canAssign) {
                     Button(
                         onClick = { showCreateDialog = true },
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(6.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.height(36.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add")
+                        Icon(Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(Localization.t("Görev Ver", lang), fontSize = 13.sp)
+                        Text(Localization.t("Görev Ver", lang), fontSize = 11.sp)
                     }
                 }
             }
@@ -170,7 +175,24 @@ fun TasksScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Kategori Filtresi Chips
+        TabRow(selectedTabIndex = tabIndex, modifier = Modifier.padding(vertical = 8.dp)) {
+            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }) {
+                Text(Localization.t("Aktif", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
+            }
+            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }) {
+                Text(Localization.t("Sorunlar", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
+            }
+            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }) {
+                Text(Localization.t("Tamamlananlar", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
+            }
+            Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }) {
+                Text(Localization.t("Dashboard", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Kategori Filtresi Chips (TabRow'un altında yer alacak)
         if (categories.size > 1) {
             ScrollableTabRow(
                 selectedTabIndex = categories.indexOf(selectedCategory).coerceAtLeast(0),
@@ -194,21 +216,6 @@ fun TasksScreen(
                         )
                     }
                 }
-            }
-        }
-
-        TabRow(selectedTabIndex = tabIndex, modifier = Modifier.padding(vertical = 8.dp)) {
-            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }) {
-                Text(Localization.t("Aktif", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
-            }
-            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }) {
-                Text(Localization.t("Sorunlar", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
-            }
-            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }) {
-                Text(Localization.t("Tamamlananlar", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
-            }
-            Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }) {
-                Text(Localization.t("Dashboard", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
             }
         }
 
@@ -694,14 +701,23 @@ private fun TaskDetailDialog(
                     // Çalışan Aksiyonları
                     if (!isAssigner) {
                         if (task.status == "pending") {
-                            Button(
-                                onClick = {
-                                    val timeNow = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date())
-                                    onUpdate(task.copy(status = "in_progress", startedAt = timeNow))
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(Localization.t("İşe Başla (Zamanlayıcıyı Başlat)", lang))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        val timeNow = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date())
+                                        onUpdate(task.copy(status = "in_progress", startedAt = timeNow))
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(Localization.t("İşe Başla", lang))
+                                }
+                                Button(
+                                    onClick = { showBlockDialog = true },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                                ) {
+                                    Text(Localization.t("Sorun Bildir", lang))
+                                }
                             }
                         }
                         if (task.status == "in_progress") {
