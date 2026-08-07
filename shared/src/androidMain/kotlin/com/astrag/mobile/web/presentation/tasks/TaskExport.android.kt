@@ -40,7 +40,8 @@ actual fun rememberTaskExporter(
                 try {
                     val dir = File(context.cacheDir, "export").apply { mkdirs() }
                     val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                    val file = File(dir, "${today}_Astrag_Gorevler.xlsx")
+                    val categoryName = tasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
+                    val file = File(dir, "${today}_$categoryName.xlsx")
                     writeTasksXlsx(file, tasks)
 
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -64,7 +65,8 @@ actual fun rememberTaskExporter(
                 try {
                     val dir = File(context.cacheDir, "export").apply { mkdirs() }
                     val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                    val displayName = "${today}_Astrag_Gorevler.xlsx"
+                    val categoryName = tasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
+                    val displayName = "${today}_$categoryName.xlsx"
                     val tmp = File(dir, displayName)
                     writeTasksXlsx(tmp, tasks)
 
@@ -143,9 +145,10 @@ private fun statusLabel(status: String): String = when (status) {
 }
 
 private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
+    val categoryHeader = tasks.firstOrNull { it.category.isNotBlank() }?.category ?: "Görev Tanımı"
     val headers = listOf(
         "Sıra No",
-        "Görev Tanımı",
+        categoryHeader,
         "Birim",
         "Miktar",
         "Kim Tarafından Yapıldı",

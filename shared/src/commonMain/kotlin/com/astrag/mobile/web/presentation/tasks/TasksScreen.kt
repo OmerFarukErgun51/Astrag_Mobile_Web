@@ -71,23 +71,31 @@ fun TasksScreen(
     onDeleteTask: (String) -> Unit,
     onUploadEvidence: (String, String, (String?) -> Unit) -> Unit // (taskId, localPath, callback)
 ) {
-    val canAssign = user.role == "manager" || user.role == "engineer" || user.role == "hr"
+    val canAssign = user.role == "manager" || user.role == "engineer" || user.role == "foreman"
     val exporter = rememberTaskExporter { _, _ -> }
     
     var showCreateDialog by remember { mutableStateOf(false) }
     var selectedTaskForDetail by remember { mutableStateOf<Task?>(null) }
-    var tabIndex by remember { mutableStateOf(0) } // 0: Aktifler, 1: Tamamlananlar
+    var tabIndex by remember { mutableStateOf(0) }
+    var selectedCategory by remember { mutableStateOf("Tümü") }
+    val categories = remember(tasks) { listOf("Tümü") + tasks.map { it.category }.filter { it.isNotBlank() }.distinct() }
 
-    val filteredTasks = remember(tasks, tabIndex, user) {
-        val base = if (user.role == "manager" || user.role == "engineer" || user.role == "hr") {
+    val filteredTasks = remember(tasks, tabIndex, user, selectedCategory) {
+        val base = if (user.role == "manager" || user.role == "engineer" || user.role == "foreman") {
             tasks
         } else {
             tasks.filter { it.assigneeEmail.equals(user.email, ignoreCase = true) }
         }
-        if (tabIndex == 0) {
-            base.filter { it.status != "completed" }
+        val catFiltered = if (selectedCategory == "Tümü") {
+            base
         } else {
-            base.filter { it.status == "completed" }
+            base.filter { it.category.equals(selectedCategory, ignoreCase = true) }
+        }
+        when (tabIndex) {
+            0 -> catFiltered.filter { it.status != "completed" && it.status != "blocked" }
+            1 -> catFiltered.filter { it.status == "blocked" }
+            2 -> catFiltered.filter { it.status == "completed" }
+            else -> catFiltered
         }
     }
 
@@ -160,26 +168,65 @@ fun TasksScreen(
             }
         }
 
-        TabRow(selectedTabIndex = tabIndex, modifier = Modifier.padding(vertical = 12.dp)) {
-            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }) {
-                Text(Localization.t("Aktif Görevler", lang), modifier = Modifier.padding(12.dp))
-            }
-            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }) {
-                Text(Localization.t("Tamamlananlar", lang), modifier = Modifier.padding(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Kategori Filtresi Chips
+        if (categories.size > 1) {
+            ScrollableTabRow(
+                selectedTabIndex = categories.indexOf(selectedCategory).coerceAtLeast(0),
+                edgePadding = 0.dp,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                containerColor = Color.Transparent,
+                divider = {}
+            ) {
+                categories.forEach { cat ->
+                    val isSelected = selectedCategory == cat
+                    Tab(
+                        selected = isSelected,
+                        onClick = { selectedCategory = cat }
+                    ) {
+                        Text(
+                            text = cat,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp),
+                            fontSize = 13.sp
+                        )
+                    }
+                }
             }
         }
 
-        if (filteredTasks.isEmpty()) {
-            Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text(Localization.t("Görev bulunamadı.", lang), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TabRow(selectedTabIndex = tabIndex, modifier = Modifier.padding(vertical = 8.dp)) {
+            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }) {
+                Text(Localization.t("Aktif", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
             }
+            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }) {
+                Text(Localization.t("Sorunlar", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
+            }
+            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }) {
+                Text(Localization.t("Tamamlananlar", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
+            }
+            Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }) {
+                Text(Localization.t("Dashboard", lang), modifier = Modifier.padding(8.dp), fontSize = 13.sp)
+            }
+        }
+
+        if (tabIndex == 3) {
+            TasksDashboard(tasks = filteredTasks, lang = lang)
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(filteredTasks, key = { it.id }) { task ->
-                    TaskCard(task = task, lang = lang, onClick = { selectedTaskForDetail = task })
+            if (filteredTasks.isEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(Localization.t("Görev bulunamadı.", lang), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(filteredTasks, key = { it.id }) { task ->
+                        TaskCard(task = task, lang = lang, onClick = { selectedTaskForDetail = task })
+                    }
                 }
             }
         }
@@ -289,15 +336,11 @@ private fun CreateTaskDialog(
     onSave: (Task) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var deadline by remember { mutableStateOf("") }
-    var priority by remember { mutableStateOf("medium") }
     var selectedUser by remember { mutableStateOf<User?>(null) }
     var dropdownExpanded by remember { mutableStateOf(false) }
-
-    // Alt adımlar (checklist)
-    val checklistItems = remember { mutableStateListOf<String>() }
-    var newStepText by remember { mutableStateOf("") }
 
     var isNumerical by remember { mutableStateOf(false) }
     var targetValueText by remember { mutableStateOf("") }
@@ -316,6 +359,13 @@ private fun CreateTaskDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    label = { Text(Localization.t("Görev Kategorisi", lang)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(Localization.t("Açıklama / Talimat", lang)) },
@@ -328,55 +378,6 @@ private fun CreateTaskDialog(
                     label = { Text(Localization.t("Teslim Tarihi (Örn: 15.08.2026)", lang)) },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                
-                // Çalışan Seçimi
-                ExposedDropdownMenuBox(
-                    expanded = dropdownExpanded,
-                    onExpandedChange = { dropdownExpanded = it }
-                ) {
-                    OutlinedTextField(
-                        value = selectedUser?.let { "${it.name} ${it.surname} (${it.role})" } ?: "",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(Localization.t("Sorumlu Çalışan", lang)) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor()
-                    )
-                    ExposedDropdownMenu(
-                        expanded = dropdownExpanded,
-                        onDismissRequest = { dropdownExpanded = false }
-                    ) {
-                        workspaceUsers.filter { roleLevel(it.role) < roleLevel(currentUser.role) }.forEach { u ->
-                            DropdownMenuItem(
-                                text = { Text("${u.name} ${u.surname} (${u.role})") },
-                                onClick = {
-                                    selectedUser = u
-                                    dropdownExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Öncelik seçimi
-                Text(Localization.t("Öncelik Seviyesi", lang), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("low", "medium", "high", "urgent").forEach { pr ->
-                        val isSel = priority == pr
-                        Button(
-                            onClick = { priority = pr },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isSel) priorityColor(pr) else Color(0xFF37474F)
-                            ),
-                            contentPadding = PaddingValues(vertical = 4.dp)
-                        ) {
-                            Text(priorityLabel(pr), fontSize = 11.sp)
-                        }
-                    }
-                }
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Sayısal Hedef Ayarları
@@ -414,41 +415,31 @@ private fun CreateTaskDialog(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Checklist Adımları
-                Text(Localization.t("Kontrol Listesi Adımları (İsteğe Bağlı)", lang), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                // Sorumlu Çalışan (En Altta)
+                ExposedDropdownMenuBox(
+                    expanded = dropdownExpanded,
+                    onExpandedChange = { dropdownExpanded = it }
                 ) {
                     OutlinedTextField(
-                        value = newStepText,
-                        onValueChange = { newStepText = it },
-                        placeholder = { Text(Localization.t("Yeni adım yaz...", lang)) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
+                        value = selectedUser?.let { "${it.name} ${it.surname} (${it.role})" } ?: "",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(Localization.t("Sorumlu Çalışan", lang)) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor()
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    IconButton(
-                        onClick = {
-                            if (newStepText.isNotBlank()) {
-                                checklistItems.add(newStepText.trim())
-                                newStepText = ""
-                            }
-                        }
+                    ExposedDropdownMenu(
+                        expanded = dropdownExpanded,
+                        onDismissRequest = { dropdownExpanded = false }
                     ) {
-                        Icon(Icons.Default.Check, contentDescription = "Add Step")
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                checklistItems.forEachIndexed { index, step ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("- $step", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        IconButton(onClick = { checklistItems.removeAt(index) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.Red, modifier = Modifier.size(16.dp))
+                        workspaceUsers.filter { roleLevel(it.role) < roleLevel(currentUser.role) }.forEach { u ->
+                            DropdownMenuItem(
+                                text = { Text("${u.name} ${u.surname} (${u.role})") },
+                                onClick = {
+                                    selectedUser = u
+                                    dropdownExpanded = false
+                                }
+                            )
                         }
                     }
                 }
@@ -462,13 +453,14 @@ private fun CreateTaskDialog(
                         val task = Task(
                             id = "task_${System.currentTimeMillis()}",
                             title = title.trim(),
+                            category = category.trim(),
                             description = description.trim(),
                             assigneeEmail = selectedUser!!.email,
                             assigneeName = "${selectedUser!!.name} ${selectedUser!!.surname}".trim(),
-                            priority = priority,
+                            priority = "medium",
                             status = "pending",
                             deadline = deadline.trim(),
-                            checklist = checklistItems.mapIndexed { i, text -> ChecklistItem("step_$i", text) },
+                            checklist = emptyList(),
                             isNumerical = isNumerical,
                             targetValue = targetVal,
                             currentValue = 0.0,
@@ -503,7 +495,7 @@ private fun TaskDetailDialog(
     onDelete: () -> Unit,
     onUploadEvidence: (String, String, (String?) -> Unit) -> Unit
 ) {
-    val isAssigner = currentUser.role == "manager" || currentUser.role == "engineer" || currentUser.role == "hr"
+    val isAssigner = currentUser.role == "manager" || currentUser.role == "engineer" || currentUser.role == "foreman"
     var showBlockDialog by remember { mutableStateOf(false) }
     var blockReason by remember { mutableStateOf("") }
     var evidenceUploading by remember { mutableStateOf(false) }
@@ -791,5 +783,123 @@ private fun InfoRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(text = "$label: ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text = value, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun TasksDashboard(
+    tasks: List<Task>,
+    lang: String
+) {
+    val total = tasks.size
+    val active = tasks.count { it.status != "completed" && it.status != "blocked" }
+    val blocked = tasks.count { it.status == "blocked" }
+    val completed = tasks.count { it.status == "completed" }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 8.dp)
+    ) {
+        // Grid of 4 statistic cards
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StatCard("Toplam", total.toString(), Color(0xFF4F5D75), modifier = Modifier.weight(1f))
+            StatCard("Aktif", active.toString(), Color(0xFF1E88E5), modifier = Modifier.weight(1f))
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StatCard("Sorunlu", blocked.toString(), Color(0xFFD32F2F), modifier = Modifier.weight(1f))
+            StatCard("Tamamlanan", completed.toString(), Color(0xFF2E7D32), modifier = Modifier.weight(1f))
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Numerical task targets progress
+        Text("Sayısal İlerleme Raporu", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        val numericalTasks = tasks.filter { it.isNumerical }
+        if (numericalTasks.isEmpty()) {
+            Text("Sayısal hedefli görev bulunmuyor.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            numericalTasks.forEach { task ->
+                AppCard(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(task.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        if (task.category.isNotBlank()) {
+                            Text(task.category, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("${task.currentValue} / ${task.targetValue} ${task.unit}", fontSize = 13.sp)
+                            Text("%${task.progressPercent}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        LinearProgressIndicator(
+                            progress = { task.progressPercent / 100f },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(2.dp)),
+                            color = statusColor(task.status)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Sorunlar listesi
+        Text("Sorun Bildirimleri", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Red)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        val blockedTasks = tasks.filter { it.status == "blocked" }
+        if (blockedTasks.isEmpty()) {
+            Text("Aktif sorunlu görev bulunmuyor.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            blockedTasks.forEach { task ->
+                AppCard(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    accentColor = Color.Red
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(task.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.Red)
+                        Text("Sorumlu: ${task.assigneeName}", fontSize = 12.sp)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Sorun Nedeni: ${task.blockedReason}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        if (task.evidencePhotoUrl.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text("Fotoğraf Kanıtı Link: ${task.evidencePhotoUrl}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCard(title: String, valStr: String, color: Color, modifier: Modifier = Modifier) {
+    AppCard(
+        modifier = modifier,
+        accentColor = color
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(valStr, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = color)
+        }
     }
 }

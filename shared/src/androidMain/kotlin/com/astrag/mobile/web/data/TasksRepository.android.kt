@@ -27,6 +27,7 @@ private fun docToTask(doc: DocumentSnapshot): Task? {
     return Task(
         id = id,
         title = doc.getString("title") ?: "",
+        category = doc.getString("category") ?: "",
         description = doc.getString("description") ?: "",
         assigneeEmail = doc.getString("assigneeEmail") ?: "",
         assigneeName = doc.getString("assigneeName") ?: "",
@@ -65,6 +66,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                 val data = hashMapOf(
                     "id" to task.id,
                     "title" to task.title,
+                    "category" to task.category,
                     "description" to task.description,
                     "assigneeEmail" to task.assigneeEmail,
                     "assigneeName" to task.assigneeName,

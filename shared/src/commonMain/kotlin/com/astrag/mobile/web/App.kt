@@ -337,7 +337,7 @@ fun App() {
                             // Müdür menüsü sade: yalnız Ana Menü + Şantiyeler + Ayarlar. Fiş/İzin/Görev sekmesi yok.
                             ScreenTab.LEAVES -> r != "boss"
                             ScreenTab.RECEIPTS -> r != "boss"
-                            ScreenTab.TASKS -> r != "boss"
+                            ScreenTab.TASKS -> r != "boss" && r != "hr"
                             else -> true // DASHBOARD, SETTINGS
                         }
                     }
@@ -459,8 +459,8 @@ fun App() {
                             }
                         }
                         if (task.status == "review" || task.status == "blocked") {
-                            val isAssigner = cu.role == "manager" || cu.role == "engineer" || cu.role == "hr"
-                            if (isAssigner) {
+                            val isAssigner = cu.role == "manager" || cu.role == "engineer" || cu.role == "foreman"
+                            if (isAssigner && cu.email.equals(task.creatorEmail, ignoreCase = true)) {
                                 list.add(
                                     AppNotification(
                                         id = "task_${task.status}_${task.id}",
