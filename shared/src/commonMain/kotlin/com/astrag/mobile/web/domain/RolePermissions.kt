@@ -22,7 +22,7 @@ fun roleDisplayName(role: String, lang: String = "tr"): String = when (role) {
     else -> if (lang == "en") "Unassigned" else "Atanmadı"
 }
 
-private fun roleLevel(role: String): Int = when (role) {
+fun roleLevel(role: String): Int = when (role) {
     "boss" -> 6 // Müdür: en üst — yöneticileri de yönetir
     "manager" -> 5
     "hr" -> 4

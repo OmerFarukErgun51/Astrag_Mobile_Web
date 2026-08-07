@@ -1,5 +1,7 @@
 package com.astrag.mobile.web.presentation.tasks
 
+import com.astrag.mobile.web.domain.roleLevel
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -91,6 +93,7 @@ fun TasksScreen(
     if (showCreateDialog) {
         CreateTaskDialog(
             workspaceUsers = workspaceUsers,
+            currentUser = user,
             lang = lang,
             onDismiss = { showCreateDialog = false },
             onSave = { onSaveTask(it) }
@@ -231,6 +234,7 @@ private fun TaskCard(task: Task, lang: String, onClick: () -> Unit) {
 @Composable
 private fun CreateTaskDialog(
     workspaceUsers: List<User>,
+    currentUser: User,
     lang: String,
     onDismiss: () -> Unit,
     onSave: (Task) -> Unit
@@ -290,7 +294,7 @@ private fun CreateTaskDialog(
                         expanded = dropdownExpanded,
                         onDismissRequest = { dropdownExpanded = false }
                     ) {
-                        workspaceUsers.filter { it.role != "manager" }.forEach { u ->
+                        workspaceUsers.filter { roleLevel(it.role) < roleLevel(currentUser.role) }.forEach { u ->
                             DropdownMenuItem(
                                 text = { Text("${u.name} ${u.surname} (${u.role})") },
                                 onClick = {
