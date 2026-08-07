@@ -246,27 +246,28 @@ fun App() {
                     // silen kullanıcı). Kaydı gerçekten silinmişse eşleşme bulunmasın → onay bekler.
                     lookupUser = { email, onResult -> usersRepo.getUser(email, onResult) },
                     onRegister = { user ->
-                        // İlk kaydolan kişi kurucu = otomatik onaylı yönetici; sonrakiler onay bekler.
-                        // Güvenlik: zaten kayıtlı bir e-posta veya sistemde bir yönetici varsa
-                        // ASLA kurucu (yönetici) atama — bu, rol kaymasını (İK→yönetici) engeller.
+                        // İLK giren = kurucu (onaylı yönetici); SONRAKİLER onay bekler (pending → Standby).
+                        // Karar bellekteki (bayat olabilen) listeye değil, BULUTA göre verilir:
+                        // sistemde en az bir yönetici varsa ASLA otomatik yönetici atanmaz.
                         val alreadyRegistered = registeredUsers.any { it.email.equals(user.email, ignoreCase = true) }
-                        val hasManager = registeredUsers.any { it.role == "manager" }
-                        val isFounder = registeredUsers.isEmpty() && !alreadyRegistered && !hasManager
-                        val toSave = if (isFounder)
-                            user.copy(role = "manager", workspaceStatus = "approved")
-                        else
-                            user.copy(workspaceStatus = "pending")
-                        usersRepo.saveUser(toSave) { _, _ -> }
-                        // Anında görünsün diye iyimser ekleme; dinleyici sonra buluttan senkronlar.
-                        registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + toSave
-                        currentUser = toSave
+                        usersRepo.bossExists { bossExists ->
+                            val isFounder = !bossExists && !alreadyRegistered
+                            val toSave = if (isFounder)
+                                user.copy(role = "boss", workspaceStatus = "approved") // İlk kayıt = Müdür
+                            else
+                                user.copy(role = "", workspaceStatus = "pending")
+                            usersRepo.saveUser(toSave) { _, _ -> }
+                            // Anında görünsün diye iyimser ekleme; dinleyici sonra buluttan senkronlar.
+                            registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + toSave
+                            currentUser = toSave
+                        }
                     },
                     onLoginSuccess = { user ->
                         // Firestore'daki gerçek durumu koru: pending ise onay ekranı görünür.
                         currentUser = user
                     }
                 )
-            } else if (currentUser!!.workspaceId.isBlank() && currentUser!!.role != "manager") {
+            } else if (currentUser!!.workspaceId.isBlank() && currentUser!!.role != "manager" && currentUser!!.role != "boss") {
                 // Yönetici ilk girişte şantiye kurmaya ZORLANMAZ; doğrudan uygulamaya girer
                 // ve şantiyeyi "Şantiyeler → Yeni şantiye ekle" bölümünden oluşturur.
                 // Aktif şantiyesi olmayan diğer roller (katılmak için) bu ekranı görür.
@@ -320,10 +321,14 @@ fun App() {
                 )
             } else {
                 val visibleTabs = remember(currentUser!!.role) {
+                    val r = currentUser!!.role
                     ScreenTab.entries.filter { tab ->
                         when (tab) {
-                            ScreenTab.WORKSPACES -> canManageWorkers(currentUser!!.role)
-                            else -> true
+                            ScreenTab.WORKSPACES -> canManageWorkers(r)
+                            // Müdür menüsü sade: yalnız Ana Menü + Şantiyeler + Ayarlar. Fiş/İzin sekmesi yok.
+                            ScreenTab.LEAVES -> r != "boss"
+                            ScreenTab.RECEIPTS -> r != "boss"
+                            else -> true // DASHBOARD, SETTINGS
                         }
                     }
                 }
@@ -357,7 +362,7 @@ fun App() {
 
                     // 2. Approved Workers -> "worker_approved"
                     registeredUsersFiltered.forEach { u ->
-                        if (u.workspaceStatus == "approved" && u.email.equals(cu.email, ignoreCase = true) && u.role != "manager") {
+                        if (u.workspaceStatus == "approved" && u.email.equals(cu.email, ignoreCase = true) && u.role != "manager" && u.role != "boss") {
                             list.add(
                                 AppNotification(
                                     id = "worker_approved_${u.email}",
@@ -629,7 +634,7 @@ fun App() {
                                     val cu = currentUser!!
                                     // Yönetici TÜM şantiyeler arasından seçer (seçince o şantiyeye kaydolur);
                                     // diğer roller yalnız kendine kayıtlı (onaylı) şantiyelerini seçer.
-                                    val selectableWorkspaces = if (cu.role == "manager") {
+                                    val selectableWorkspaces = if (cu.role == "manager" || cu.role == "boss") {
                                         workspaces
                                     } else {
                                         val ids = cu.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }

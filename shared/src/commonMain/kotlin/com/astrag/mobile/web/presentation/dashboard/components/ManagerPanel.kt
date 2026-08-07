@@ -85,6 +85,7 @@ fun ManagerPanel(
 }
 
 private fun panelRoleRank(role: String): Int = when (role) {
+    "boss" -> 6
     "manager" -> 5
     "hr" -> 4
     "engineer" -> 3

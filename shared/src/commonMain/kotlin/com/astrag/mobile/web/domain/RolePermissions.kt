@@ -13,6 +13,7 @@ import com.astrag.mobile.web.domain.model.User
  */
 /** Rolün ekranda gösterilecek adı (Türkçe/İngilizce). Ham "manager" yerine "Yönetici" vb. */
 fun roleDisplayName(role: String, lang: String = "tr"): String = when (role) {
+    "boss" -> if (lang == "en") "Director" else "Müdür"
     "manager" -> if (lang == "en") "Manager" else "Yönetici"
     "hr" -> if (lang == "en") "HR" else "İK"
     "engineer" -> if (lang == "en") "Engineer" else "Mühendis"
@@ -22,6 +23,7 @@ fun roleDisplayName(role: String, lang: String = "tr"): String = when (role) {
 }
 
 private fun roleLevel(role: String): Int = when (role) {
+    "boss" -> 6 // Müdür: en üst — yöneticileri de yönetir
     "manager" -> 5
     "hr" -> 4
     "engineer" -> 3
@@ -32,7 +34,7 @@ private fun roleLevel(role: String): Int = when (role) {
 
 /** Çalışanlar sekmesini görebilen roller. */
 fun canManageWorkers(role: String): Boolean =
-    role == "manager" || role == "hr" || role == "engineer"
+    role == "boss" || role == "manager" || role == "hr" || role == "engineer"
 
 /** Onay verebilen roller (sekmeyi görenlerle aynı). */
 fun canApproveWorkers(role: String): Boolean = canManageWorkers(role)
@@ -47,7 +49,8 @@ fun canDeleteWorkers(role: String): Boolean = canManageWorkers(role)
  * - Mühendis: işçi, formen
  */
 fun assignableRolesFor(role: String): List<String> = when (role) {
-    "manager" -> listOf("worker", "foreman", "engineer", "hr", "manager")
+    "boss" -> listOf("worker", "foreman", "engineer", "hr", "manager") // Müdür yönetici atayabilir
+    "manager" -> listOf("worker", "foreman", "engineer", "hr") // Yönetici, yönetici ATAYAMAZ
     "hr" -> listOf("worker", "foreman", "engineer")
     "engineer" -> listOf("worker", "foreman")
     else -> emptyList()
@@ -55,7 +58,7 @@ fun assignableRolesFor(role: String): List<String> = when (role) {
 
 /** İzinlerde ekip izinlerini + takvimi görebilen/onaylayabilen roller. */
 fun canManageLeaves(role: String): Boolean =
-    role == "manager" || role == "hr" || role == "engineer"
+    role == "boss" || role == "manager" || role == "hr" || role == "engineer"
 
 /** İzin takvimini görebilen roller (ekip izinlerini görenlerle aynı). */
 fun canSeeLeaveCalendar(role: String): Boolean = canManageLeaves(role)
@@ -77,6 +80,8 @@ fun canManageLeaveOf(viewerRole: String, requesterRole: String): Boolean =
  * Kendi talebini kimse onaylayamaz (çağıran taraf ayrıca kendi talebini hariç tutar).
  */
 fun canApproveLeaveOf(viewerRole: String, requesterRole: String): Boolean = when (viewerRole) {
+    "boss" -> requesterRole == "worker" || requesterRole == "foreman" ||
+        requesterRole == "engineer" || requesterRole == "hr" || requesterRole == "manager"
     "manager" -> requesterRole == "worker" || requesterRole == "foreman" ||
         requesterRole == "engineer" || requesterRole == "hr"
     "hr" -> requesterRole == "worker" || requesterRole == "foreman" || requesterRole == "engineer"
@@ -109,6 +114,7 @@ fun canOverrideApproval(viewerRole: String, approverRole: String): Boolean {
 fun canSeeLeaveOf(viewerRole: String, requesterRole: String, isOwn: Boolean): Boolean {
     if (isOwn) return true
     return when (viewerRole) {
+        "boss" -> true
         "manager" -> true
         "hr" -> requesterRole == "engineer" || requesterRole == "foreman" || requesterRole == "worker"
         "engineer" -> requesterRole == "foreman" || requesterRole == "worker"
@@ -125,7 +131,9 @@ fun canSeeLeaveOf(viewerRole: String, requesterRole: String, isOwn: Boolean): Bo
 fun visiblePeopleFor(viewer: User, people: List<User>): List<User> {
     val viewerLevel = roleLevel(viewer.role)
     return people.filter { p ->
-        if (p.role == "manager") return@filter false // yönetici her zaman gizli
+        if (p.role == "boss") return@filter false // Müdür herkese gizli
+        // Yönetici yalnız Müdür'e görünür (diğerlerine gizli).
+        if (p.role == "manager" && viewer.role != "boss") return@filter false
         val isPending = p.workspaceStatus == "pending" || p.role.isBlank()
         isPending || roleLevel(p.role) < viewerLevel
     }

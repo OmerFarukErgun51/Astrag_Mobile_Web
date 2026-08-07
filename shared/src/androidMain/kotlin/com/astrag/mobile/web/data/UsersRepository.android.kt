@@ -321,6 +321,13 @@ actual fun rememberUsersRepository(): UsersRepository {
                 }.addOnFailureListener { e ->
                     onDone(false, e.message)
                 }
+            },
+            bossExists = { onResult ->
+                // Buluttan anlık: en az bir "boss" (Müdür) var mı? (limit 1 → ucuz)
+                db.collection(KULLANICILAR).whereEqualTo("role", "boss").limit(1).get()
+                    .addOnSuccessListener { snap -> onResult(!snap.isEmpty) }
+                    // Okuma hatasında güvenli taraf: VAR say → kimse otomatik Müdür olmaz.
+                    .addOnFailureListener { onResult(true) }
             }
         )
     }

@@ -28,6 +28,7 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.domain.canManageWorkers
 
 private fun roleName(role: String): String = when (role) {
+    "boss" -> "Müdür"
     "manager" -> "Yönetici"
     "hr" -> "İK"
     "foreman" -> "Formen"
@@ -39,6 +40,7 @@ private fun roleName(role: String): String = when (role) {
 private fun fullName(person: User): String = "${person.name} ${person.surname}".trim()
 
 private fun roleRank(role: String): Int = when (role) {
+    "boss" -> 6
     "manager" -> 5
     "hr" -> 4
     "engineer" -> 3
@@ -48,6 +50,8 @@ private fun roleRank(role: String): Int = when (role) {
 }
 
 private fun roleColor(role: String): Color = when (role) {
+    "boss" -> Color(0xFFD81B60)
+    "manager" -> Color(0xFFAB47BC)
     "engineer" -> Color(0xFF1E88E5)
     "hr" -> Color(0xFFBA68C8)
     "foreman" -> Color(0xFF26A69A)
@@ -68,16 +72,23 @@ fun WorkspacesScreen(
     onApproveUser: (User, String) -> Unit, // (user, role)
     onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> } // (id, name, inviteCode)
 ) {
-    val isManager = user.role == "manager"
-    
-    // Yöneticiler için şantiye detay ekranı takibi (null ise liste görünür)
-    var selectedWorkspaceForDetail by remember { mutableStateOf<Workspace?>(null) }
-    
-    // Eğer yönetici değilse doğrudan kullanıcının kendi şantiyesini aç
-    val activeWorkspace = if (isManager) {
-        selectedWorkspaceForDetail
+    // Müdür + Yönetici: şantiye kur/sil/düzenle + çalışan ekle yetkisi.
+    val isManager = user.role == "manager" || user.role == "boss"
+
+    // Müdür: yöneticilerin oluşturduğu TÜM şantiyeleri görür.
+    // Diğerleri (Yönetici/İK/mühendis): yalnız kendine kayıtlı (dahil olduğu) şantiyeleri.
+    val visibleWorkspaces = if (user.role == "boss") {
+        workspaces
     } else {
-        workspaces.firstOrNull { it.id == user.workspaceId }
+        val ids = user.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
+        workspaces.filter { ids.contains(it.id) }
+    }
+
+    // Liste ↔ detay (herkes listeden seçip detaya girer, geri döner)
+    var selectedWorkspaceForDetail by remember { mutableStateOf<Workspace?>(null) }
+    // Seçili şantiye güncel listede varsa detay göster (ad/kod düzenlemesi anında yansır).
+    val activeWorkspace = selectedWorkspaceForDetail?.let { sel ->
+        visibleWorkspaces.firstOrNull { it.id == sel.id }
     }
 
     if (activeWorkspace != null) {
@@ -95,9 +106,10 @@ fun WorkspacesScreen(
         )
     } else {
         WorkspacesList(
-            workspaces = workspaces,
+            workspaces = visibleWorkspaces,
             allUsers = allUsers,
             lang = lang,
+            canCreate = isManager, // Şantiye ekle/sil yalnız yönetici
             onCreateWorkspace = onCreateWorkspace,
             onDeleteWorkspace = onDeleteWorkspace,
             onSelect = { selectedWorkspaceForDetail = it }
@@ -111,6 +123,7 @@ private fun WorkspacesList(
     workspaces: List<Workspace>,
     allUsers: List<User>,
     lang: String,
+    canCreate: Boolean, // Şantiye ekle/sil yalnız yönetici
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
     onSelect: (Workspace) -> Unit
@@ -234,14 +247,17 @@ private fun WorkspacesList(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
-            Button(
-                onClick = { showCreateDialog = true },
-                shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Add")
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(Localization.t("Yeni Şantiye", lang), fontSize = 13.sp)
+            // Yeni şantiye ekle yalnız yönetici (mühendis/İK ekleyemez).
+            if (canCreate) {
+                Button(
+                    onClick = { showCreateDialog = true },
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add")
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(Localization.t("Yeni Şantiye", lang), fontSize = 13.sp)
+                }
             }
         }
 
@@ -309,12 +325,15 @@ private fun WorkspacesList(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = { workspaceToDelete = ws }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Delete",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
+                            // Silme yalnız yönetici.
+                            if (canCreate) {
+                                IconButton(onClick = { workspaceToDelete = ws }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Delete",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }
@@ -447,6 +466,7 @@ private fun WorkspaceDetailCatalog(
             workspaceId = workspace.id,
             allUsers = allUsers,
             lang = lang,
+            currentUser = user,
             onDismiss = { showAddUserDialog = false },
             onAdd = onAddUserToWorkspace
         )
@@ -462,12 +482,10 @@ private fun WorkspaceDetailCatalog(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (isManager) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back")
             }
+            Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = workspace.name,
@@ -475,19 +493,29 @@ private fun WorkspaceDetailCatalog(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = "${Localization.t("Davet Kodu", lang)}: ${workspace.inviteCode}",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${Localization.t("Davet Kodu", lang)}: ${workspace.inviteCode}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (isManager) {
+                        // Ad + davet kodu düzenle (satır içi küçük kalem — üst satır ferah kalır).
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Şantiyeyi Düzenle",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { showEditDialog = true }
+                        )
+                    }
+                }
             }
             if (isManager) {
-                // Şantiye adı/davet kodu düzenle.
-                IconButton(onClick = { showEditDialog = true }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Şantiyeyi Düzenle", tint = MaterialTheme.colorScheme.primary)
-                }
-                Spacer(modifier = Modifier.width(4.dp))
                 Button(
                     onClick = { showAddUserDialog = true },
                     shape = RoundedCornerShape(8.dp),
@@ -597,7 +625,8 @@ private fun PersonCard(
     var selectedRole by remember { mutableStateOf<String?>(null) }
 
     val assignable = remember(currentUser.role) {
-        listOf("hr", "engineer", "foreman", "worker")
+        // "manager" yalnız Müdür (rütbe 6) için < filtresini geçer → Yönetici atamasını yalnız Müdür yapar.
+        listOf("manager", "hr", "engineer", "foreman", "worker")
             .filter { roleRank(it) < roleRank(currentUser.role) }
             .map { it to roleName(it) }
     }
@@ -748,15 +777,20 @@ private fun AddUserToWorkspaceDialog(
     workspaceId: String,
     allUsers: List<User>,
     lang: String,
+    currentUser: User,
     onDismiss: () -> Unit,
     onAdd: (User, String, String) -> Unit
 ) {
+    // Yalnız KENDİNDEN DÜŞÜK rütbeler atanabilir. "manager" yalnız Müdür için geçer.
+    val assignableRoles = remember(currentUser.role) {
+        listOf("manager", "hr", "engineer", "foreman", "worker").filter { roleRank(it) < roleRank(currentUser.role) }
+    }
     var searchQuery by remember { mutableStateOf("") }
     
     // Boşta olan (workspaceId'si olmayan veya pending/approved fark etmeksizin bu şantiyede olmayan)
     // ve yönetici olmayan kullanıcılar listesi
     val assignableUsers = remember(allUsers, workspaceId) {
-        allUsers.filter { !it.workspaceIds.split(",").contains(workspaceId) && it.role != "manager" }
+        allUsers.filter { !it.workspaceIds.split(",").contains(workspaceId) && it.role != "manager" && it.role != "boss" }
     }
 
     val filtered = remember(assignableUsers, searchQuery) {
@@ -767,7 +801,7 @@ private fun AddUserToWorkspaceDialog(
     }
 
     var selectedUser by remember { mutableStateOf<User?>(null) }
-    var selectedRole by remember { mutableStateOf("worker") }
+    var selectedRole by remember { mutableStateOf(assignableRoles.firstOrNull() ?: "worker") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -819,7 +853,7 @@ private fun AddUserToWorkspaceDialog(
                         fontSize = 12.sp
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    listOf("worker", "foreman", "engineer", "hr").forEach { roleKey ->
+                    assignableRoles.forEach { roleKey ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier

@@ -29,7 +29,11 @@ class UsersRepository(
     // eski kaydı otomatik siler. newUser yeni e-posta ve yeni uid'i taşır.
     val migrateUser: (oldEmail: String, newUser: User, onDone: (Boolean, String?) -> Unit) -> Unit,
     val updateUserWorkspace: (email: String, workspaceId: String, status: String, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val removeUserFromWorkspace: (email: String, workspaceId: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    val removeUserFromWorkspace: (email: String, workspaceId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Buluttan ANLIK kontrol: sistemde en az bir "boss" (Müdür) var mı? Kurucu (founder) kararı
+    // bellekteki (bayat olabilen) listeye değil, buna göre verilir → "herkes yönetici oluyor" biter.
+    // Okuma başarısızsa güvenli taraf: true (var say) → kimse otomatik Müdür olmaz.
+    val bossExists: (onResult: (Boolean) -> Unit) -> Unit
 )
 
 @Composable
