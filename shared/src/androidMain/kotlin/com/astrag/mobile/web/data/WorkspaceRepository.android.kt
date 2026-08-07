@@ -1,0 +1,82 @@
+package com.astrag.mobile.web.data
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.astrag.mobile.web.domain.model.Workspace
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+
+private const val WORKSPACES = "workspaces"
+
+private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
+    if (!doc.exists()) return null
+    return Workspace(
+        id = doc.getString("id") ?: "",
+        name = doc.getString("name") ?: "",
+        inviteCode = doc.getString("inviteCode") ?: "",
+        creatorEmail = doc.getString("creatorEmail") ?: "",
+        createdAt = doc.getLong("createdAt") ?: 0L
+    )
+}
+
+@Composable
+actual fun rememberWorkspaceRepository(): WorkspaceRepository {
+    val db = remember { FirebaseFirestore.getInstance() }
+
+    return remember {
+        WorkspaceRepository(
+            createWorkspace = { name, creatorEmail, onDone ->
+                val wsId = "ws_" + System.currentTimeMillis()
+                val randomDigits = (1000..9999).random().toString()
+                val randomChar = ('A'..'Z').random().toString()
+                val inviteCode = "CNST-$randomDigits$randomChar"
+                val data = hashMapOf(
+                    "id" to wsId,
+                    "name" to name,
+                    "inviteCode" to inviteCode,
+                    "creatorEmail" to creatorEmail,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+                db.collection(WORKSPACES).document(wsId)
+                    .set(data)
+                    .addOnSuccessListener {
+                        onDone(Workspace(wsId, name, inviteCode, creatorEmail, System.currentTimeMillis()), null)
+                    }
+                    .addOnFailureListener { e ->
+                        onDone(null, e.message)
+                    }
+            },
+            getWorkspaceByInviteCode = { code, onResult ->
+                db.collection(WORKSPACES)
+                    .whereEqualTo("inviteCode", code.trim().uppercase())
+                    .get()
+                    .addOnSuccessListener { querySnapshot ->
+                        val doc = querySnapshot.documents.firstOrNull()
+                        if (doc != null) {
+                            onResult(docToWorkspace(doc), null)
+                        } else {
+                            onResult(null, null)
+                        }
+                    }
+                    .addOnFailureListener { e ->
+                        onResult(null, e.message)
+                    }
+            },
+            getWorkspaceById = { id, onResult ->
+                db.collection(WORKSPACES).document(id)
+                    .get()
+                    .addOnSuccessListener { doc ->
+                        if (doc.exists()) {
+                            onResult(docToWorkspace(doc), null)
+                        } else {
+                            onResult(null, null)
+                        }
+                    }
+                    .addOnFailureListener { e ->
+                        onResult(null, e.message)
+                    }
+            }
+        )
+    }
+}

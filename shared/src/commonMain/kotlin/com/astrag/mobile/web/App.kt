@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import com.astrag.mobile.web.data.rememberUsersRepository
 import com.astrag.mobile.web.data.rememberLeavesRepository
 import com.astrag.mobile.web.data.rememberReceiptsRepository
+import com.astrag.mobile.web.data.rememberActivityRepository
 import com.astrag.mobile.web.data.rememberLocalStore
 import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.canApproveLeaveOf
@@ -60,6 +61,8 @@ import com.astrag.mobile.web.presentation.workspace.WorkspaceSetupScreen
 import com.astrag.mobile.web.presentation.standby.StandbyScreen
 import com.astrag.mobile.web.presentation.leaves.LeavesScreen
 import com.astrag.mobile.web.presentation.notifications.NotificationsPanel
+import com.astrag.mobile.web.data.rememberWorkspaceRepository
+import com.astrag.mobile.web.domain.model.Workspace
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +77,12 @@ fun App() {
     val usersRepo = rememberUsersRepository()
     val leavesRepo = rememberLeavesRepository()
     val receiptsRepo = rememberReceiptsRepository()
+    val workspaceRepo = rememberWorkspaceRepository()
+    // Canlı Şantiye Akışı olayları Firestore 'activity' koleksiyonunda tutulur (işlem anında yazılır).
+    val activityRepo = rememberActivityRepository()
+    var activityEventsRaw by remember { mutableStateOf<List<ActivityEvent>>(emptyList()) }
+    var activityCounter by remember { mutableStateOf(0) }
+    var currentWorkspace by remember { mutableStateOf<Workspace?>(null) }
 
     var leaveRequests by remember { mutableStateOf<List<LeaveRequest>>(emptyList()) }
     var receipts by remember { mutableStateOf<List<Receipt>>(emptyList()) }
@@ -87,17 +96,29 @@ fun App() {
     LaunchedEffect(Unit) {
         usersRepo.observeUsers { registeredUsers = it; usersLoaded = true }
         leavesRepo.observeLeaves { leaveRequests = it }
+        activityRepo.observeActivity { activityEventsRaw = it }
     }
     LaunchedEffect(selReceiptMonthFolder) {
         receiptsRepo.observeReceiptsForMonth(selReceiptMonthFolder) { receipts = it }
+    }
+
+    LaunchedEffect(currentUser?.workspaceId) {
+        val wsId = currentUser?.workspaceId
+        if (wsId != null) {
+            workspaceRepo.getWorkspaceById(wsId) { ws, _ ->
+                currentWorkspace = ws
+            }
+        } else {
+            currentWorkspace = null
+        }
     }
 
     // Onaylanınca/rol atanınca oturumdaki kullanıcı canlı güncellensin (pending → approved otomatik geçer)
     LaunchedEffect(registeredUsers, currentUser?.email) {
         val cu = currentUser ?: return@LaunchedEffect
         val fresh = registeredUsers.firstOrNull { it.email.equals(cu.email, ignoreCase = true) } ?: return@LaunchedEffect
-        if (fresh.workspaceStatus != cu.workspaceStatus || fresh.role != cu.role) {
-            currentUser = cu.copy(workspaceStatus = fresh.workspaceStatus, role = fresh.role)
+        if (fresh.workspaceStatus != cu.workspaceStatus || fresh.role != cu.role || fresh.workspaceId != cu.workspaceId) {
+            currentUser = cu.copy(workspaceStatus = fresh.workspaceStatus, role = fresh.role, workspaceId = fresh.workspaceId)
         }
     }
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
@@ -117,155 +138,62 @@ fun App() {
     // Bugünün yerel gün anahtarı ("yyyy-M-d"). currentDate() cihazın yerel tarihini verir.
     val todayKey = run { val (y, m, d) = currentDate(); "$y-$m-$d" }
 
-    // Canlı Şantiye Akışı (activityEvents) fişler, izinler ve çalışanlardan dinamik olarak üretilir (en yeni üstte)
-    val activityEvents = remember(receipts, leaveRequests, registeredUsers, todayKey) {
-        val list = mutableListOf<ActivityEvent>()
-
-        fun parseDateTimeToMillis(dateTimeStr: String): Long {
-            return try {
-                val clean = dateTimeStr.trim()
-                val parts = clean.split(" ")
-                val datePart = parts.getOrNull(0) ?: ""
-                val timePart = parts.getOrNull(1) ?: "00:00"
-                
-                val dateParts = if (datePart.contains("-")) datePart.split("-") else datePart.split(".", "/")
-                val isYmd = datePart.contains("-")
-                val y = (if (isYmd) dateParts.getOrNull(0) else dateParts.getOrNull(2))?.toIntOrNull() ?: 1970
-                val m = (if (isYmd) dateParts.getOrNull(1) else dateParts.getOrNull(1))?.toIntOrNull() ?: 1
-                val d = (if (isYmd) dateParts.getOrNull(2) else dateParts.getOrNull(0))?.toIntOrNull() ?: 1
-                
-                val timeParts = timePart.split(":")
-                val hr = timeParts.getOrNull(0)?.toIntOrNull() ?: 0
-                val min = timeParts.getOrNull(1)?.toIntOrNull() ?: 0
-                
-                val yearDiff = (y - 1970).toLong()
-                val monthDiff = (m - 1).toLong()
-                val dayDiff = (d - 1).toLong()
-                ((yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 + hr) * 60 * 60 * 1000L + min * 60 * 1000L
-            } catch (e: Exception) {
-                0L
-            }
-        }
-
-        fun parseDateToMillis(dateStr: String): Long {
-            return parseDateTimeToMillis("$dateStr 00:00")
-        }
-
-        fun formatFallbackDate(dateStr: String): String {
-            val clean = dateStr.trim()
-            return try {
-                if (clean.contains("-")) {
-                    val parts = clean.split("-")
-                    val y = parts.getOrNull(0) ?: ""
-                    val m = parts.getOrNull(1)?.padStart(2, '0') ?: ""
-                    val d = parts.getOrNull(2)?.padStart(2, '0') ?: ""
-                    if (y.isNotBlank() && m.isNotBlank() && d.isNotBlank()) "$d.$m.$y" else dateStr
-                } else {
-                    dateStr
-                }
-            } catch (e: Exception) {
-                dateStr
-            }
-        }
-
-        fun parseIdNumber(idStr: String): Int {
-            return idStr.filter { it.isDigit() }.toIntOrNull() ?: 0
-        }
-
-        val (curYr, curMo, curDy) = currentDate()
-        val todayStartMillis = parseDateTimeToMillis("$curDy.$curMo.$curYr 00:00")
-        val todayEndMillis = todayStartMillis + 24 * 60 * 60 * 1000L
-
-        val todayDateFormatted = run {
-            val dd = curDy.toString().padStart(2, '0')
-            val mm = curMo.toString().padStart(2, '0')
-            "$dd.$mm.$curYr"
-        }
-
-        // Fişler (Ödenmiş olanlar hariç)
-        receipts.forEach { r ->
-            if (!r.paid) {
-                val time = if (r.createdAt > 0L) r.createdAt else parseDateToMillis(r.date)
-                if (time >= todayStartMillis && time < todayEndMillis) {
-                    list.add(
-                        ActivityEvent(
-                            id = "receipt_${r.id}",
-                            kind = "receipt",
-                            message = "${r.uploadedBy} yeni bir fiş yükledi (${formatTl(r.amount)} TL)",
-                            timeMillis = time,
-                            actorEmail = r.uploaderEmail,
-                            dayKey = if (r.createdAt > 0L) formatTimestamp(r.createdAt) else "${r.date} 00:00"
-                        )
-                    )
-                }
-            }
-        }
-
-        // İzin Talepleri
-        leaveRequests.forEach { req ->
-            val kind = when (req.status) {
-                "approved" -> "leave_approved"
-                "rejected" -> "leave_rejected"
-                else -> "leave_request"
-            }
-            val message = when (req.status) {
-                "approved" -> "${req.decidedBy.ifBlank { "Yetkili" }}, ${req.workerName} adlı çalışanın iznini onayladı"
-                "rejected" -> "${req.decidedBy.ifBlank { "Yetkili" }}, ${req.workerName} adlı çalışanın iznini reddetti"
-                else -> "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti"
-            }
-            val time = if (req.createdAt > 0L) req.createdAt else parseDateToMillis(req.startDate)
-            if (time >= todayStartMillis && time < todayEndMillis) {
-                val fallbackFormatted = formatFallbackDate(req.startDate)
-                list.add(
-                    ActivityEvent(
-                        id = "leave_${req.id}",
-                        kind = kind,
-                        message = message,
-                        timeMillis = time,
-                        actorEmail = if (req.status == "pending") req.workerEmail else req.decidedByEmail,
-                        dayKey = if (req.createdAt > 0L) formatTimestamp(req.createdAt) else "$fallbackFormatted 00:00"
-                    )
-                )
-            }
-        }
-
-        // Kayıtlı Çalışanlar
-        registeredUsers.forEach { u ->
-            if (u.workspaceStatus == "pending") {
-                val time = if (u.createdAt.isNotBlank()) parseDateTimeToMillis(u.createdAt) else todayStartMillis
-                if (time >= todayStartMillis && time < todayEndMillis) {
-                    list.add(
-                        ActivityEvent(
-                            id = "worker_new_${u.email}",
-                            kind = "worker_new",
-                            message = "${u.name} ${u.surname} sisteme kaydoldu (onay bekliyor)",
-                            timeMillis = time,
-                            actorEmail = u.email,
-                            dayKey = if (u.createdAt.isNotBlank()) u.createdAt else "$todayDateFormatted 00:00"
-                        )
-                    )
-                }
-            } else if (u.workspaceStatus == "approved" && u.role != "manager") {
-                val time = if (u.approvedAt.isNotBlank()) parseDateTimeToMillis(u.approvedAt) else todayStartMillis + 1L
-                if (time >= todayStartMillis && time < todayEndMillis) {
-                    list.add(
-                        ActivityEvent(
-                            id = "worker_approved_${u.email}",
-                            kind = "worker_approved",
-                            message = "${u.name} ${u.surname} onaylandı (${roleDisplayName(u.role, "tr")})",
-                            timeMillis = time,
-                            actorEmail = "",
-                            dayKey = if (u.approvedAt.isNotBlank()) u.approvedAt else "$todayDateFormatted 00:00"
-                        )
-                    )
-                }
-            }
-        }
-
-        list.sortedWith(
-            compareByDescending<ActivityEvent> { it.timeMillis }
-                .thenByDescending { parseIdNumber(it.id) }
+    // Canlı akışa olay yazar: zaman = İŞLEM ANI (saat/dakika/tarih), gün anahtarı = bugün.
+    val logActivity: (kind: String, message: String, actorEmail: String) -> Unit = { kind, message, actorEmail ->
+        activityCounter += 1
+        val ts = nowMillis()
+        val ev = ActivityEvent(
+            id = "act_${ts}_$activityCounter",
+            kind = kind,
+            message = message,
+            timeMillis = ts,
+            actorEmail = actorEmail,
+            dayKey = todayKey,
+            stamp = formatTimestamp(ts) // olay ANINDAKİ yerel tarih+saat "dd.MM.yyyy HH:mm"
         )
+        activityRepo.logActivity(ev) { _, _ -> }
+    }
+
+    val myWorkspaceId = currentUser?.workspaceId
+
+    val registeredUsersFiltered = remember(registeredUsers, myWorkspaceId) {
+        if (myWorkspaceId == null) emptyList()
+        else registeredUsers.filter { it.workspaceId == myWorkspaceId }
+    }
+
+    val leaveRequestsFiltered = remember(leaveRequests, registeredUsersFiltered, currentUser) {
+        val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
+        val curMail = currentUser?.email?.lowercase()
+        leaveRequests.filter { req ->
+            val m = req.workerEmail.lowercase()
+            m in emails || (curMail != null && m == curMail)
+        }
+    }
+
+    val receiptsFiltered = remember(receipts, registeredUsersFiltered, currentUser) {
+        val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
+        val curMail = currentUser?.email?.lowercase()
+        receipts.filter { r ->
+            val m = r.uploaderEmail.lowercase()
+            m in emails || (curMail != null && m == curMail)
+        }
+    }
+
+    // Gün değişince (veya açılışta) bugüne ait olmayan eski olayları temizle → veri birikmez.
+    LaunchedEffect(todayKey) { activityRepo.purgeOldEvents(todayKey) }
+
+    // Canlı Şantiye Akışı olayları Firestore 'canli_akis' koleksiyonundan gelir (her olay İŞLEM ANINDA yazılır).
+    // Yalnız BUGÜNÜN olayları gösterilir (dayKey == bugün), en yeni üstte. Eski günler purge ile silinir.
+    val activityEvents = remember(activityEventsRaw, registeredUsersFiltered, currentUser, todayKey) {
+        val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
+        val curMail = currentUser?.email?.lowercase()
+        activityEventsRaw
+            .filter { it.dayKey == todayKey }
+            .filter { ev ->
+                val m = ev.actorEmail.lowercase()
+                m in emails || m.isBlank() || (curMail != null && m == curMail)
+            }
+            .sortedByDescending { it.timeMillis }
     }
 
     var createdWorkspaceName by remember { mutableStateOf<String?>(null) }
@@ -309,6 +237,7 @@ fun App() {
                         registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + toSave
                         // Kurucu değilse: onay bekleyen yeni çalışan → yetkililere bildirim düşür.
                         if (!isFounder) {
+                            logActivity("worker_new", "${user.name} ${user.surname} sisteme kaydoldu (onay bekliyor)", user.email)
                             notifCounter += 1
                             notifications = listOf(
                                 AppNotification(
@@ -325,25 +254,50 @@ fun App() {
                                 )
                             ) + notifications
                         }
-                        currentUser = toSave.copy(workspaceId = "w_astrag")
+                        currentUser = toSave
                     },
                     onLoginSuccess = { user ->
                         // Firestore'daki gerçek durumu koru: pending ise onay ekranı görünür.
-                        currentUser = user.copy(workspaceId = "w_astrag")
+                        currentUser = user
                     }
                 )
             } else if (currentUser!!.workspaceId == null) {
                 WorkspaceSetupScreen(
                     user = currentUser!!,
                     workspaceCode = createdWorkspaceCode,
-                    onWorkspaceCreated = { name, code ->
-                        createdWorkspaceName = name
-                        createdWorkspaceCode = code
-                        currentUser = currentUser!!.copy(workspaceId = "w_astrag", workspaceStatus = "approved")
+                    onWorkspaceCreated = { name ->
+                        workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, error ->
+                            if (ws != null) {
+                                createdWorkspaceName = ws.name
+                                createdWorkspaceCode = ws.inviteCode
+                                currentWorkspace = ws
+                            }
+                        }
                     },
-                    onJoinRequest = { code ->
-                        if (code == "CNST-100G" || code == createdWorkspaceCode) {
-                            currentUser = currentUser!!.copy(workspaceId = "w_astrag", workspaceStatus = "pending")
+                    onWorkspaceConfirmed = {
+                        val ws = currentWorkspace
+                        if (ws != null) {
+                            usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
+                                if (ok) {
+                                    currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "approved")
+                                }
+                            }
+                        }
+                    },
+                    onJoinRequest = { code, onResult ->
+                        workspaceRepo.getWorkspaceByInviteCode(code) { ws, error ->
+                            if (ws != null) {
+                                usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "pending") { ok, _ ->
+                                    if (ok) {
+                                        currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "pending")
+                                        onResult(true)
+                                    } else {
+                                        onResult(false)
+                                    }
+                                }
+                            } else {
+                                onResult(false)
+                            }
                         }
                     },
                     onLogout = { currentUser = null }
@@ -406,6 +360,7 @@ fun App() {
                     val newId = nextLeaveId(leaveRequests)
                     val req = raw.copy(id = newId)
                     leavesRepo.saveLeave(req) { _, _ -> }
+                    logActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
                     notifCounter += 1
                     notifications = listOf(
                         AppNotification(
@@ -438,6 +393,7 @@ fun App() {
                     } else {
                         "${req.workerName} iznini ${req.totalDays} güne kısalttı (Onay Bekliyor)"
                     }
+                    logActivity("leave_request", activityMsg, req.workerEmail)
 
                     notifCounter += 1
                     notifications = listOf(
@@ -474,6 +430,11 @@ fun App() {
                         decidedByRole = deciderRole
                     )
                     leavesRepo.saveLeave(updatedReq) { _, _ -> }
+                    if (status == "approved") {
+                        logActivity("leave_approved", "$decider, ${req.workerName} adlı çalışanın iznini onayladı", deciderEmail)
+                    } else {
+                        logActivity("leave_rejected", "$decider, ${req.workerName} adlı çalışanın iznini reddetti", deciderEmail)
+                    }
 
                     val withoutRequest = notifications.filterNot { it.leaveId == req.id && it.kind == "request" }
 
@@ -526,11 +487,20 @@ fun App() {
                         ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
                                 Text(
-                                    text = Localization.t("AstraG Şirketi", currentLanguage),
-                                    fontSize = 24.sp,
+                                    text = currentWorkspace?.name ?: Localization.t("AstraG Şirketi", currentLanguage),
+                                    fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
+                                if (currentWorkspace != null) {
+                                    Text(
+                                        text = "${Localization.t("Davet Kodu", currentLanguage)}: ${currentWorkspace!!.inviteCode}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
                                 Text(
                                     text = currentUser!!.name,
                                     fontSize = 16.sp,
@@ -675,13 +645,13 @@ fun App() {
                                     user = currentUser!!,
                                     lang = currentLanguage,
                                     activityEvents = activityEvents,
-                                    registeredUsers = registeredUsers,
-                                    receipts = receipts
+                                    registeredUsers = registeredUsersFiltered,
+                                    receipts = receiptsFiltered
                                 )
                                 ScreenTab.LEAVES -> LeavesScreen(
                                     user = currentUser!!,
                                     lang = currentLanguage,
-                                    requests = leaveRequests,
+                                    requests = leaveRequestsFiltered,
                                     onSubmit = submitLeave,
                                     onApprove = { req -> decideLeave(req, "approved", "") },
                                     onReject = { req, reason -> decideLeave(req, "rejected", reason) },
@@ -690,12 +660,13 @@ fun App() {
                                 ScreenTab.RECEIPTS -> ReceiptsScreen(
                                     user = currentUser!!,
                                     lang = currentLanguage,
-                                    receipts = receipts,
+                                    receipts = receiptsFiltered,
                                     // Benzersiz, kategoriden bağımsız artan ID mevcut listeye göre atanır.
                                     onAddReceipt = { r ->
                                         val toSave = r.copy(id = nextReceiptId(receipts))
                                         receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
                                         receiptsRepo.saveReceipt(toSave) { _, _ -> }
+                                        logActivity("receipt", "${toSave.uploadedBy} yeni bir fiş yükledi (${formatTl(toSave.amount)} TL)", toSave.uploaderEmail)
                                     },
                                     onUpdateReceipt = { u ->
                                         val original = receipts.firstOrNull { it.id == u.id }
@@ -732,10 +703,11 @@ fun App() {
                                 ScreenTab.WORKERS -> WorkersScreen(
                                     user = currentUser!!,
                                     lang = currentLanguage,
-                                    people = registeredUsers,
+                                    people = registeredUsersFiltered,
                                     onApprove = { person, role ->
                                         // Onayla + rol ata; canlı dinleyici listeyi güncelleyecek.
                                         usersRepo.approveUser(person.email, role) { _, _ -> }
+                                        logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email)
                                         registeredUsers = registeredUsers.map {
                                             if (it.email.equals(person.email, ignoreCase = true))
                                                 it.copy(role = role, workspaceStatus = "approved") else it

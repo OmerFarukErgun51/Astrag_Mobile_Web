@@ -24,7 +24,8 @@ class UsersRepository(
     val getUser: (email: String, onResult: (User?, String?) -> Unit) -> Unit,
     // Hesap taşıma: mevcut profili (rol/onay/kısa ID/kayıt tarihi) yeni e-postaya taşır,
     // eski kaydı otomatik siler. newUser yeni e-posta ve yeni uid'i taşır.
-    val migrateUser: (oldEmail: String, newUser: User, onDone: (Boolean, String?) -> Unit) -> Unit
+    val migrateUser: (oldEmail: String, newUser: User, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val updateUserWorkspace: (email: String, workspaceId: String, status: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable

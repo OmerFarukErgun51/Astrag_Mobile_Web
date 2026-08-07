@@ -1,0 +1,13 @@
+package com.astrag.mobile.web.data
+
+import androidx.compose.runtime.Composable
+import com.astrag.mobile.web.domain.model.Workspace
+
+class WorkspaceRepository(
+    val createWorkspace: (name: String, creatorEmail: String, onDone: (Workspace?, String?) -> Unit) -> Unit,
+    val getWorkspaceByInviteCode: (code: String, onResult: (Workspace?, String?) -> Unit) -> Unit,
+    val getWorkspaceById: (id: String, onResult: (Workspace?, String?) -> Unit) -> Unit
+)
+
+@Composable
+expect fun rememberWorkspaceRepository(): WorkspaceRepository

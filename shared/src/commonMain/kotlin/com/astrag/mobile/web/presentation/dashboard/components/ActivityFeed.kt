@@ -130,8 +130,9 @@ private fun FeedRow(e: ActivityEvent, now: Long, lang: String) {
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            // Olayın YAPILDIĞI tam tarih+saat "dd.MM.yyyy HH:mm" — kişi ne zaman ne olduğunu görsün.
             Text(
-                text = e.dayKey,
+                text = e.stamp.ifBlank { formatTimestamp(e.timeMillis) },
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp)

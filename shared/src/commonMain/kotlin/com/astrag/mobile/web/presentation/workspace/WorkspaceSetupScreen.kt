@@ -15,13 +15,15 @@ import com.astrag.mobile.web.domain.model.User
 fun WorkspaceSetupScreen(
     user: User,
     workspaceCode: String?,
-    onWorkspaceCreated: (String, String) -> Unit,
-    onJoinRequest: (String) -> Unit,
+    onWorkspaceCreated: (String) -> Unit,
+    onWorkspaceConfirmed: () -> Unit,
+    onJoinRequest: (String, (Boolean) -> Unit) -> Unit,
     onLogout: () -> Unit
 ) {
     var wsNameInput by remember { mutableStateOf("") }
     var codeInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf("") }
+    var isSubmitting by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -31,7 +33,39 @@ fun WorkspaceSetupScreen(
         Text("Şantiye Katılım Paneli", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text("Kullanıcı: ${user.name} (${user.role.uppercase()})", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 32.dp))
 
-        if (user.role == "manager") {
+        if (workspaceCode != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Tebrikler! 🎉", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("Şantiye grubunuz başarıyla oluşturuldu.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f), modifier = Modifier.padding(top = 8.dp))
+                    
+                    Spacer(Modifier.height(16.dp))
+                    
+                    Text("Şantiye Davet Kodu:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                    Text(
+                        text = workspaceCode,
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    Text("İşçilerinizin şantiyenize katılması için bu kodu onlarla paylaşın.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f), modifier = Modifier.padding(top = 4.dp))
+                    
+                    Spacer(Modifier.height(24.dp))
+                    
+                    Button(
+                        onClick = onWorkspaceConfirmed,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Yönetim Paneline Git", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else if (user.role == "manager") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -50,14 +84,19 @@ fun WorkspaceSetupScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
                         onClick = {
-                            if (wsNameInput.isNotEmpty()) {
-                                val code = "CNST-100G"
-                                onWorkspaceCreated(wsNameInput, code)
+                            if (wsNameInput.isNotEmpty() && !isSubmitting) {
+                                isSubmitting = true
+                                onWorkspaceCreated(wsNameInput)
                             }
                         },
+                        enabled = wsNameInput.isNotEmpty() && !isSubmitting,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Şantiye Grubu Oluştur")
+                        if (isSubmitting) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
+                        } else {
+                            Text("Şantiye Grubu Oluştur")
+                        }
                     }
                 }
             }
@@ -68,7 +107,7 @@ fun WorkspaceSetupScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Bir Şantiyeye Katılın", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Yöneticinizin verdiği 9 haneli davet kodunu girin.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
+                    Text("Yöneticinizin verdiği davet kodunu girin.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
 
                     OutlinedTextField(
                         value = codeInput,
@@ -90,15 +129,24 @@ fun WorkspaceSetupScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
                         onClick = {
-                            if (codeInput.trim().uppercase() == "CNST-100G" || codeInput.trim().uppercase() == workspaceCode) {
-                                onJoinRequest(codeInput.trim().uppercase())
-                            } else {
-                                errorMsg = "Hata: Geçersiz davet kodu girdiniz!"
+                            if (codeInput.isNotEmpty() && !isSubmitting) {
+                                isSubmitting = true
+                                onJoinRequest(codeInput.trim().uppercase()) { success ->
+                                    isSubmitting = false
+                                    if (!success) {
+                                        errorMsg = "Hata: Geçersiz davet kodu girdiniz!"
+                                    }
+                                }
                             }
                         },
+                        enabled = codeInput.isNotEmpty() && !isSubmitting,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Şantiyeye Katılma Talebi Gönder")
+                        if (isSubmitting) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
+                        } else {
+                            Text("Şantiyeye Katılma Talebi Gönder")
+                        }
                     }
                 }
             }

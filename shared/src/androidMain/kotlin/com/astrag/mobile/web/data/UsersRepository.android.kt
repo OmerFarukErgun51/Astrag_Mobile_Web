@@ -56,6 +56,7 @@ private fun docToUser(doc: DocumentSnapshot): User? {
         phone = doc.getString("phone") ?: "",
         hireDate = "",
         dailyWage = 0.0,
+        workspaceId = doc.getString("workspaceId"),
         workspaceStatus = doc.getString("status"),
         uid = doc.getString("uid") ?: "",
         shortId = doc.getString("shortId") ?: "",
@@ -80,6 +81,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                     "role" to user.role,
                     "phone" to user.phone,
                     "status" to (user.workspaceStatus ?: "approved"),
+                    "workspaceId" to user.workspaceId,
                     // Kayıt tarihi/saati: sunucu zaman damgası (cihaz saatinden bağımsız, güvenilir).
                     "createdAt" to FieldValue.serverTimestamp()
                 )
@@ -170,6 +172,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                             "role" to newUser.role,
                             "phone" to newUser.phone,
                             "status" to (newUser.workspaceStatus ?: "approved"),
+                            "workspaceId" to newUser.workspaceId,
                             // Orijinal kayıt tarihini koru; yoksa şimdiki zamanı kullan.
                             "createdAt" to (oldDoc.getTimestamp("createdAt") ?: FieldValue.serverTimestamp())
                         )
@@ -184,6 +187,12 @@ actual fun rememberUsersRepository(): UsersRepository {
                             }
                             .addOnFailureListener { e -> onDone(false, e.message) }
                     }
+                    .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+            updateUserWorkspace = { email, workspaceId, status, onDone ->
+                db.collection(USERS).document(email.lowercase())
+                    .update("workspaceId", workspaceId, "status", status)
+                    .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             }
         )
