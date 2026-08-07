@@ -131,9 +131,9 @@ fun App() {
     var darkTheme by remember { mutableStateOf(localStore.loadDarkTheme()) }
     LaunchedEffect(darkTheme) { localStore.saveDarkTheme(darkTheme) }
 
-    var notifications by remember { mutableStateOf(listOf<AppNotification>()) }
+    var readNotificationIds by remember { mutableStateOf(setOf<String>()) }
+    var deletedNotificationIds by remember { mutableStateOf(setOf<String>()) }
     var showNotifications by remember { mutableStateOf(false) }
-    var notifCounter by remember { mutableStateOf(0) }
 
     // Bugünün yerel gün anahtarı ("yyyy-M-d"). currentDate() cihazın yerel tarihini verir.
     val todayKey = run { val (y, m, d) = currentDate(); "$y-$m-$d" }
@@ -235,25 +235,6 @@ fun App() {
                         usersRepo.saveUser(toSave) { _, _ -> }
                         // Anında görünsün diye iyimser ekleme; dinleyici sonra buluttan senkronlar.
                         registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + toSave
-                        // Kurucu değilse: onay bekleyen yeni çalışan → yetkililere bildirim düşür.
-                        if (!isFounder) {
-                            logActivity("worker_new", "${user.name} ${user.surname} sisteme kaydoldu (onay bekliyor)", user.email)
-                            notifCounter += 1
-                            notifications = listOf(
-                                AppNotification(
-                                    id = "ntf_$notifCounter",
-                                    leaveId = user.email.lowercase(),
-                                    kind = "worker_new",
-                                    recipientName = "",
-                                    workerName = "${user.name} ${user.surname}".trim(),
-                                    workerRole = "",
-                                    dateRange = user.shortId,
-                                    message = "",
-                                    category = "worker",
-                                    actorEmail = user.email
-                                )
-                            ) + notifications
-                        }
                         currentUser = toSave
                     },
                     onLoginSuccess = { user ->
@@ -318,41 +299,109 @@ fun App() {
                     }
                 }
 
-                // Bildirim yönlendirmesi rol bazlı — TEMEL KURAL: işlemi YAPAN kişi kendi
-                // işleminin bildirimini ALMAZ (actorName == kendi adı ise elenir).
-                //  - Talep bildirimi ("request") o talebi ONAYLAYABİLEN role gider
-                //    (işçi/formen → mühendis+İK+yönetici; mühendis → İK+yönetici; İK → yalnız yönetici).
-                //  - Sonuç bildirimi (approved/rejected): (a) izni ALANA + (b) o izni onaylayabilecek
-                //    DİĞER yetkililere (işlemi yapan hariç) gider — onaylayanın adıyla.
-                //  - Çalışan bildirimi (worker_new/worker_approved): Çalışanlar'ı görebilen roller
-                //    (yönetici/İK/mühendis), işlemi yapan hariç.
-                val notifIsAdmin = canManageWorkers(currentUser!!.role) // panel bilgi amaçlı
-                // Kimlik e-POSTA ile eşleştirilir (ad tekil değil — aynı adlı kişiler karışmasın).
-                val myEmail = currentUser!!.email
-                val myNotifications = remember(notifications, currentUser!!.role, myEmail) {
-                    notifications.filter { n ->
-                        val isActor = n.actorEmail.isNotBlank() && n.actorEmail.equals(myEmail, ignoreCase = true)
-                        val isRecipient = n.recipientEmail.isNotBlank() && n.recipientEmail.equals(myEmail, ignoreCase = true)
-                        when (n.category) {
-                            "worker" -> canManageWorkers(currentUser!!.role) && !isActor
-                            else -> when (n.kind) {
-                                "request" -> canApproveLeaveOf(currentUser!!.role, n.workerRole) && !isActor
-                                "approved", "rejected" ->
-                                    isRecipient ||
-                                        (canApproveLeaveOf(currentUser!!.role, n.workerRole) && !isActor)
-                                else -> isRecipient // overturned → yalnız orijinal onaylayan
+                val myNotifications = remember(leaveRequestsFiltered, registeredUsersFiltered, currentUser, readNotificationIds, deletedNotificationIds) {
+                    val cu = currentUser ?: return@remember emptyList<AppNotification>()
+                    val list = mutableListOf<AppNotification>()
+
+                    // 1. Pending Workers -> "worker_new"
+                    if (canManageWorkers(cu.role)) {
+                        registeredUsersFiltered.forEach { u ->
+                            if (u.workspaceStatus == "pending") {
+                                list.add(
+                                    AppNotification(
+                                        id = "worker_new_${u.email}",
+                                        leaveId = u.email.lowercase(),
+                                        kind = "worker_new",
+                                        recipientName = "",
+                                        workerName = "${u.name} ${u.surname}".trim(),
+                                        workerRole = "",
+                                        dateRange = u.shortId,
+                                        message = "",
+                                        category = "worker",
+                                        actorEmail = u.email,
+                                        read = "worker_new_${u.email}" in readNotificationIds
+                                    )
+                                )
                             }
                         }
                     }
+
+                    // 2. Approved Workers -> "worker_approved"
+                    registeredUsersFiltered.forEach { u ->
+                        if (u.workspaceStatus == "approved" && u.email.equals(cu.email, ignoreCase = true) && u.role != "manager") {
+                            list.add(
+                                AppNotification(
+                                    id = "worker_approved_${u.email}",
+                                    leaveId = u.email.lowercase(),
+                                    kind = "worker_approved",
+                                    recipientName = "",
+                                    workerName = "${u.name} ${u.surname}".trim(),
+                                    workerRole = u.role,
+                                    dateRange = u.shortId,
+                                    message = "",
+                                    category = "worker",
+                                    actorName = "Yönetici",
+                                    actorEmail = "",
+                                    read = "worker_approved_${u.email}" in readNotificationIds
+                                )
+                            )
+                        }
+                    }
+
+                    // 3. Leaves -> "request", "approved", "rejected"
+                    leaveRequestsFiltered.forEach { req ->
+                        if (req.status == "pending") {
+                            if (canApproveLeaveOf(cu.role, req.role) && !req.workerEmail.equals(cu.email, ignoreCase = true)) {
+                                list.add(
+                                    AppNotification(
+                                        id = "leave_req_${req.id}",
+                                        leaveId = req.id,
+                                        kind = "request",
+                                        recipientName = "",
+                                        workerName = req.workerName,
+                                        workerRole = req.role,
+                                        dateRange = "${req.startDate} → ${req.endDate}",
+                                        message = req.reason,
+                                        actorEmail = req.workerEmail,
+                                        read = "leave_req_${req.id}" in readNotificationIds
+                                    )
+                                )
+                            }
+                        } else {
+                            val isActor = req.decidedByEmail.equals(cu.email, ignoreCase = true)
+                            val isRecipient = req.workerEmail.equals(cu.email, ignoreCase = true)
+                            val showToMe = isRecipient || (canApproveLeaveOf(cu.role, req.role) && !isActor)
+
+                            if (showToMe) {
+                                list.add(
+                                    AppNotification(
+                                        id = "leave_decided_${req.id}_${req.status}",
+                                        leaveId = req.id,
+                                        kind = req.status,
+                                        recipientName = req.workerName,
+                                        recipientEmail = req.workerEmail,
+                                        workerName = req.workerName,
+                                        workerRole = req.role,
+                                        dateRange = "${req.startDate} → ${req.endDate}",
+                                        message = req.rejectionReason.ifBlank { req.reason },
+                                        actorName = req.decidedBy,
+                                        actorEmail = req.decidedByEmail,
+                                        actorRole = req.decidedByRole,
+                                        read = "leave_decided_${req.id}_${req.status}" in readNotificationIds
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    list.filter { it.id !in deletedNotificationIds }.sortedByDescending { it.id }
                 }
+
                 val unreadCount = remember(myNotifications) { myNotifications.count { !it.read } }
 
-                // Panel açılınca kullanıcının bildirimleri okundu sayılır (rozet temizlenir)
                 val markMyNotificationsRead = {
                     val myIds = myNotifications.map { it.id }.toSet()
-                    notifications = notifications.map { n ->
-                        if (n.id in myIds && !n.read) n.copy(read = true) else n
-                    }
+                    readNotificationIds = readNotificationIds + myIds
                 }
 
                 // Yeni izin talebi → veritabanına kaydet + yönetici/İK'ya bildirim üret
@@ -361,20 +410,6 @@ fun App() {
                     val req = raw.copy(id = newId)
                     leavesRepo.saveLeave(req) { _, _ -> }
                     logActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
-                    notifCounter += 1
-                    notifications = listOf(
-                        AppNotification(
-                            id = "ntf_$notifCounter",
-                            leaveId = req.id,
-                            kind = "request",
-                            recipientName = "",
-                            workerName = req.workerName,
-                            workerRole = req.role,
-                            dateRange = "${req.startDate} → ${req.endDate}",
-                            message = req.reason,
-                            actorEmail = req.workerEmail
-                        )
-                    ) + notifications
                 }
 
                 // İzin güncelleme (düzenleme) → veritabanına kaydet + yetkiliye bildirim üret
@@ -394,34 +429,13 @@ fun App() {
                         "${req.workerName} iznini ${req.totalDays} güne kısalttı (Onay Bekliyor)"
                     }
                     logActivity("leave_request", activityMsg, req.workerEmail)
-
-                    notifCounter += 1
-                    notifications = listOf(
-                        AppNotification(
-                            id = "ntf_$notifCounter",
-                            leaveId = req.id,
-                            kind = "request",
-                            recipientName = "",
-                            workerName = req.workerName,
-                            workerRole = req.role,
-                            dateRange = "${req.startDate} → ${req.endDate}",
-                            message = activityMsg,
-                            actorEmail = req.workerEmail
-                        )
-                    ) + notifications
                 }
 
                 // Onay / Ret kararı → talebi güncelle, talep bildirimini kaldır, talep sahibine sonuç bildir
                 val decideLeave: (LeaveRequest, String, String) -> Unit = { req, status, reason ->
-                    // Kararı veren kişinin adı/rolü kaydedilir (kartta "Onaylayan/Reddeden • rütbe").
                     val decider = currentUser!!.name
                     val deciderRole = currentUser!!.role
                     val deciderEmail = currentUser!!.email
-                    // Onaylı bir izin reddediliyorsa bu bir ÜST-ONAY İPTALİ'dir; orijinal onaylayana haber ver.
-                    val wasApproved = req.status == "approved"
-                    val originalApproverEmail = req.decidedByEmail
-                    val dateRange = "${req.startDate} → ${req.endDate}"
-
                     val updatedReq = req.copy(
                         status = status,
                         rejectionReason = reason,
@@ -435,47 +449,6 @@ fun App() {
                     } else {
                         logActivity("leave_rejected", "$decider, ${req.workerName} adlı çalışanın iznini reddetti", deciderEmail)
                     }
-
-                    val withoutRequest = notifications.filterNot { it.leaveId == req.id && it.kind == "request" }
-
-                    val fresh = mutableListOf<AppNotification>()
-                    // Sonuç bildirimi → izni ALANA + o izni onaylayabilen DİĞER yetkililere (filtre yönlendirir).
-                    // Karar veren (actor) yazılır: hem "Onaylayan/Reddeden" gösterilir hem actor filtreyle elenir.
-                    notifCounter += 1
-                    fresh.add(
-                        AppNotification(
-                            id = "ntf_$notifCounter",
-                            leaveId = req.id,
-                            kind = status,
-                            recipientName = req.workerName,
-                            recipientEmail = req.workerEmail,
-                            workerName = req.workerName,
-                            workerRole = req.role,
-                            dateRange = dateRange,
-                            message = reason,
-                            actorName = decider,
-                            actorEmail = deciderEmail,
-                            actorRole = deciderRole
-                        )
-                    )
-                    // Üst-onay iptali → izni onaylayan kişiye bildirim (e-posta ile hedeflenir)
-                    if (wasApproved && status == "rejected" && originalApproverEmail.isNotBlank() && !originalApproverEmail.equals(deciderEmail, ignoreCase = true)) {
-                        notifCounter += 1
-                        fresh.add(
-                            AppNotification(
-                                id = "ntf_$notifCounter",
-                                leaveId = req.id,
-                                kind = "overturned",
-                                recipientName = req.decidedBy,
-                                recipientEmail = originalApproverEmail,
-                                workerName = req.workerName,
-                                workerRole = req.role,
-                                dateRange = dateRange,
-                                message = reason
-                            )
-                        )
-                    }
-                    notifications = fresh + withoutRequest
                 }
 
                 ModalNavigationDrawer(
@@ -712,28 +685,6 @@ fun App() {
                                             if (it.email.equals(person.email, ignoreCase = true))
                                                 it.copy(role = role, workspaceStatus = "approved") else it
                                         }
-                                        // Bekleyen "yeni çalışan" bildirimini kaldır, "onaylandı" bildirimi düşür.
-                                        val emailKey = person.email.lowercase()
-                                        val withoutNew = notifications.filterNot {
-                                            it.category == "worker" && it.kind == "worker_new" && it.leaveId == emailKey
-                                        }
-                                        notifCounter += 1
-                                        notifications = listOf(
-                                            AppNotification(
-                                                id = "ntf_$notifCounter",
-                                                leaveId = emailKey,
-                                                kind = "worker_approved",
-                                                recipientName = "",
-                                                workerName = "${person.name} ${person.surname}".trim(),
-                                                workerRole = role,
-                                                dateRange = person.shortId,
-                                                message = "",
-                                                category = "worker",
-                                                actorName = currentUser!!.name,
-                                                actorEmail = currentUser!!.email,
-                                                actorRole = currentUser!!.role
-                                            )
-                                        ) + withoutNew
                                     },
                                     onDelete = { person ->
                                         // Firestore'dan sil; canlı dinleyici listeyi güncelleyecek.
@@ -805,7 +756,7 @@ fun App() {
                     NotificationsPanel(
                         visible = showNotifications,
                         notifications = myNotifications,
-                        isAdmin = notifIsAdmin,
+                        isAdmin = canManageWorkers(currentUser!!.role),
                         lang = currentLanguage,
                         onNotificationClick = { n ->
                             activeTab = if (n.category == "worker") ScreenTab.WORKERS else ScreenTab.LEAVES
@@ -813,11 +764,11 @@ fun App() {
                             showNotifications = false
                         },
                         onDelete = { target ->
-                            notifications = notifications.filterNot { it.id == target.id }
+                            deletedNotificationIds = deletedNotificationIds + target.id
                         },
                         onClearAll = {
                             val myIds = myNotifications.map { it.id }.toSet()
-                            notifications = notifications.filterNot { it.id in myIds }
+                            deletedNotificationIds = deletedNotificationIds + myIds
                         },
                         onDismiss = {
                             markMyNotificationsRead()
