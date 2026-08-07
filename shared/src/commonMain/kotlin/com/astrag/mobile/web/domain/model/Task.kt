@@ -17,6 +17,10 @@ data class Task(
     // İlerleme ve Kontrol Listesi
     val progressPercent: Int = 0, // Sayısal ilerleme oranı (%0 - %100)
     val checklist: List<ChecklistItem> = emptyList(), // Alt adımlar listesi
+    val isNumerical: Boolean = false, // Sayısal hedefli görev mi?
+    val targetValue: Double = 0.0, // Sayısal hedef (örn. 5.0)
+    val currentValue: Double = 0.0, // Mevcut tamamlanan miktar (örn. 2.0)
+    val unit: String = "", // Ölçü birimi (örn. "metre", "m²", "adet")
     
     // Engeller ve Notlar
     val blockedReason: String = "", // Yapılamadıysa nedeni

@@ -211,6 +211,7 @@ private fun TaskCard(task: Task, lang: String, onClick: () -> Unit) {
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
@@ -226,6 +227,37 @@ private fun TaskCard(task: Task, lang: String, onClick: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
             }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (task.isNumerical) {
+                        "İlerleme: ${task.currentValue} / ${task.targetValue} ${task.unit}"
+                    } else if (task.checklist.isNotEmpty()) {
+                        "Kontrol: ${task.checklist.count { it.isDone }} / ${task.checklist.size}"
+                    } else {
+                        "İlerleme"
+                    },
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "%${task.progressPercent}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = statusColor(task.status)
+                )
+            }
+            LinearProgressIndicator(
+                progress = task.progressPercent / 100f,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(2.dp)),
+                color = statusColor(task.status),
+                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            )
         }
     }
 }
@@ -249,6 +281,10 @@ private fun CreateTaskDialog(
     // Alt adımlar (checklist)
     val checklistItems = remember { mutableStateListOf<String>() }
     var newStepText by remember { mutableStateOf("") }
+
+    var isNumerical by remember { mutableStateOf(false) }
+    var targetValueText by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -326,6 +362,41 @@ private fun CreateTaskDialog(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
 
+                // Sayısal Hedef Ayarları
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = isNumerical,
+                        onCheckedChange = { isNumerical = it }
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(Localization.t("Sayısal Hedefli Görev", lang), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                if (isNumerical) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = targetValueText,
+                            onValueChange = { targetValueText = it },
+                            label = { Text(Localization.t("Hedef Miktar", lang)) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = unit,
+                            onValueChange = { unit = it },
+                            label = { Text(Localization.t("Birim (Örn: mt, m²)", lang)) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+
                 // Checklist Adımları
                 Text(Localization.t("Kontrol Listesi Adımları (İsteğe Bağlı)", lang), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Row(
@@ -370,6 +441,7 @@ private fun CreateTaskDialog(
             Button(
                 onClick = {
                     if (title.isNotBlank() && selectedUser != null) {
+                        val targetVal = targetValueText.toDoubleOrNull() ?: 0.0
                         val task = Task(
                             id = "task_${System.currentTimeMillis()}",
                             title = title.trim(),
@@ -380,6 +452,10 @@ private fun CreateTaskDialog(
                             status = "pending",
                             deadline = deadline.trim(),
                             checklist = checklistItems.mapIndexed { i, text -> ChecklistItem("step_$i", text) },
+                            isNumerical = isNumerical,
+                            targetValue = targetVal,
+                            currentValue = 0.0,
+                            unit = unit.trim(),
                             creatorEmail = "",
                             creatorName = ""
                         )
@@ -415,24 +491,57 @@ private fun TaskDetailDialog(
     var blockReason by remember { mutableStateOf("") }
     var evidenceUploading by remember { mutableStateOf(false) }
 
+    var problemPhotoUrl by remember { mutableStateOf("") }
+    var problemPhotoUploading by remember { mutableStateOf(false) }
+
     if (showBlockDialog) {
         AlertDialog(
             onDismissRequest = { showBlockDialog = false },
             title = { Text(Localization.t("Görev Engellendi", lang), fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = blockReason,
-                    onValueChange = { blockReason = it },
-                    label = { Text(Localization.t("Görevin yapılmasına engel olan durum nedir?", lang)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = blockReason,
+                        onValueChange = { blockReason = it },
+                        label = { Text(Localization.t("Görevin yapılmasına engel olan durum nedir?", lang)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (problemPhotoUploading) {
+                        CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            TextButton(onClick = {
+                                problemPhotoUploading = true
+                                val mockPath = "/sdcard/Download/problem_${task.id}.jpg"
+                                onUploadEvidence(task.id, mockPath) { url ->
+                                    problemPhotoUploading = false
+                                    if (url != null) {
+                                        problemPhotoUrl = url
+                                    }
+                                }
+                            }) {
+                                Icon(Icons.Default.Warning, contentDescription = "Fotoğraf Çek")
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (problemPhotoUrl.isEmpty()) "Sorun Fotoğrafı Yükle" else "Fotoğraf Değiştir")
+                             }
+                             if (problemPhotoUrl.isNotEmpty()) {
+                                 Icon(Icons.Default.CheckCircle, contentDescription = "Yüklendi", tint = Color.Green)
+                             }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     onClick = {
                         if (blockReason.isNotBlank()) {
-                            onUpdate(task.copy(status = "blocked", blockedReason = blockReason.trim()))
+                            onUpdate(task.copy(status = "blocked", blockedReason = blockReason.trim(), evidencePhotoUrl = problemPhotoUrl))
                             showBlockDialog = false
                         }
                     }
@@ -478,6 +587,11 @@ private fun TaskDetailDialog(
                         color = Color.Red,
                         fontSize = 13.sp
                     )
+                    if (task.evidencePhotoUrl.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("Sorun Fotoğrafı:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.Red)
+                        Text("Link: ${task.evidencePhotoUrl}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
 
                 // Alt Adımlar (Checklist)
@@ -507,17 +621,56 @@ private fun TaskDetailDialog(
                     }
                 }
 
+                // Sayısal İlerleme Giriş Alanı (Çalışan için)
+                if (task.isNumerical) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("İlerleme Girişi (${task.unit}):", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
+                        var currentValText by remember { mutableStateOf(task.currentValue.toString()) }
+                        OutlinedTextField(
+                            value = currentValText,
+                            onValueChange = { currentValText = it },
+                            placeholder = { Text("Miktar girin") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            enabled = !isAssigner && task.status == "in_progress"
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("/ ${task.targetValue} ${task.unit}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        if (!isAssigner && task.status == "in_progress") {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    val enteredVal = currentValText.toDoubleOrNull() ?: 0.0
+                                    val pct = if (task.targetValue > 0) ((enteredVal / task.targetValue) * 100).toInt().coerceIn(0, 100) else 0
+                                    onUpdate(task.copy(currentValue = enteredVal, progressPercent = pct))
+                                }
+                            ) {
+                                Text("Güncelle")
+                            }
+                        }
+                    }
+                }
+
                 // Sayısal İlerleme Çubuğu
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("İlerleme: %${task.progressPercent}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                val progressLabel = if (task.isNumerical) {
+                    "İlerleme: %${task.progressPercent} (${task.currentValue} / ${task.targetValue} ${task.unit})"
+                } else {
+                    "İlerleme: %${task.progressPercent}"
+                }
+                Text(progressLabel, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 LinearProgressIndicator(
                     progress = task.progressPercent / 100f,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(4.dp)),
                     color = statusColor(task.status)
                 )
 
-                // Kanıt Fotoğrafı Gösterimi
-                if (task.evidencePhotoUrl.isNotBlank()) {
+                // Kanıt Fotoğrafı Gösterimi (Tamamlanmış veya onaya sunulmuş ise)
+                if (task.evidencePhotoUrl.isNotBlank() && task.status != "blocked") {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text("Eklenen Fotoğraf Kanıtı:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text("Link: ${task.evidencePhotoUrl}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
