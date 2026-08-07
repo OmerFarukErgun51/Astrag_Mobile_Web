@@ -147,16 +147,12 @@ private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
         "Sıra No",
         "Görev Tanımı",
         "Birim",
-        "Miktar (Hedef)",
-        "Tamamlanan",
-        "İlerleme (%)",
-        "Öncelik",
-        "Durum",
-        "Başlangıç Tarihi",
-        "Bitiş Tarihi",
-        "Son Teslim Tarihi",
-        "Görevi Veren",
-        "Sorumlu Çalışan"
+        "Miktar",
+        "Kim Tarafından Yapıldı",
+        "Kim Görevlendirdi",
+        "Görev Başlangıç Tarihi",
+        "Görev Bitiş Tarihi",
+        "Son Teslim Tarihi"
     )
 
     val rows = tasks.mapIndexed { idx, t ->
@@ -165,15 +161,11 @@ private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
             t.title + if (t.description.isNotBlank()) " (${t.description})" else "",
             if (t.isNumerical) t.unit else "-",
             if (t.isNumerical) t.targetValue.toString() else "-",
-            if (t.isNumerical) t.currentValue.toString() else "-",
-            "${t.progressPercent}%",
-            priorityLabel(t.priority),
-            statusLabel(t.status),
+            t.assigneeName,
+            t.creatorName,
             if (t.startedAt.isNotBlank()) t.startedAt else "-",
             if (t.completedAt.isNotBlank()) t.completedAt else "-",
-            t.deadline,
-            t.creatorName,
-            t.assigneeName
+            t.deadline
         )
     }
 
@@ -199,8 +191,8 @@ private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
         val rowNo = idx + 2
         data.append("<row r=\"$rowNo\">")
         row.forEachIndexed { i, cell ->
-            // Try to write as number if possible for columns 0, 3, 4
-            val isNumber = (i == 0 || i == 3 || i == 4) && cell.toDoubleOrNull() != null
+            // Try to write as number if possible for columns 0 (Sıra No) and 3 (Miktar)
+            val isNumber = (i == 0 || i == 3) && cell.toDoubleOrNull() != null
             if (isNumber) {
                 data.append("<c r=\"${colLetter(i)}$rowNo\"><v>$cell</v></c>")
             } else {
