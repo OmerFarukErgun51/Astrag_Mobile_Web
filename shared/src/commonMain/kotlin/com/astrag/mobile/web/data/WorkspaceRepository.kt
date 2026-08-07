@@ -8,7 +8,9 @@ class WorkspaceRepository(
     val getWorkspaceByInviteCode: (code: String, onResult: (Workspace?, String?) -> Unit) -> Unit,
     val getWorkspaceById: (id: String, onResult: (Workspace?, String?) -> Unit) -> Unit,
     val observeWorkspaces: (onUpdate: (List<Workspace>) -> Unit) -> Unit,
-    val deleteWorkspace: (id: String, onDone: (Boolean, String) -> Unit) -> Unit
+    val deleteWorkspace: (id: String, onDone: (Boolean, String) -> Unit) -> Unit,
+    // Şantiye adı ve/veya davet kodunu günceller (ID sabit kalır → referanslar bozulmaz).
+    val updateWorkspace: (id: String, name: String, inviteCode: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable

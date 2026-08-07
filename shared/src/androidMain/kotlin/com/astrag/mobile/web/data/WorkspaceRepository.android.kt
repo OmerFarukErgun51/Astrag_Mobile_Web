@@ -104,6 +104,13 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     .addOnFailureListener { e ->
                         onDone(false, e.message ?: "Unknown error")
                     }
+            },
+            updateWorkspace = { id, name, inviteCode, onDone ->
+                // Yalnız ad + davet kodu alanları güncellenir; doküman ID'si (ve alt-koleksiyonlar) sabit kalır.
+                db.collection(WORKSPACES).document(id)
+                    .update(mapOf("name" to name.trim(), "inviteCode" to inviteCode.trim()))
+                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnFailureListener { e -> onDone(false, e.message) }
             }
         )
     }

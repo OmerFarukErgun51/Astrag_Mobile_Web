@@ -624,23 +624,27 @@ fun App() {
                                         ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", currentLanguage)
                                         ScreenTab.SETTINGS -> Localization.t("Ayarlar", currentLanguage)
                                     }
-                                    // Başlık = sekme adı + altında ŞANTİYE SEÇİCİ (mavi, her ekranda görünür).
+                                    // Başlık = sekme adı + SAĞINDA şantiye seçici (mavi, her ekranda görünür).
                                     var showTopWsSwitcher by remember { mutableStateOf(false) }
                                     val cu = currentUser!!
-                                    // Herkes (yönetici dahil) YALNIZ kendine kayıtlı (onaylı) şantiyelerini görür/seçer.
-                                    val selectableWorkspaces = run {
+                                    // Yönetici TÜM şantiyeler arasından seçer (seçince o şantiyeye kaydolur);
+                                    // diğer roller yalnız kendine kayıtlı (onaylı) şantiyelerini seçer.
+                                    val selectableWorkspaces = if (cu.role == "manager") {
+                                        workspaces
+                                    } else {
                                         val ids = cu.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
                                         workspaces.filter { ids.contains(it.id) }
                                     }
                                     val activeWs = workspaces.firstOrNull { it.id == cu.workspaceId }
                                     val blue = Color(0xFF2196F3)
-                                    Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = tabTitle,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 18.sp,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
+                                        Spacer(modifier = Modifier.width(12.dp))
                                         Box {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -649,19 +653,21 @@ fun App() {
                                                     .clickable(enabled = selectableWorkspaces.isNotEmpty()) {
                                                         showTopWsSwitcher = true
                                                     }
-                                                    .padding(vertical = 2.dp)
+                                                    .padding(horizontal = 6.dp, vertical = 4.dp)
                                             ) {
                                                 Text(
                                                     text = activeWs?.name ?: Localization.t("Şantiye Seç", currentLanguage),
-                                                    fontSize = 13.sp,
+                                                    fontSize = 14.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = blue
+                                                    color = blue,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.widthIn(max = 150.dp)
                                                 )
-                                                // Birden fazla şantiye varsa: değiştirme oku.
-                                                if (selectableWorkspaces.size > 1) {
+                                                // Seçilecek şantiye varken (veya henüz seçilmemişken) değiştirme oku.
+                                                if (selectableWorkspaces.size > 1 || activeWs == null) {
                                                     Icon(
                                                         imageVector = Icons.Default.ArrowDropDown,
-                                                        contentDescription = "Şantiye değiştir",
+                                                        contentDescription = "Şantiye seç",
                                                         tint = blue
                                                     )
                                                 }
@@ -860,6 +866,16 @@ fun App() {
                                         usersRepo.approveUser(person.email, role) { ok, _ ->
                                             if (ok) {
                                                 logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                            }
+                                        }
+                                    },
+                                    onUpdateWorkspace = { id, name, inviteCode ->
+                                        workspaceRepo.updateWorkspace(id, name, inviteCode) { ok, _ ->
+                                            if (ok) {
+                                                // Aktif şantiye buysa üst-bar/başlık anında güncellensin.
+                                                if (currentWorkspace?.id == id) {
+                                                    currentWorkspace = currentWorkspace!!.copy(name = name.trim(), inviteCode = inviteCode.trim())
+                                                }
                                             }
                                         }
                                     }

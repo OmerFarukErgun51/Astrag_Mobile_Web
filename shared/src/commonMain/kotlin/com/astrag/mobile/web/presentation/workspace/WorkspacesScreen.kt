@@ -65,7 +65,8 @@ fun WorkspacesScreen(
     onDeleteWorkspace: (String) -> Unit,
     onAddUserToWorkspace: (User, String, String) -> Unit, // (user, workspaceId, role)
     onRemoveUserFromWorkspace: (User, String) -> Unit, // (user, workspaceId)
-    onApproveUser: (User, String) -> Unit // (user, role)
+    onApproveUser: (User, String) -> Unit, // (user, role)
+    onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> } // (id, name, inviteCode)
 ) {
     val isManager = user.role == "manager"
     
@@ -89,7 +90,8 @@ fun WorkspacesScreen(
             onBack = { selectedWorkspaceForDetail = null },
             onAddUserToWorkspace = onAddUserToWorkspace,
             onRemoveUserFromWorkspace = onRemoveUserFromWorkspace,
-            onApproveUser = onApproveUser
+            onApproveUser = onApproveUser,
+            onUpdateWorkspace = onUpdateWorkspace
         )
     } else {
         WorkspacesList(
@@ -332,10 +334,66 @@ private fun WorkspaceDetailCatalog(
     onBack: () -> Unit,
     onAddUserToWorkspace: (User, String, String) -> Unit,
     onRemoveUserFromWorkspace: (User, String) -> Unit,
-    onApproveUser: (User, String) -> Unit
+    onApproveUser: (User, String) -> Unit,
+    onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showAddUserDialog by remember { mutableStateOf(false) }
+    var showEditDialog by remember { mutableStateOf(false) }
+
+    // Şantiye adı + davet kodu düzenleme dialog'u (yalnız yönetici).
+    if (showEditDialog) {
+        var editName by remember { mutableStateOf(workspace.name) }
+        var editCode by remember { mutableStateOf(workspace.inviteCode) }
+        val editHasSlash = editName.contains("/") || editName.contains("\\")
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            title = { Text(Localization.t("Şantiyeyi Düzenle", lang), fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text(Localization.t("Şantiye Adı", lang)) },
+                        singleLine = true,
+                        isError = editHasSlash,
+                        supportingText = {
+                            if (editHasSlash) Text(
+                                Localization.t("\"/\" veya \"\\\" kullanılamaz.", lang),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = editCode,
+                        onValueChange = { editCode = it },
+                        label = { Text(Localization.t("Davet Kodu", lang)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (editName.isNotBlank() && editCode.isNotBlank() && !editHasSlash) {
+                            onUpdateWorkspace(workspace.id, editName.trim(), editCode.trim())
+                            showEditDialog = false
+                        }
+                    }
+                ) {
+                    Text(Localization.t("Kaydet", lang))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDialog = false }) {
+                    Text(Localization.t("İptal", lang))
+                }
+            }
+        )
+    }
 
     // Bu şantiyeye kayıtlı olan kullanıcılar
     val workspaceUsers = remember(allUsers, workspace.id) {
@@ -425,6 +483,11 @@ private fun WorkspaceDetailCatalog(
                 )
             }
             if (isManager) {
+                // Şantiye adı/davet kodu düzenle.
+                IconButton(onClick = { showEditDialog = true }) {
+                    Icon(Icons.Default.Edit, contentDescription = "Şantiyeyi Düzenle", tint = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(modifier = Modifier.width(4.dp))
                 Button(
                     onClick = { showAddUserDialog = true },
                     shape = RoundedCornerShape(8.dp),
