@@ -11,12 +11,18 @@ private const val WORKSPACES = "workspaces"
 
 private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
     if (!doc.exists()) return null
+    val ts = try {
+        doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+    } catch (e: Exception) {
+        null
+    }
+    val createdAtMillis = ts?.toDate()?.time ?: 0L
     return Workspace(
         id = doc.getString("id") ?: "",
         name = doc.getString("name") ?: "",
         inviteCode = doc.getString("inviteCode") ?: "",
         creatorEmail = doc.getString("creatorEmail") ?: "",
-        createdAt = doc.getLong("createdAt") ?: 0L
+        createdAt = createdAtMillis
     )
 }
 
