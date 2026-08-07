@@ -33,10 +33,11 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
     return remember {
         WorkspaceRepository(
             createWorkspace = { name, creatorEmail, onDone ->
-                // Doküman kimliği = şantiyenin adı. Ad girişinde "/" ve "\" engellendiği için
-                // (yol ayıracı olup iç içe koleksiyon oluşturmaz) ad doğrudan ID olabilir.
+                // Doküman kimliği = şantiyenin adı. UI'da "/" ve "\" engellenir; yine de
+                // GÜVENLİK AĞI: buraya bir şekilde gelirse ID'de temizlenir. Aksi halde
+                // "a/b" gibi bir ID Firestore'da geçersiz yol olur ve uygulama ÇÖKER.
                 val displayName = name.trim()
-                val docId = displayName
+                val docId = displayName.replace("/", "-").replace("\\", "-")
                 val randomDigits = (1000..9999).random().toString()
                 val randomChar = ('A'..'Z').random().toString()
                 val inviteCode = "CNST-$randomDigits$randomChar"

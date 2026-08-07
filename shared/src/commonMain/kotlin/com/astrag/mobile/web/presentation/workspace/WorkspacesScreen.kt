@@ -116,7 +116,25 @@ private fun WorkspacesList(
     var searchQuery by remember { mutableStateOf("") }
     var showCreateDialog by remember { mutableStateOf(false) }
     var newWorkspaceName by remember { mutableStateOf("") }
+    var showSlashWarning by remember { mutableStateOf(false) }
     var workspaceToDelete by remember { mutableStateOf<Workspace?>(null) }
+
+    // "/" ve "\" yol ayıracıdır → şantiye adında yasak.
+    val nameHasSlash = newWorkspaceName.contains("/") || newWorkspaceName.contains("\\")
+
+    // Uyarı popup'ı: adda slash varken "Ekle"ye basılırsa.
+    if (showSlashWarning) {
+        AlertDialog(
+            onDismissRequest = { showSlashWarning = false },
+            title = { Text(Localization.t("Geçersiz Şantiye Adı", lang), fontWeight = FontWeight.Bold) },
+            text = { Text(Localization.t("Şantiye adında \"/\" veya \"\\\" kullanılamaz. Lütfen bu karakterleri kaldırın.", lang)) },
+            confirmButton = {
+                Button(onClick = { showSlashWarning = false }) {
+                    Text(Localization.t("Tamam", lang))
+                }
+            }
+        )
+    }
 
     if (showCreateDialog) {
         AlertDialog(
@@ -125,21 +143,34 @@ private fun WorkspacesList(
             text = {
                 OutlinedTextField(
                     value = newWorkspaceName,
-                    // "/" ve "\" yol ayıracıdır → şantiye adında yasak (girildiği anda ayıklanır).
-                    onValueChange = { newWorkspaceName = it.replace("/", "").replace("\\", "") },
+                    onValueChange = { newWorkspaceName = it },
                     label = { Text(Localization.t("Şantiye Adı", lang)) },
                     singleLine = true,
-                    supportingText = { Text(Localization.t("\"/\" ve \"\\\" kullanılamaz.", lang)) },
+                    isError = nameHasSlash,
+                    supportingText = {
+                        Text(
+                            text = if (nameHasSlash)
+                                Localization.t("\"/\" veya \"\\\" kullanılamaz.", lang)
+                            else
+                                Localization.t("\"/\" ve \"\\\" kullanılamaz.", lang),
+                            color = if (nameHasSlash) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        if (newWorkspaceName.isNotBlank()) {
-                            onCreateWorkspace(newWorkspaceName.trim())
-                            newWorkspaceName = ""
-                            showCreateDialog = false
+                        when {
+                            newWorkspaceName.isBlank() -> {}
+                            // Slash varsa EKLEME; uyarı popup'ı göster.
+                            nameHasSlash -> showSlashWarning = true
+                            else -> {
+                                onCreateWorkspace(newWorkspaceName.trim())
+                                newWorkspaceName = ""
+                                showCreateDialog = false
+                            }
                         }
                     }
                 ) {
