@@ -82,6 +82,24 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     .addOnFailureListener { e ->
                         onResult(null, e.message)
                     }
+            },
+            observeWorkspaces = { onUpdate ->
+                db.collection(WORKSPACES)
+                    .addSnapshotListener { snapshot, error ->
+                        if (error != null || snapshot == null) return@addSnapshotListener
+                        val list = snapshot.documents.mapNotNull { docToWorkspace(it) }
+                        onUpdate(list)
+                    }
+            },
+            deleteWorkspace = { id, onDone ->
+                db.collection(WORKSPACES).document(id)
+                    .delete()
+                    .addOnSuccessListener {
+                        onDone(true, "")
+                    }
+                    .addOnFailureListener { e ->
+                        onDone(false, e.message ?: "Unknown error")
+                    }
             }
         )
     }

@@ -1,6 +1,6 @@
 package com.astrag.mobile.web
 
-import com.astrag.mobile.web.presentation.workers.WorkersScreen
+import com.astrag.mobile.web.presentation.workspace.WorkspacesScreen
 import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
 import com.astrag.mobile.web.presentation.receipts.nextReceiptId
@@ -83,6 +83,7 @@ fun App() {
     var activityEventsRaw by remember { mutableStateOf<List<ActivityEvent>>(emptyList()) }
     var activityCounter by remember { mutableStateOf(0) }
     var currentWorkspace by remember { mutableStateOf<Workspace?>(null) }
+    var workspaces by remember { mutableStateOf<List<Workspace>>(emptyList()) }
 
     var leaveRequests by remember { mutableStateOf<List<LeaveRequest>>(emptyList()) }
     var receipts by remember { mutableStateOf<List<Receipt>>(emptyList()) }
@@ -97,6 +98,7 @@ fun App() {
         usersRepo.observeUsers { registeredUsers = it; usersLoaded = true }
         leavesRepo.observeLeaves { leaveRequests = it }
         activityRepo.observeActivity { activityEventsRaw = it }
+        workspaceRepo.observeWorkspaces { workspaces = it }
     }
     LaunchedEffect(selReceiptMonthFolder) {
         receiptsRepo.observeReceiptsForMonth(selReceiptMonthFolder) { receipts = it }
@@ -260,6 +262,7 @@ fun App() {
                         if (ws != null) {
                             usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
                                 if (ok) {
+                                    logActivity("workspace_created", "${currentUser!!.name} ${currentUser!!.surname} yeni bir şantiye grubu kurdu: ${ws.name}", currentUser!!.email)
                                     currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "approved")
                                 }
                             }
@@ -270,6 +273,7 @@ fun App() {
                             if (ws != null) {
                                 usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "pending") { ok, _ ->
                                     if (ok) {
+                                        logActivity("worker_new", "${currentUser!!.name} ${currentUser!!.surname} sisteme kaydoldu (onay bekliyor)", currentUser!!.email)
                                         currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "pending")
                                         onResult(true)
                                     } else {
@@ -293,7 +297,7 @@ fun App() {
                 val visibleTabs = remember(currentUser!!.role) {
                     ScreenTab.entries.filter { tab ->
                         when (tab) {
-                            ScreenTab.WORKERS -> canManageWorkers(currentUser!!.role)
+                            ScreenTab.WORKSPACES -> canManageWorkers(currentUser!!.role)
                             else -> true
                         }
                     }
@@ -496,7 +500,7 @@ fun App() {
                                             ScreenTab.DASHBOARD -> Localization.t("Ana Menü", currentLanguage)
                                             ScreenTab.LEAVES -> Localization.t("İzinler", currentLanguage)
                                             ScreenTab.RECEIPTS -> Localization.t("Fişler", currentLanguage)
-                                            ScreenTab.WORKERS -> Localization.t("Çalışanlar", currentLanguage)
+                                            ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", currentLanguage)
                                             ScreenTab.SETTINGS -> Localization.t("Ayarlar", currentLanguage)
                                         }
                                         Text(tabTitle, fontWeight = FontWeight.Medium)
@@ -545,7 +549,7 @@ fun App() {
                                         ScreenTab.DASHBOARD -> Localization.t("Ana Menü", currentLanguage)
                                         ScreenTab.LEAVES -> Localization.t("İzinler", currentLanguage)
                                         ScreenTab.RECEIPTS -> Localization.t("Fişler", currentLanguage)
-                                        ScreenTab.WORKERS -> Localization.t("Çalışanlar", currentLanguage)
+                                        ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", currentLanguage)
                                         ScreenTab.SETTINGS -> Localization.t("Ayarlar", currentLanguage)
                                     }
                                     Text(
@@ -673,23 +677,48 @@ fun App() {
                                     month = selReceiptMonth,
                                     onMonthChange = { y, m -> selReceiptYear = y; selReceiptMonth = m }
                                 )
-                                ScreenTab.WORKERS -> WorkersScreen(
+                                ScreenTab.WORKSPACES -> WorkspacesScreen(
                                     user = currentUser!!,
                                     lang = currentLanguage,
-                                    people = registeredUsersFiltered,
-                                    onApprove = { person, role ->
-                                        // Onayla + rol ata; canlı dinleyici listeyi güncelleyecek.
+                                    workspaces = workspaces,
+                                    allUsers = registeredUsers,
+                                    onCreateWorkspace = { name ->
+                                        workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, _ -> }
+                                    },
+                                    onDeleteWorkspace = { id ->
+                                        workspaceRepo.deleteWorkspace(id) { ok, _ ->
+                                            if (ok) {
+                                                if (currentUser!!.workspaceId == id) {
+                                                    currentUser = currentUser!!.copy(workspaceId = "", workspaceStatus = "pending")
+                                                }
+                                                registeredUsers.filter { it.workspaceId == id }.forEach { u ->
+                                                    usersRepo.updateUserWorkspace(u.email, "", "pending") { _, _ -> }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onAddUserToWorkspace = { person, workspaceId, role ->
+                                        usersRepo.updateUserWorkspace(person.email, workspaceId, "approved") { ok, _ ->
+                                            if (ok) {
+                                                usersRepo.approveUser(person.email, role) { _, _ -> }
+                                                logActivity("worker_approved", "${person.name} ${person.surname} şantiyeye eklendi (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                            }
+                                        }
+                                    },
+                                    onRemoveUserFromWorkspace = { person ->
+                                        usersRepo.updateUserWorkspace(person.email, "", "pending") { ok, _ ->
+                                            if (ok) {
+                                                logActivity("worker_removed", "${person.name} ${person.surname} şantiyeden çıkarıldı", currentUser!!.email)
+                                            }
+                                        }
+                                    },
+                                    onApproveUser = { person, role ->
                                         usersRepo.approveUser(person.email, role) { _, _ -> }
                                         logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email)
                                         registeredUsers = registeredUsers.map {
                                             if (it.email.equals(person.email, ignoreCase = true))
                                                 it.copy(role = role, workspaceStatus = "approved") else it
                                         }
-                                    },
-                                    onDelete = { person ->
-                                        // Firestore'dan sil; canlı dinleyici listeyi güncelleyecek.
-                                        usersRepo.deleteUser(person.email) { _, _ -> }
-                                        registeredUsers = registeredUsers.filterNot { it.email.equals(person.email, ignoreCase = true) }
                                     }
                                 )
                                 ScreenTab.SETTINGS -> SettingsScreen(
@@ -759,7 +788,7 @@ fun App() {
                         isAdmin = canManageWorkers(currentUser!!.role),
                         lang = currentLanguage,
                         onNotificationClick = { n ->
-                            activeTab = if (n.category == "worker") ScreenTab.WORKERS else ScreenTab.LEAVES
+                            activeTab = if (n.category == "worker") ScreenTab.WORKSPACES else ScreenTab.LEAVES
                             markMyNotificationsRead()
                             showNotifications = false
                         },

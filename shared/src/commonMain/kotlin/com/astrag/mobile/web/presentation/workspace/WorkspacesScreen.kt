@@ -1,0 +1,771 @@
+package com.astrag.mobile.web.presentation.workspace
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.astrag.mobile.web.domain.model.Workspace
+import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.presentation.components.AppCard
+import com.astrag.mobile.web.presentation.navigation.Localization
+import com.astrag.mobile.web.domain.canManageWorkers
+
+private fun roleName(role: String): String = when (role) {
+    "manager" -> "Yönetici"
+    "hr" -> "İK"
+    "foreman" -> "Formen"
+    "engineer" -> "Mühendis"
+    "worker" -> "İşçi"
+    else -> "Atanmadı"
+}
+
+private fun fullName(person: User): String = "${person.name} ${person.surname}".trim()
+
+private fun roleRank(role: String): Int = when (role) {
+    "manager" -> 5
+    "hr" -> 4
+    "engineer" -> 3
+    "foreman" -> 2
+    "worker" -> 1
+    else -> 0
+}
+
+private fun roleColor(role: String): Color = when (role) {
+    "engineer" -> Color(0xFF1E88E5)
+    "hr" -> Color(0xFFBA68C8)
+    "foreman" -> Color(0xFF26A69A)
+    "worker" -> Color(0xFFFFA726)
+    else -> Color(0xFF90A4AE)
+}
+
+@Composable
+fun WorkspacesScreen(
+    user: User,
+    lang: String,
+    workspaces: List<Workspace>,
+    allUsers: List<User>,
+    onCreateWorkspace: (String) -> Unit,
+    onDeleteWorkspace: (String) -> Unit,
+    onAddUserToWorkspace: (User, String, String) -> Unit, // (user, workspaceId, role)
+    onRemoveUserFromWorkspace: (User) -> Unit, // sets workspaceId to null
+    onApproveUser: (User, String) -> Unit // (user, role)
+) {
+    val isManager = user.role == "manager"
+    
+    // Yöneticiler için şantiye detay ekranı takibi (null ise liste görünür)
+    var selectedWorkspaceForDetail by remember { mutableStateOf<Workspace?>(null) }
+    
+    // Eğer yönetici değilse doğrudan kullanıcının kendi şantiyesini aç
+    val activeWorkspace = if (isManager) {
+        selectedWorkspaceForDetail
+    } else {
+        workspaces.firstOrNull { it.id == user.workspaceId }
+    }
+
+    if (activeWorkspace != null) {
+        WorkspaceDetailCatalog(
+            workspace = activeWorkspace,
+            user = user,
+            lang = lang,
+            allUsers = allUsers,
+            isManager = isManager,
+            onBack = { selectedWorkspaceForDetail = null },
+            onAddUserToWorkspace = onAddUserToWorkspace,
+            onRemoveUserFromWorkspace = onRemoveUserFromWorkspace,
+            onApproveUser = onApproveUser
+        )
+    } else {
+        WorkspacesList(
+            workspaces = workspaces,
+            allUsers = allUsers,
+            lang = lang,
+            onCreateWorkspace = onCreateWorkspace,
+            onDeleteWorkspace = onDeleteWorkspace,
+            onSelect = { selectedWorkspaceForDetail = it }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WorkspacesList(
+    workspaces: List<Workspace>,
+    allUsers: List<User>,
+    lang: String,
+    onCreateWorkspace: (String) -> Unit,
+    onDeleteWorkspace: (String) -> Unit,
+    onSelect: (Workspace) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var newWorkspaceName by remember { mutableStateOf("") }
+    var workspaceToDelete by remember { mutableStateOf<Workspace?>(null) }
+
+    if (showCreateDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            title = { Text(Localization.t("Yeni Şantiye Ekle", lang), fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = newWorkspaceName,
+                    onValueChange = { newWorkspaceName = it },
+                    label = { Text(Localization.t("Şantiye Adı", lang)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newWorkspaceName.isNotBlank()) {
+                            onCreateWorkspace(newWorkspaceName.trim())
+                            newWorkspaceName = ""
+                            showCreateDialog = false
+                        }
+                    }
+                ) {
+                    Text(Localization.t("Ekle", lang))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateDialog = false }) {
+                    Text(Localization.t("İptal", lang))
+                }
+            }
+        )
+    }
+
+    if (workspaceToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { workspaceToDelete = null },
+            title = { Text(Localization.t("Şantiyeyi Sil", lang), fontWeight = FontWeight.Bold) },
+            text = { Text("${workspaceToDelete!!.name} ${Localization.t("şantiyesini silmek istediğinize emin misiniz? Bu işlem geri alınamaz.", lang)}") },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        onDeleteWorkspace(workspaceToDelete!!.id)
+                        workspaceToDelete = null
+                    }
+                ) {
+                    Text(Localization.t("Sil", lang))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { workspaceToDelete = null }) {
+                    Text(Localization.t("İptal", lang))
+                }
+            }
+        )
+    }
+
+    val filtered = remember(workspaces, searchQuery) {
+        workspaces.filter {
+            it.name.contains(searchQuery, ignoreCase = true) ||
+                it.inviteCode.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = Localization.t("Şantiyeler", lang),
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Button(
+                onClick = { showCreateDialog = true },
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Add")
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(Localization.t("Yeni Şantiye", lang), fontSize = 13.sp)
+            }
+        }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text(Localization.t("Şantiye veya Davet Kodu Ara...", lang), fontSize = 14.sp) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            shape = RoundedCornerShape(8.dp)
+        )
+
+        if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = Localization.t("Kayıtlı şantiye bulunamadı.", lang),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(filtered, key = { it.id }) { ws ->
+                    val workerCount = remember(allUsers, ws.id) {
+                        allUsers.count { it.workspaceId == ws.id && it.workspaceStatus == "approved" }
+                    }
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(ws) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = ws.name,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "${Localization.t("Davet Kodu", lang)}: ${ws.inviteCode}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "${Localization.t("Çalışan Sayısı", lang)}: $workerCount",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { workspaceToDelete = ws }) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Delete",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceDetailCatalog(
+    workspace: Workspace,
+    user: User,
+    lang: String,
+    allUsers: List<User>,
+    isManager: Boolean,
+    onBack: () -> Unit,
+    onAddUserToWorkspace: (User, String, String) -> Unit,
+    onRemoveUserFromWorkspace: (User) -> Unit,
+    onApproveUser: (User, String) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var showAddUserDialog by remember { mutableStateOf(false) }
+
+    // Bu şantiyeye kayıtlı olan kullanıcılar
+    val workspaceUsers = remember(allUsers, workspace.id) {
+        allUsers.filter { it.workspaceId == workspace.id }
+    }
+
+    val filtered = remember(workspaceUsers, searchQuery) {
+        workspaceUsers.filter { p ->
+            fullName(p).contains(searchQuery, ignoreCase = true) ||
+                p.email.contains(searchQuery, ignoreCase = true) ||
+                p.shortId.contains(searchQuery, ignoreCase = true) ||
+                roleName(p.role).contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    val pending = remember(filtered) {
+        filtered.filter { it.workspaceStatus == "pending" || it.role.isBlank() }
+    }
+    val approved = remember(filtered) {
+        filtered.filter { !(it.workspaceStatus == "pending" || it.role.isBlank()) }
+    }
+
+    val visibleRoleCats = remember(user.role) {
+        listOf("hr", "engineer", "foreman", "worker").filter { roleRank(it) < roleRank(user.role) }
+    }
+    val tabs = remember(pending, visibleRoleCats) {
+        buildList {
+            if (pending.isNotEmpty()) add("pending")
+            addAll(visibleRoleCats)
+        }
+    }
+    var selectedCat by remember { mutableStateOf("") }
+    val activeCat = if (selectedCat in tabs) selectedCat else (tabs.firstOrNull() ?: "")
+    val shown = remember(activeCat, pending, approved) {
+        when (activeCat) {
+            "pending" -> pending
+            "" -> emptyList()
+            else -> approved.filter { it.role == activeCat }
+        }
+    }
+
+    if (showAddUserDialog) {
+        AddUserToWorkspaceDialog(
+            workspaceId = workspace.id,
+            allUsers = allUsers,
+            lang = lang,
+            onDismiss = { showAddUserDialog = false },
+            onAdd = onAddUserToWorkspace
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        // Detay Üst Başlık
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isManager) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = workspace.name,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${Localization.t("Davet Kodu", lang)}: ${workspace.inviteCode}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (isManager) {
+                Button(
+                    onClick = { showAddUserDialog = true },
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add User")
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(Localization.t("Çalışan Ekle", lang), fontSize = 12.sp)
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text(Localization.t("Çalışan Ara...", lang), fontSize = 14.sp) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            shape = RoundedCornerShape(8.dp)
+        )
+
+        // Kategori sekme şeridi (yatay kaydırmalı)
+        if (tabs.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                tabs.forEach { cat ->
+                    val label = if (cat == "pending") Localization.t("Onay Bekleyen", lang) else roleName(cat)
+                    val color = if (cat == "pending") Color(0xFFFF7043) else roleColor(cat)
+                    val count = if (cat == "pending") pending.size else approved.count { it.role == cat }
+                    CategoryChip(label, count, color, selected = cat == activeCat) { selectedCat = cat }
+                }
+            }
+        }
+
+        if (shown.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (workspaceUsers.isEmpty())
+                        Localization.t("Şantiyede kayıtlı çalışan yok.", lang)
+                    else if (searchQuery.isNotBlank())
+                        Localization.t("Aranan kriterlere uygun çalışan bulunamadı.", lang)
+                    else Localization.t("Bu kategoride çalışan yok.", lang),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(shown, key = { it.email }) { person ->
+                    PersonCard(
+                        person = person,
+                        currentUser = user,
+                        lang = lang,
+                        onApprove = onApproveUser,
+                        onRemove = onRemoveUserFromWorkspace
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryChip(label: String, count: Int, color: Color, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) color.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface)
+            .border(1.dp, if (selected) color else MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = "$label ($count)",
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) color else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun PersonCard(
+    person: User,
+    currentUser: User,
+    lang: String,
+    onApprove: (User, String) -> Unit,
+    onRemove: (User) -> Unit
+) {
+    val isPending = person.workspaceStatus == "pending"
+    var showConfirm by remember { mutableStateOf(false) }
+    var selectedRole by remember { mutableStateOf<String?>(null) }
+
+    val assignable = remember(currentUser.role) {
+        listOf("hr", "engineer", "foreman", "worker")
+            .filter { roleRank(it) < roleRank(currentUser.role) }
+            .map { it to roleName(it) }
+    }
+
+    if (showConfirm) {
+        AlertDialog(
+            onDismissRequest = { showConfirm = false },
+            title = { Text(Localization.t("Şantiyeden Çıkar", lang), fontWeight = FontWeight.Bold) },
+            text = { Text("${fullName(person)} ${Localization.t("isimli çalışanı şantiyeden çıkarmak istediğinize emin misiniz?", lang)}") },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        showConfirm = false
+                        onRemove(person)
+                    }
+                ) {
+                    Text(Localization.t("Kaldır", lang))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirm = false }) {
+                    Text(Localization.t("İptal", lang))
+                }
+            }
+        )
+    }
+
+    AppCard(
+        modifier = Modifier.fillMaxWidth(),
+        accentColor = if (isPending) Color(0xFFFFA726) else null
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = fullName(person),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                if (isPending) {
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFFFFA726).copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = Localization.t("Onay bekliyor", lang),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFFA726)
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = roleName(person.role),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                // Sadece yöneticiler veya kendinden düşük yetkidekileri silebilir/çıkarabilir
+                if (roleRank(currentUser.role) > roleRank(person.role)) {
+                    IconButton(onClick = { showConfirm = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Remove",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            InfoRow(label = Localization.t("Gmail", lang), value = person.email)
+            if (person.phone.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                InfoRow(label = Localization.t("Telefon", lang), value = person.phone)
+            }
+            if (person.createdAt.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                InfoRow(label = Localization.t("Kayıt Tarihi", lang), value = person.createdAt)
+            }
+            if (person.shortId.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                InfoRow(label = Localization.t("ID", lang), value = person.shortId)
+            }
+
+            if (isPending && assignable.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = Localization.t("Rol ata ve onayla:", lang),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    assignable.chunked(2).forEach { rowRoles ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            rowRoles.forEach { (roleKey, roleLabel) ->
+                                val isSel = roleKey == selectedRole
+                                Button(
+                                    onClick = { selectedRole = roleKey },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isSel) MaterialTheme.colorScheme.primary else Color(0xFF37474F)
+                                    ),
+                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                ) {
+                                    Text(roleLabel, fontSize = 12.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                            if (rowRoles.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { selectedRole?.let { onApprove(person, it) } },
+                    enabled = selectedRole != null,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                ) {
+                    Text(Localization.t("Onayla ve Gruba Al", lang), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddUserToWorkspaceDialog(
+    workspaceId: String,
+    allUsers: List<User>,
+    lang: String,
+    onDismiss: () -> Unit,
+    onAdd: (User, String, String) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    
+    // Boşta olan (workspaceId'si olmayan veya pending/approved fark etmeksizin bu şantiyede olmayan)
+    // ve yönetici olmayan kullanıcılar listesi
+    val assignableUsers = remember(allUsers, workspaceId) {
+        allUsers.filter { it.workspaceId != workspaceId && it.role != "manager" }
+    }
+
+    val filtered = remember(assignableUsers, searchQuery) {
+        assignableUsers.filter {
+            fullName(it).contains(searchQuery, ignoreCase = true) ||
+                it.email.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    var selectedUser by remember { mutableStateOf<User?>(null) }
+    var selectedRole by remember { mutableStateOf("worker") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(Localization.t("Çalışan Ekle", lang), fontWeight = FontWeight.Bold) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
+                if (selectedUser == null) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(Localization.t("İsim veya E-posta ara...", lang)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filtered) { u ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedUser = u }
+                                    .padding(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(fullName(u), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(u.email, fontSize = 12.sp, color = Color.Gray)
+                                }
+                                Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Select")
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "${Localization.t("Seçilen Çalışan", lang)}: ${fullName(selectedUser!!)}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = Localization.t("Rol Ata", lang),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    listOf("worker", "foreman", "engineer", "hr").forEach { roleKey ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedRole = roleKey }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            RadioButton(
+                                selected = selectedRole == roleKey,
+                                onClick = { selectedRole = roleKey }
+                            )
+                            Text(roleName(roleKey), modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (selectedUser != null) {
+                Button(
+                    onClick = {
+                        onAdd(selectedUser!!, workspaceId, selectedRole)
+                        onDismiss()
+                    }
+                ) {
+                    Text(Localization.t("Ekle", lang))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    if (selectedUser != null) {
+                        selectedUser = null
+                    } else {
+                        onDismiss()
+                    }
+                }
+            ) {
+                Text(if (selectedUser != null) Localization.t("Geri", lang) else Localization.t("İptal", lang))
+            }
+        }
+    )
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row {
+        Text(text = "$label: ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text = value, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+    }
+}

@@ -7,6 +7,6 @@ enum class ScreenTab(val title: String, val icon: ImageVector) {
     DASHBOARD("Ana Menü", Icons.Default.Home),
     LEAVES("İzinler", Icons.Default.DateRange),
     RECEIPTS("Fişler", Icons.Default.ShoppingCart),
-    WORKERS("Çalışanlar", Icons.Default.Person),
+    WORKSPACES("Şantiyeler", Icons.Default.LocationOn),
     SETTINGS("Ayarlar", Icons.Default.Settings)
 }

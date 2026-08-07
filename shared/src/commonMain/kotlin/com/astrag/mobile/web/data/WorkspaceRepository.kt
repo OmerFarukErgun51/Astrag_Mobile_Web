@@ -6,7 +6,9 @@ import com.astrag.mobile.web.domain.model.Workspace
 class WorkspaceRepository(
     val createWorkspace: (name: String, creatorEmail: String, onDone: (Workspace?, String?) -> Unit) -> Unit,
     val getWorkspaceByInviteCode: (code: String, onResult: (Workspace?, String?) -> Unit) -> Unit,
-    val getWorkspaceById: (id: String, onResult: (Workspace?, String?) -> Unit) -> Unit
+    val getWorkspaceById: (id: String, onResult: (Workspace?, String?) -> Unit) -> Unit,
+    val observeWorkspaces: (onUpdate: (List<Workspace>) -> Unit) -> Unit,
+    val deleteWorkspace: (id: String, onDone: (Boolean, String) -> Unit) -> Unit
 )
 
 @Composable
