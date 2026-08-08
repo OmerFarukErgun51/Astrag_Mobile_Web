@@ -3,24 +3,101 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // =========================================================================
-    //  ASTRAG — GEÇİCİ GÜVENLİ TABAN (yeni hiyerarşik yapı için)
+    //  ASTRAG — ROL BAZLI GÜVENLİK KURALLARI (hiyerarşik yapı)
     //
-    //  Yapı artık şöyle:
-    //    /Kullanıcılar/{email}                          (global kimlik)
-    //    /Şantiyeler/{workspaceId}                       (şantiye)
-    //    /Şantiyeler/{workspaceId}/Kullanıcılar/{email}  (şantiye üyeleri)
-    //    /Şantiyeler/{workspaceId}/İzinler/{id}
-    //    /Şantiyeler/{workspaceId}/Fişler/{kategori}/{Ay_Yıl}/{id}
-    //    /Şantiyeler/{workspaceId}/CanlıAkış/{id}
+    //  Yapı:
+    //    /Kullanıcılar/{email}                                (global kimlik)
+    //    /Şantiyeler/{ws}                                     (şantiye dokümanı)
+    //    /Şantiyeler/{ws}/Kullanıcılar/{email}                (şantiye üyeleri)
+    //    /Şantiyeler/{ws}/İzinler/{id}
+    //    /Şantiyeler/{ws}/Fişler/{kategori}/{Ay_Yıl}/{id}
+    //    /Şantiyeler/{ws}/CanlıAkış/{id}
+    //    /Şantiyeler/{ws}/Görevler | GörevKategorileri/...
     //
-    //  Giriş yapmış (kimliği doğrulanmış) her kullanıcı okuyup yazabilir.
-    //  Dışarıdan (giriş yapmamış) hiç kimse erişemez.
+    //  İlkeler:
+    //   - Bir şantiyenin ALT verisini yalnız o şantiyenin ONAYLI üyeleri (+ Müdür) görür/yazar.
+    //   - Kimse KENDİ rolünü değiştiremez; rol yalnız ÜST rütbe tarafından ve yalnız
+    //     kendi rütbesinin ALTINA atanabilir (yönetici, yönetici atayamaz; Müdür atar).
+    //   - Global /Kullanıcılar OKUMA'sı girişe açık (uygulama giriş/kurucu için tüm listeyi dinler).
     //
-    //  NOT: Rol bazlı sıkı kurallar (rol yükseltmeyi kapatma, fiş/izin yetkileri)
-    //  bir sonraki güvenlik adımında bu yeni yapıya göre yeniden yazılacak.
+    //  ⚠️ YAYINLAMADAN ÖNCE Firebase Console → Rules Playground'da TEST ET.
     // =========================================================================
-    match /{document=**} {
-      allow read, write: if request.auth != null;
+
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function myEmail()  { return request.auth.token.email.lower(); }
+    function userDoc(email) { return /databases/$(database)/documents/Kullanıcılar/$(email); }
+
+    function myRole() {
+      return exists(userDoc(myEmail()))
+        ? get(userDoc(myEmail())).data.get('role', '')
+        : '';
+    }
+
+    // Rütbe (büyük = daha yetkili)
+    function rank(role) {
+      return role == 'boss' ? 6
+        : role == 'manager' ? 5
+        : role == 'hr' ? 4
+        : role == 'engineer' ? 3
+        : role == 'foreman' ? 2
+        : role == 'worker' ? 1 : 0;
+    }
+
+    // Bu kullanıcı, verilen şantiyenin ONAYLI üyesi mi? (Müdür her şantiyeye üye sayılır.)
+    function memberOf(wsId) {
+      return myRole() == 'boss' ||
+        (exists(userDoc(myEmail())) &&
+         (wsId in get(userDoc(myEmail())).data.get('approvedWorkspaceIds', '').split(',')));
+    }
+
+    // ---- Global kimlik: /Kullanıcılar/{email} ----
+    match /Kullanıcılar/{email} {
+      // Giriş / kurucu tespiti için okuma girişe açık (uygulama tüm listeyi dinler).
+      allow read: if signedIn();
+
+      // Oluşturma: yalnız KENDİ dokümanını; rol BOŞ ("") veya kurucu "boss".
+      // (Kayıt her zaman role="" yazar; ilk kurucu bulut-kontrolüyle "boss" olur.)
+      allow create: if signedIn()
+        && email == myEmail()
+        && request.resource.data.get('role', '') in ['', 'boss'];
+
+      // Güncelleme:
+      //  - KENDİ dokümanın: rol SABİT kalmalı (profil/şantiye alanları serbest).
+      //  - BAŞKASI: yalnız kendinden DÜŞÜK rütbeliyi ve yalnız kendi rütbenin ALTINDAKİ role.
+      allow update: if signedIn() && (
+        (email == myEmail()
+          && request.resource.data.get('role', '') == resource.data.get('role', ''))
+        ||
+        (rank(myRole()) > rank(resource.data.get('role', ''))
+          && rank(request.resource.data.get('role', '')) < rank(myRole()))
+      );
+
+      // Silme: kendi hesabın veya kendinden düşük rütbeli.
+      allow delete: if signedIn() && (
+        email == myEmail() || rank(myRole()) > rank(resource.data.get('role', ''))
+      );
+    }
+
+    // ---- Şantiye dokümanı: /Şantiyeler/{ws} ----
+    match /Şantiyeler/{wsId} {
+      // Listeleme / davet kodu ile katılma için okuma girişe açık (ad + kod; hassas değil).
+      allow read: if signedIn();
+      // Kur / sil / düzenle: yalnız Müdür veya Yönetici.
+      allow create, update, delete: if signedIn()
+        && (myRole() == 'boss' || myRole() == 'manager');
+
+      // ---- Üyeler: kendi üyelik kopyanı yazabilirsin (katılma/pending); okuma üyelere ----
+      match /Kullanıcılar/{memberEmail} {
+        allow read: if signedIn() && memberOf(wsId);
+        allow write: if signedIn() && (memberEmail == myEmail() || memberOf(wsId));
+      }
+
+      // ---- Diğer şantiye verisi: yalnız o şantiyenin ONAYLI üyeleri (+ Müdür) ----
+      match /İzinler/{document=**}          { allow read, write: if signedIn() && memberOf(wsId); }
+      match /Fişler/{document=**}           { allow read, write: if signedIn() && memberOf(wsId); }
+      match /CanlıAkış/{document=**}        { allow read, write: if signedIn() && memberOf(wsId); }
+      match /Görevler/{document=**}         { allow read, write: if signedIn() && memberOf(wsId); }
+      match /GörevKategorileri/{document=**}{ allow read, write: if signedIn() && memberOf(wsId); }
     }
   }
 }
