@@ -458,9 +458,14 @@ fun App() {
                                 )
                             }
                         }
-                        if (task.status == "review" || task.status == "blocked") {
+                        if (task.status == "review" || task.status == "blocked" || task.status == "in_progress") {
                             val isAssigner = cu.role == "manager" || cu.role == "engineer" || cu.role == "foreman"
                             if (isAssigner && cu.email.equals(task.creatorEmail, ignoreCase = true)) {
+                                val statusMsg = when (task.status) {
+                                    "blocked" -> "🔴 Sorun Bildirildi: ${task.blockedReason}"
+                                    "in_progress" -> "🟡 Görev Devam Ediyor: ${task.title}"
+                                    else -> "🟢 Görev Bitti: ${task.title} (Onay Bekliyor)"
+                                }
                                 list.add(
                                     AppNotification(
                                         id = "task_${task.status}_${task.id}",
@@ -470,7 +475,7 @@ fun App() {
                                         recipientEmail = task.creatorEmail,
                                         workerName = task.assigneeName,
                                         dateRange = task.deadline,
-                                        message = if (task.status == "blocked") "Sorun var: ${task.blockedReason}" else "${task.title} tamamlandı, onay bekliyor",
+                                        message = statusMsg,
                                         category = "task",
                                         read = "task_${task.status}_${task.id}" in readNotificationIds
                                     )

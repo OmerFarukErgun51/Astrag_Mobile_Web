@@ -24,7 +24,8 @@ data class Task(
     val unit: String = "", // Ölçü birimi (örn. "metre", "m²", "adet")
     
     // Engeller ve Notlar
-    val blockedReason: String = "", // Yapılamadıysa nedeni
+    val note: String = "", // Çalışanın genel ilerleme notu (engel nedeninden AYRI)
+    val blockedReason: String = "", // YALNIZ "blocked" durumunda: neden yapılamadı
     val evidencePhotoUrl: String = "", // Çalışanın yüklediği kanıt fotoğrafı linki
     
     // Sistem Alanları
