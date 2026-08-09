@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.draw.clip
@@ -38,6 +39,9 @@ private fun roleName(role: String): String = when (role) {
 }
 
 private fun fullName(person: User): String = "${person.name} ${person.surname}".trim()
+
+/** Yeni davet kodu üretir (repo ile aynı biçim): CNST-1234A. Kod sızarsa yenilemek için. */
+private fun generateInviteCode(): String = "CNST-${(1000..9999).random()}${('A'..'Z').random()}"
 
 private fun roleRank(role: String): Int = when (role) {
     "boss" -> 6
@@ -392,6 +396,16 @@ private fun WorkspaceDetailCatalog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    // Kod sızdıysa: tek tıkla yeni kod üret (Kaydet ile geçerli olur → eski kod ölür).
+                    OutlinedButton(
+                        onClick = { editCode = generateInviteCode() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(Localization.t("Yeni Kod Üret (kod sızdıysa)", lang), fontSize = 12.sp)
+                    }
                 }
             },
             confirmButton = {
@@ -826,24 +840,77 @@ private fun AddUserToWorkspaceDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp)
                     ) {
                         items(filtered) { u ->
-                            Row(
+                            Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { selectedUser = u }
-                                    .padding(8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .clickable { selectedUser = u },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             ) {
-                                Column {
-                                    Text(fullName(u), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text(u.email, fontSize = 12.sp, color = Color.Gray)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        // Avatar Circle with Initials
+                                        val initials = (u.name.firstOrNull()?.toString() ?: "") + (u.surname.firstOrNull()?.toString() ?: "")
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(roleColor(u.role).copy(alpha = 0.15f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = initials.uppercase(),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = roleColor(u.role)
+                                            )
+                                        }
+                                        Column {
+                                            Text(
+                                                text = fullName(u),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = u.email,
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    
+                                    // Role Badge Card
+                                    Box(
+                                        modifier = Modifier
+                                            .background(roleColor(u.role).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = roleName(u.role),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = roleColor(u.role)
+                                        )
+                                    }
                                 }
-                                Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Select")
                             }
-                            HorizontalDivider()
                         }
                     }
                 } else {

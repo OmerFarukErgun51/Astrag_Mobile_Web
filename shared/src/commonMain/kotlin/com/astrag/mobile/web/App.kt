@@ -109,9 +109,12 @@ fun App() {
     }
 
     // Aktif şantiyeye göre veriler: üyeler, izinler, canlı akış, şantiye bilgisi, görevler.
-    LaunchedEffect(currentUser?.workspaceId) {
+    // GÜVENLİK: yalnız ONAYLI (approved) kullanıcı şantiye verisini dinler; pending'ken hiçbir
+    // veri cihaza inmez (kurallar da sunucuda reddediyor — bu, gereksiz hata/gürültüyü önler).
+    LaunchedEffect(currentUser?.workspaceId, currentUser?.workspaceStatus) {
         val wsId = currentUser?.workspaceId ?: ""
-        if (wsId.isNotBlank()) {
+        val approved = currentUser?.workspaceStatus == "approved"
+        if (wsId.isNotBlank() && approved) {
             usersRepo.observeUsers(wsId) { registeredUsers = it; usersLoaded = true }
             leavesRepo.observeLeaves(wsId) { leaveRequests = it }
             activityRepo.observeActivity(wsId) { activityEventsRaw = it }
@@ -128,10 +131,11 @@ fun App() {
         }
     }
 
-    // Aktif şantiye + seçili ay değişince fişleri dinle.
-    LaunchedEffect(currentUser?.workspaceId, selReceiptMonthFolder) {
+    // Aktif şantiye + seçili ay değişince fişleri dinle (yalnız ONAYLI kullanıcı).
+    LaunchedEffect(currentUser?.workspaceId, currentUser?.workspaceStatus, selReceiptMonthFolder) {
         val wsId = currentUser?.workspaceId ?: ""
-        if (wsId.isNotBlank()) {
+        val approved = currentUser?.workspaceStatus == "approved"
+        if (wsId.isNotBlank() && approved) {
             receiptsRepo.observeReceiptsForMonth(wsId, selReceiptMonthFolder) { receipts = it }
         } else {
             receipts = emptyList()
