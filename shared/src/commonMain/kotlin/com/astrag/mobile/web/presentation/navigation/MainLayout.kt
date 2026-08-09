@@ -316,12 +316,10 @@ fun MainLayout(
                             }
                         },
                         actions = {
-                            // Dark Theme Switcher Button
                             IconButton(onClick = { onDarkThemeChange(!darkTheme) }) {
-                                Icon(
-                                    imageVector = if (darkTheme) Icons.Default.Star else Icons.Default.Star,
-                                    contentDescription = "Theme Toggle",
-                                    tint = MaterialTheme.colorScheme.onSurface
+                                Text(
+                                    text = if (darkTheme) "💡" else "🌙",
+                                    fontSize = 20.sp
                                 )
                             }
                             
