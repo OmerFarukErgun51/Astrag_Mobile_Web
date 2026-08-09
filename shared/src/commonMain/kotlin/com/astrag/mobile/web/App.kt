@@ -521,587 +521,233 @@ fun App() {
 
                 val unreadCount = remember(myNotifications) { myNotifications.count { !it.read } }
 
-                val markMyNotificationsRead = {
-                    val myIds = myNotifications.map { it.id }.toSet()
-                    readNotificationIds = readNotificationIds + myIds
-                }
-
-                // Yeni izin talebi → veritabanına kaydet + yönetici/İK'ya bildirim üret
-                val submitLeave: (LeaveRequest) -> Unit = { raw ->
-                    val newId = nextLeaveId(leaveRequests)
-                    val req = raw.copy(id = newId)
-                    leavesRepo.saveLeave(currentUser?.workspaceId ?: "", req) { _, _ -> }
-                    logActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
-                }
-
-                // İzin güncelleme (düzenleme) → veritabanına kaydet + yetkiliye bildirim üret
-                val updateLeave: (LeaveRequest, Int) -> Unit = { req, originalDays ->
-                    val isLengthened = req.totalDays > originalDays
-                    val updatedReq = req.copy(
-                        status = "pending",
-                        decidedBy = "",
-                        decidedByEmail = "",
-                        decidedByRole = ""
-                    )
-                    leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { _, _ -> }
-
-                    val activityMsg = if (isLengthened) {
-                        "${req.workerName} iznini ${req.totalDays} güne uzattı (Onay Bekliyor)"
-                    } else {
-                        "${req.workerName} iznini ${req.totalDays} güne kısalttı (Onay Bekliyor)"
-                    }
-                    logActivity("leave_request", activityMsg, req.workerEmail)
-                }
-
-                // Onay / Ret kararı → talebi güncelle, talep bildirimini kaldır, talep sahibine sonuç bildir
-                val decideLeave: (LeaveRequest, String, String) -> Unit = { req, status, reason ->
-                    val decider = currentUser!!.name
-                    val deciderRole = currentUser!!.role
-                    val deciderEmail = currentUser!!.email
-                    val updatedReq = req.copy(
-                        status = status,
-                        rejectionReason = reason,
-                        decidedBy = decider,
-                        decidedByEmail = deciderEmail,
-                        decidedByRole = deciderRole
-                    )
-                    leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { _, _ -> }
-                    if (status == "approved") {
-                        logActivity("leave_approved", "$decider, ${req.workerName} adlı çalışanın iznini onayladı", deciderEmail)
-                    } else {
-                        logActivity("leave_rejected", "$decider, ${req.workerName} adlı çalışanın iznini reddetti", deciderEmail)
-                    }
-                }
-
-                ModalNavigationDrawer(
-                    drawerState = drawerState,
-                    drawerContent = {
-                        ModalDrawerSheet(
-                            drawerContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.width(300.dp)
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                                 var showWorkspaceSwitcher by remember { mutableStateOf(false) }
-                                 val myApprovedWorkspaces = remember(workspaces, currentUser) {
-                                     val ids = currentUser?.approvedWorkspaceIds?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
-                                     workspaces.filter { ids.contains(it.id) }
-                                 }
-
-                                 Box {
-                                     Row(
-                                         modifier = Modifier
-                                             .fillMaxWidth()
-                                             .clip(RoundedCornerShape(8.dp))
-                                             .clickable(enabled = myApprovedWorkspaces.size > 1) {
-                                                 showWorkspaceSwitcher = true
-                                             }
-                                             .padding(vertical = 4.dp),
-                                         verticalAlignment = Alignment.CenterVertically
-                                     ) {
-                                         Column(modifier = Modifier.weight(1f)) {
-                                             Text(
-                                                 text = currentWorkspace?.name ?: Localization.t("AstraG Şirketi", currentLanguage),
-                                                 fontSize = 20.sp,
-                                                 fontWeight = FontWeight.Bold,
-                                                 color = MaterialTheme.colorScheme.primary
-                                             )
-                                             if (currentWorkspace != null) {
-                                                 Text(
-                                                     text = "${Localization.t("Davet Kodu", currentLanguage)}: ${currentWorkspace!!.inviteCode}",
-                                                     fontSize = 11.sp,
-                                                     fontWeight = FontWeight.Bold,
-                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                     modifier = Modifier.padding(top = 2.dp)
-                                                 )
-                                             }
-                                         }
-                                         if (myApprovedWorkspaces.size > 1) {
-                                             Icon(
-                                                 imageVector = Icons.Default.ArrowDropDown,
-                                                 contentDescription = "Switch Workspace",
-                                                 tint = MaterialTheme.colorScheme.primary
-                                             )
-                                         }
-                                     }
-
-                                     DropdownMenu(
-                                         expanded = showWorkspaceSwitcher,
-                                         onDismissRequest = { showWorkspaceSwitcher = false }
-                                     ) {
-                                         myApprovedWorkspaces.forEach { ws ->
-                                             DropdownMenuItem(
-                                                 text = { Text(ws.name, fontWeight = if (ws.id == currentWorkspace?.id) FontWeight.Bold else FontWeight.Normal) },
-                                                 onClick = {
-                                                     showWorkspaceSwitcher = false
-                                                     usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
-                                                         if (ok) {
-                                                             currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "approved")
-                                                         }
-                                                     }
-                                                 }
-                                             )
-                                         }
-                                     }
-                                 }
-                                Text(
-                                    text = currentUser!!.name,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(top = 12.dp)
-                                )
-                                Text(
-                                    text = currentUser!!.email,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Divider(modifier = Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.outline)
-                            }
-
-                            visibleTabs.forEach { tab ->
-                                NavigationDrawerItem(
-                                    label = {
-                                        val tabTitle = when (tab) {
-                                            ScreenTab.DASHBOARD -> Localization.t("Ana Menü", currentLanguage)
-                                            ScreenTab.LEAVES -> Localization.t("İzinler", currentLanguage)
-                                            ScreenTab.RECEIPTS -> Localization.t("Fişler", currentLanguage)
-                                            ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", currentLanguage)
-                                            ScreenTab.TASKS -> Localization.t("Görevler", currentLanguage)
-                                            ScreenTab.SETTINGS -> Localization.t("Ayarlar", currentLanguage)
-                                        }
-                                        Text(tabTitle, fontWeight = FontWeight.Medium)
-                                    },
-                                    selected = activeTab == tab,
-                                    onClick = {
-                                        activeTab = tab
-                                        coroutineScope.launch { drawerState.close() }
-                                    },
-                                    icon = { Icon(tab.icon, contentDescription = tab.title) },
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = NavigationDrawerItemDefaults.colors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedIconColor = Color.White,
-                                        selectedTextColor = Color.White,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            Button(
-                                onClick = {
-                                    currentUser = null
-                                    activeTab = ScreenTab.DASHBOARD
-                                    coroutineScope.launch { drawerState.close() }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
-                                modifier = Modifier.fillMaxWidth().padding(24.dp),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(Localization.t("Oturumu Kapat", currentLanguage), fontWeight = FontWeight.Bold)
+                com.astrag.mobile.web.presentation.navigation.MainLayout(
+                    currentUser = currentUser!!,
+                    lang = currentLanguage,
+                    workspaces = workspaces,
+                    registeredUsers = registeredUsersFiltered,
+                    leaveRequestsFiltered = leaveRequestsFiltered,
+                    receiptsFiltered = receiptsFiltered,
+                    tasks = tasks,
+                    activityEvents = activityEvents,
+                    myNotifications = myNotifications,
+                    unreadCount = unreadCount,
+                    isOnline = isOnline,
+                    darkTheme = darkTheme,
+                    onDarkThemeChange = { darkTheme = it },
+                    onLogout = { currentUser = null },
+                    onSwitchWorkspace = { wsId ->
+                        usersRepo.updateUserWorkspace(currentUser!!.email, wsId, "approved") { ok, _ ->
+                            if (ok) {
+                                currentUser = currentUser!!.copy(workspaceId = wsId, workspaceStatus = "approved")
                             }
                         }
-                    }
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                    Scaffold(
-                        topBar = {
-                            TopAppBar(
-                                title = {
-                                    val tabTitle = when (activeTab) {
-                                        ScreenTab.DASHBOARD -> Localization.t("Ana Menü", currentLanguage)
-                                        ScreenTab.LEAVES -> Localization.t("İzinler", currentLanguage)
-                                        ScreenTab.RECEIPTS -> Localization.t("Fişler", currentLanguage)
-                                        ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", currentLanguage)
-                                         ScreenTab.TASKS -> Localization.t("Görevler", currentLanguage)
-                                        ScreenTab.SETTINGS -> Localization.t("Ayarlar", currentLanguage)
-                                    }
-                                    // Başlık = sekme adı + SAĞINDA şantiye seçici (mavi, her ekranda görünür).
-                                    var showTopWsSwitcher by remember { mutableStateOf(false) }
-                                    val cu = currentUser!!
-                                    // Yönetici TÜM şantiyeler arasından seçer (seçince o şantiyeye kaydolur);
-                                    // diğer roller yalnız kendine kayıtlı (onaylı) şantiyelerini seçer.
-                                    val selectableWorkspaces = if (cu.role == "manager" || cu.role == "boss") {
-                                        workspaces
-                                    } else {
-                                        val ids = cu.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
-                                        workspaces.filter { ids.contains(it.id) }
-                                    }
-                                    val activeWs = workspaces.firstOrNull { it.id == cu.workspaceId }
-                                    val blue = Color(0xFF2196F3)
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = tabTitle,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 18.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Box {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .clickable(enabled = selectableWorkspaces.isNotEmpty()) {
-                                                        showTopWsSwitcher = true
-                                                    }
-                                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                                            ) {
-                                                Text(
-                                                    text = activeWs?.name ?: Localization.t("Şantiye Seç", currentLanguage),
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = blue,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.widthIn(max = 150.dp)
-                                                )
-                                                // Seçilecek şantiye varken (veya henüz seçilmemişken) değiştirme oku.
-                                                if (selectableWorkspaces.size > 1 || activeWs == null) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.ArrowDropDown,
-                                                        contentDescription = "Şantiye seç",
-                                                        tint = blue
-                                                    )
-                                                }
-                                            }
-                                            DropdownMenu(
-                                                expanded = showTopWsSwitcher,
-                                                onDismissRequest = { showTopWsSwitcher = false }
-                                            ) {
-                                                selectableWorkspaces.forEach { ws ->
-                                                    DropdownMenuItem(
-                                                        text = {
-                                                            Text(
-                                                                ws.name,
-                                                                fontWeight = if (ws.id == cu.workspaceId) FontWeight.Bold else FontWeight.Normal
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            showTopWsSwitcher = false
-                                                            usersRepo.updateUserWorkspace(cu.email, ws.id, "approved") { ok, _ ->
-                                                                if (ok) {
-                                                                    currentUser = cu.copy(workspaceId = ws.id, workspaceStatus = "approved")
-                                                                }
-                                                            }
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                                navigationIcon = {
-                                    IconButton(onClick = {
-                                        coroutineScope.launch { drawerState.open() }
-                                    }) {
-                                        Icon(Icons.Default.Menu, contentDescription = "Menü", tint = MaterialTheme.colorScheme.onSurface)
-                                    }
-                                },
-                                actions = {
-                                    // Ampul: aydınlık↔karanlık geçişi (zilin solunda).
-                                    // Karanlıkta sönük ampul 🌙, aydınlıkta yanan ampul 💡 gösterilir.
-                                    IconButton(onClick = { darkTheme = !darkTheme }) {
-                                        Text(
-                                            text = if (darkTheme) "💡" else "🌙",
-                                            fontSize = 20.sp
-                                        )
-                                    }
-                                    IconButton(onClick = { showNotifications = true }) {
-                                        BadgedBox(
-                                            badge = {
-                                                if (unreadCount > 0) {
-                                                    Badge(containerColor = Color(0xFFD32F2F), contentColor = Color.White) {
-                                                        Text(unreadCount.toString(), fontSize = 10.sp)
-                                                    }
-                                                }
-                                            }
-                                        ) {
-                                            Icon(Icons.Default.Notifications, contentDescription = "Bildirimler", tint = MaterialTheme.colorScheme.onSurface)
-                                        }
-                                    }
-                                },
-                                colors = TopAppBarDefaults.topAppBarColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                )
-                            )
+                    },
+                    onLanguageChange = { currentLanguage = it },
+                    onSubmitLeave = { raw ->
+                        val newId = nextLeaveId(leaveRequests)
+                        val req = raw.copy(id = newId)
+                        leavesRepo.saveLeave(currentUser?.workspaceId ?: "", req) { _, _ -> }
+                        logActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
+                    },
+                    onUpdateLeave = { req, originalDays ->
+                        val isLengthened = req.totalDays > originalDays
+                        val updatedReq = req.copy(
+                            status = "pending",
+                            decidedBy = "",
+                            decidedByEmail = "",
+                            decidedByRole = ""
+                        )
+                        leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { _, _ -> }
+                        val activityMsg = if (isLengthened) {
+                            "${req.workerName} iznini ${req.totalDays} güne uzattı (Onay Bekliyor)"
+                        } else {
+                            "${req.workerName} iznini ${req.totalDays} güne kısalttı (Onay Bekliyor)"
                         }
-                    ) { paddingValues ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(paddingValues)
-                                .background(MaterialTheme.colorScheme.background)
-                        ) {
-                            AnimatedVisibility(
-                                visible = !isOnline,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut()
-                            ) {
-                                OfflineBanner(currentLanguage)
-                            }
-                            Box(modifier = Modifier.fillMaxSize().weight(1f)) {
-                                AnimatedContent(
-                                    targetState = activeTab,
-                                transitionSpec = {
-                                    (fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 12 })
-                                        .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { -it / 12 })
-                                },
-                                label = "tabTransition"
-                            ) { tab ->
-                            when (tab) {
-                                ScreenTab.DASHBOARD -> DashboardScreen(
-                                    user = currentUser!!,
-                                    lang = currentLanguage,
-                                    activityEvents = activityEvents,
-                                    registeredUsers = registeredUsersFiltered,
-                                    receipts = receiptsFiltered,
-                                    allWorkspaces = workspaces,
-                                    bossReceiptsByWorkspace = bossReceiptsByWs,
-                                    expenseYear = selReceiptYear,
-                                    expenseMonth = selReceiptMonth,
-                                    onExpenseMonthChange = { y, m -> selReceiptYear = y; selReceiptMonth = m }
-                                )
-                                ScreenTab.LEAVES -> LeavesScreen(
-                                    user = currentUser!!,
-                                    lang = currentLanguage,
-                                    requests = leaveRequestsFiltered,
-                                    onSubmit = submitLeave,
-                                    onApprove = { req -> decideLeave(req, "approved", "") },
-                                    onReject = { req, reason -> decideLeave(req, "rejected", reason) },
-                                    onUpdate = updateLeave
-                                )
-                                ScreenTab.RECEIPTS -> ReceiptsScreen(
-                                    user = currentUser!!,
-                                    lang = currentLanguage,
-                                    receipts = receiptsFiltered,
-                                    // Benzersiz, kategoriden bağımsız artan ID mevcut listeye göre atanır.
-                                    onAddReceipt = { r ->
-                                        val toSave = r.copy(id = nextReceiptId(receipts))
-                                        receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
-                                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", toSave) { _, _ -> }
-                                        logActivity("receipt", "${toSave.uploadedBy} yeni bir fiş yükledi (${formatTl(toSave.amount)} TL)", toSave.uploaderEmail)
-                                    },
-                                    onUpdateReceipt = { u ->
-                                        val original = receipts.firstOrNull { it.id == u.id }
-                                        receipts = receipts.map { if (it.id == u.id) u else it }
-                                        
-                                        if (original != null) {
-                                            val oldFolder = receiptMonthFolder(original.date)
-                                            val newFolder = receiptMonthFolder(u.date)
-                                            if (original.category != u.category || oldFolder != newFolder) {
-                                                // Kategori veya tarih klasörü değişti! Eski dökümanı sil (Storage dosyası korunur).
-                                                receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", original.id, original.category, oldFolder, false) { _, _ -> }
-                                                
-                                                // Eğer yeni tarih o an dinlediğimiz ay klasörünün dışındaysa yerel listeden çıkar
-                                                if (newFolder != selReceiptMonthFolder) {
-                                                    receipts = receipts.filterNot { it.id == u.id }
-                                                }
-                                            }
-                                        }
-                                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", u) { _, _ -> }
-                                    },
-                                    onDeleteReceipt = { r ->
-                                        receipts = receipts.filterNot { it.id == r.id }
-                                        receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date), true) { _, _ -> }
-                                        logActivity("receipt", "${currentUser!!.name} bir fişi sildi (${formatTl(r.amount)} TL)", currentUser!!.email)
-                                    },
-                                    // Öde: anında uygulamada "Ödendi" yap (foto yolu temizlenir), arka planda Storage foto silinir + Firestore paid=true.
-                                    onPayReceipt = { r ->
-                                        receipts = receipts.map { if (it.id == r.id) it.copy(paid = true, photoPath = "") else it }
-                                        receiptsRepo.payReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
-                                        logActivity("receipt", "${currentUser!!.name} bir fişi ödedi (${formatTl(r.amount)} TL)", currentUser!!.email)
-                                    },
-                                    year = selReceiptYear,
-                                    month = selReceiptMonth,
-                                    onMonthChange = { y, m -> selReceiptYear = y; selReceiptMonth = m }
-                                )
-                                ScreenTab.WORKSPACES -> WorkspacesScreen(
-                                    user = currentUser!!,
-                                    lang = currentLanguage,
-                                    workspaces = workspaces,
-                                    allUsers = registeredUsers,
-                                    onCreateWorkspace = { name ->
-                                        workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, _ ->
-                                            // Oluşturan yönetici bu şantiyeye otomatik KAYDOLUR (onaylı üye).
-                                            // Böylece üst-bar seçicide ve kendi dashboard'unda görünür.
-                                            if (ws != null) {
-                                                usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
-                                                    if (ok) {
-                                                        currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "approved")
-                                                        logActivity("workspace_created", "${currentUser!!.name} ${currentUser!!.surname} yeni bir şantiye kurdu: ${ws.name}", currentUser!!.email)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onDeleteWorkspace = { id ->
-                                        workspaceRepo.deleteWorkspace(id) { ok, _ ->
-                                            if (ok) {
-                                                if (currentUser!!.workspaceId == id) {
-                                                    currentUser = currentUser!!.copy(workspaceId = "", workspaceStatus = "pending")
-                                                }
-                                                registeredUsers.filter { it.workspaceIds.split(",").contains(id) }.forEach { u ->
-                                                    usersRepo.removeUserFromWorkspace(u.email, id) { _, _ -> }
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onAddUserToWorkspace = { person, workspaceId, role ->
-                                        usersRepo.updateUserWorkspace(person.email, workspaceId, "approved") { ok, _ ->
-                                            if (ok) {
-                                                usersRepo.approveUser(person.email, role) { _, _ -> }
-                                                // Yönetici ataması → olay YALNIZ o yöneticiye görünür (targetEmail).
-                                                if (role == "manager") {
-                                                    logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)
-                                                } else {
-                                                    logActivity("worker_approved", "${person.name} ${person.surname} şantiyeye eklendi (${roleDisplayName(role, "tr")})", currentUser!!.email)
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onRemoveUserFromWorkspace = { person, workspaceId ->
-                                        usersRepo.removeUserFromWorkspace(person.email, workspaceId) { ok, _ ->
-                                            if (ok) {
-                                                logActivity("worker_removed", "${person.name} ${person.surname} şantiyeden çıkarıldı", currentUser!!.email)
-                                            }
-                                        }
-                                    },
-                                    onApproveUser = { person, role ->
-                                        usersRepo.approveUser(person.email, role) { ok, _ ->
-                                            if (ok) {
-                                                // Yönetici ataması → olay YALNIZ o yöneticiye görünür (targetEmail).
-                                                if (role == "manager") {
-                                                    logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)
-                                                } else {
-                                                    logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email)
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onUpdateWorkspace = { id, name, inviteCode ->
-                                        workspaceRepo.updateWorkspace(id, name, inviteCode) { ok, _ ->
-                                            if (ok) {
-                                                // Aktif şantiye buysa üst-bar/başlık anında güncellensin.
-                                                if (currentWorkspace?.id == id) {
-                                                    currentWorkspace = currentWorkspace!!.copy(name = name.trim(), inviteCode = inviteCode.trim())
-                                                }
-                                            }
-                                        }
-                                    }
-                                )
-                                ScreenTab.TASKS -> TasksScreen(
-                                user = currentUser!!,
-                                lang = currentLanguage,
-                                tasks = tasks,
-                                workspaceUsers = registeredUsers,
-                                onSaveTask = { raw ->
-                                    val toSave = if (raw.creatorEmail.isBlank()) {
-                                        raw.copy(creatorEmail = currentUser!!.email, creatorName = "${currentUser!!.name} ${currentUser!!.surname}".trim())
-                                    } else raw
-                                    tasksRepo.saveTask(currentUser!!.workspaceId, toSave) { _, _ -> }
-                                    logActivity("task_update", "${currentUser!!.name} bir görev güncelledi/oluşturdu: ${raw.title}", currentUser!!.email)
-                                },
-                                onDeleteTask = { id ->
-                                    tasksRepo.deleteTask(currentUser!!.workspaceId, id) { _, _ -> }
-                                },
-                                onUploadEvidence = { taskId, path, callback ->
-                                    tasksRepo.uploadEvidencePhoto(currentUser!!.workspaceId, taskId, path) { url, _ ->
-                                        callback(url)
-                                    }
+                        logActivity("leave_request", activityMsg, req.workerEmail)
+                    },
+                    onDecideLeave = { req, status, reason ->
+                        val decider = currentUser!!.name
+                        val deciderRole = currentUser!!.role
+                        val deciderEmail = currentUser!!.email
+                        val updatedReq = req.copy(
+                            status = status,
+                            rejectionReason = reason,
+                            decidedBy = decider,
+                            decidedByEmail = deciderEmail,
+                            decidedByRole = deciderRole
+                        )
+                        leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { _, _ -> }
+                        if (status == "approved") {
+                            logActivity("leave_approved", "$decider, ${req.workerName} adlı çalışanın iznini onayladı", deciderEmail)
+                        } else {
+                            logActivity("leave_rejected", "$decider, ${req.workerName} adlı çalışanın iznini reddetti", deciderEmail)
+                        }
+                    },
+                    onAddReceipt = { r ->
+                        val toSave = r.copy(id = nextReceiptId(receipts))
+                        receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
+                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", toSave) { _, _ -> }
+                        logActivity("receipt", "${toSave.uploadedBy} yeni bir fiş yükledi (${formatTl(toSave.amount)} TL)", toSave.uploaderEmail)
+                    },
+                    onUpdateReceipt = { u ->
+                        val original = receipts.firstOrNull { it.id == u.id }
+                        receipts = receipts.map { if (it.id == u.id) u else it }
+                        if (original != null) {
+                            val oldFolder = receiptMonthFolder(original.date)
+                            val newFolder = receiptMonthFolder(u.date)
+                            if (original.category != u.category || oldFolder != newFolder) {
+                                receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", original.id, original.category, oldFolder, false) { _, _ -> }
+                                if (newFolder != selReceiptMonthFolder) {
+                                    receipts = receipts.filterNot { it.id == u.id }
                                 }
-                            )
-                            ScreenTab.SETTINGS -> SettingsScreen(
-                                    user = currentUser!!,
-                                    currentLanguage = currentLanguage,
-                                    onLanguageChange = { currentLanguage = it },
-                                    // Hesap değiştir: oturumu kapatmadan profili yeni Google hesabına taşı.
-                                    onSwitchAccount = { newEmail, newUid, onResult ->
-                                        val cu = currentUser
-                                        when {
-                                            cu == null -> onResult(false, null)
-                                            newEmail.equals(cu.email, ignoreCase = true) ->
-                                                onResult(false, "Zaten bu hesaptasın.")
-                                            registeredUsers.any { it.email.equals(newEmail, ignoreCase = true) } ->
-                                                onResult(false, "Bu Google hesabı zaten sistemde kayıtlı. Farklı bir hesap seç.")
-                                            else -> {
-                                                val migrated = cu.copy(
-                                                    username = newEmail.substringBefore("@"),
-                                                    email = newEmail,
-                                                    uid = newUid
-                                                )
-                                                usersRepo.migrateUser(cu.email, migrated) { ok, msg ->
-                                                    if (ok) {
-                                                        registeredUsers = registeredUsers
-                                                            .filterNot { it.email.equals(cu.email, ignoreCase = true) } + migrated
-                                                        currentUser = migrated
-                                                    }
-                                                    onResult(ok, msg)
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onDeleteAccount = { onResult ->
-                                        val cu = currentUser
-                                        val managerCount = registeredUsers.count { it.role == "manager" }
-                                        if (cu == null) {
-                                            onResult(false, "Oturum açık değil.")
-                                        } else if (cu.role == "manager" && managerCount <= 1) {
-                                            // Tek yönetici kendini silemez: sistem yöneticisiz kalmasın.
-                                            // Önce başka birine yöneticilik verilmeli.
-                                            onResult(false, "Sistemdeki tek yöneticisin; hesabını silemezsin. Önce başka bir kullanıcıya yöneticilik ver.")
-                                        } else {
-                                            usersRepo.deleteUser(cu.email) { ok, msg ->
-                                                if (ok) {
-                                                    // Bellekteki listeden de çıkar: bayat kayıtla tekrar
-                                                    // giriş yapıp onaysız içeri girmeyi önler.
-                                                    registeredUsers = registeredUsers
-                                                        .filterNot { it.email.equals(cu.email, ignoreCase = true) }
-                                                    currentUser = null
-                                                    activeTab = ScreenTab.DASHBOARD
-                                                }
-                                                onResult(ok, msg)
-                                            }
-                                        }
-                                    }
+                            }
+                        }
+                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", u) { _, _ -> }
+                    },
+                    onDeleteReceipt = { r ->
+                        receipts = receipts.filterNot { it.id == r.id }
+                        receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date), true) { _, _ -> }
+                        logActivity("receipt", "${currentUser!!.name} bir fişi sildi (${formatTl(r.amount)} TL)", currentUser!!.email)
+                    },
+                    onPayReceipt = { r ->
+                        receipts = receipts.map { if (it.id == r.id) it.copy(paid = true, photoPath = "") else it }
+                        receiptsRepo.payReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
+                        logActivity("receipt", "${currentUser!!.name} bir fişi ödedi (${formatTl(r.amount)} TL)", currentUser!!.email)
+                    },
+                    onAddUserToWorkspace = { person, workspaceId, role ->
+                        usersRepo.updateUserWorkspace(person.email, workspaceId, "approved") { ok, _ ->
+                            if (ok) {
+                                usersRepo.approveUser(person.email, role) { _, _ -> }
+                                if (role == "manager") {
+                                    logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)
+                                } else {
+                                    logActivity("worker_approved", "${person.name} ${person.surname} şantiyeye eklendi (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                }
+                            }
+                        }
+                    },
+                    onRemoveUserFromWorkspace = { person, workspaceId ->
+                        usersRepo.removeUserFromWorkspace(person.email, workspaceId) { ok, _ ->
+                            if (ok) {
+                                logActivity("worker_removed", "${person.name} ${person.surname} şantiyeden çıkarıldı", currentUser!!.email)
+                            }
+                        }
+                    },
+                    onApproveUser = { person, role ->
+                        usersRepo.approveUser(person.email, role) { ok, _ ->
+                            if (ok) {
+                                if (role == "manager") {
+                                    logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)
+                                } else {
+                                    logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                }
+                            }
+                        }
+                    },
+                    onCreateWorkspace = { name ->
+                        workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, _ ->
+                            if (ws != null) {
+                                logActivity("workspace_created", "Yönetici yeni bir şantiye grubu kurdu: ${ws.name}", currentUser!!.email)
+                            }
+                        }
+                    },
+                    onDeleteWorkspace = { id ->
+                        val wsName = workspaces.firstOrNull { it.id == id }?.name ?: id
+                        workspaceRepo.deleteWorkspace(id) { ok, _ ->
+                            if (ok) {
+                                logActivity("workspace_deleted", "Yönetici şantiyeyi sildi: $wsName", currentUser!!.email)
+                                if (currentUser?.workspaceId == id) {
+                                    currentUser = currentUser!!.copy(workspaceId = "", workspaceStatus = "")
+                                }
+                            }
+                        }
+                    },
+                    onUpdateWorkspace = { id, name, inviteCode ->
+                        workspaceRepo.updateWorkspace(id, name, inviteCode) { ok, _ ->
+                            if (ok) {
+                                if (currentWorkspace?.id == id) {
+                                    currentWorkspace = currentWorkspace!!.copy(name = name.trim(), inviteCode = inviteCode.trim())
+                                }
+                            }
+                        }
+                    },
+                    onSaveTask = { raw ->
+                        val toSave = if (raw.creatorEmail.isBlank()) {
+                            raw.copy(creatorEmail = currentUser!!.email, creatorName = "${currentUser!!.name} ${currentUser!!.surname}".trim())
+                        } else raw
+                        tasksRepo.saveTask(currentUser!!.workspaceId, toSave) { _, _ -> }
+                        logActivity("task_update", "${currentUser!!.name} bir görev güncelledi/oluşturdu: ${raw.title}", currentUser!!.email)
+                    },
+                    onDeleteTask = { id ->
+                        tasksRepo.deleteTask(currentUser!!.workspaceId, id) { _, _ -> }
+                    },
+                    onUploadEvidence = { taskId, path, callback ->
+                        tasksRepo.uploadEvidencePhoto(currentUser!!.workspaceId, taskId, path) { url, _ ->
+                            callback(url)
+                        }
+                    },
+                    onSwitchAccount = { newEmail, newUid, onResult ->
+                        val cu = currentUser
+                        when {
+                            cu == null -> onResult(false, null)
+                            newEmail.equals(cu.email, ignoreCase = true) ->
+                                onResult(false, "Zaten bu hesaptasın.")
+                            registeredUsers.any { it.email.equals(newEmail, ignoreCase = true) } ->
+                                onResult(false, "Bu Google hesabı zaten sistemde kayıtlı. Farklı bir hesap seç.")
+                            else -> {
+                                val migrated = cu.copy(
+                                    username = newEmail.substringBefore("@"),
+                                    email = newEmail,
+                                    uid = newUid
                                 )
-                            }
-                            }
+                                usersRepo.migrateUser(cu.email, migrated) { ok, msg ->
+                                    if (ok) {
+                                        registeredUsers = registeredUsers
+                                            .filterNot { it.email.equals(cu.email, ignoreCase = true) } + migrated
+                                        currentUser = migrated
+                                    }
+                                    onResult(ok, msg)
+                                }
                             }
                         }
-                    }
-
-                    // BİLDİRİM YAN PANELİ (sağdan kayar, tüm ekranı kaplar)
-                    NotificationsPanel(
-                        visible = showNotifications,
-                        notifications = myNotifications,
-                        isAdmin = canManageWorkers(currentUser!!.role),
-                        lang = currentLanguage,
-                        onNotificationClick = { n ->
-                            activeTab = when (n.category) {
-                                "worker" -> ScreenTab.WORKSPACES
-                                "task" -> ScreenTab.TASKS
-                                else -> ScreenTab.LEAVES
+                    },
+                    onDeleteAccount = { onResult ->
+                        val cu = currentUser
+                        val managerCount = registeredUsers.count { it.role == "manager" }
+                        if (cu == null) {
+                            onResult(false, "Oturum açık değil.")
+                        } else if (cu.role == "manager" && managerCount <= 1) {
+                            onResult(false, "Sistemdeki tek yöneticisin; hesabını silemezsin. Önce başka bir kullanıcıya yöneticilik ver.")
+                        } else {
+                            usersRepo.deleteUser(cu.email) { ok, msg ->
+                                if (ok) {
+                                    registeredUsers = registeredUsers
+                                        .filterNot { it.email.equals(cu.email, ignoreCase = true) }
+                                    currentUser = null
+                                }
+                                onResult(ok, msg)
                             }
-                            markMyNotificationsRead()
-                            showNotifications = false
-                        },
-                        onDelete = { target ->
-                            deletedNotificationIds = deletedNotificationIds + target.id
-                        },
-                        onClearAll = {
-                            val myIds = myNotifications.map { it.id }.toSet()
-                            deletedNotificationIds = deletedNotificationIds + myIds
-                        },
-                        onDismiss = {
-                            markMyNotificationsRead()
-                            showNotifications = false
                         }
-                    )
-                }
-                }
+                    },
+                    readNotificationIds = readNotificationIds,
+                    onReadNotifications = { ids ->
+                        readNotificationIds = readNotificationIds + ids
+                    },
+                    deletedNotificationIds = deletedNotificationIds,
+                    onDeleteNotification = { id ->
+                        deletedNotificationIds = deletedNotificationIds + id
+                    },
+                    onClearAllNotifications = {
+                        val myIds = myNotifications.map { it.id }.toSet()
+                        deletedNotificationIds = deletedNotificationIds + myIds
+                    },
+                    expenseYear = selReceiptYear,
+                    expenseMonth = selReceiptMonth,
+                    onExpenseMonthChange = { y, m -> selReceiptYear = y; selReceiptMonth = m },
+                    currentWorkspace = currentWorkspace,
+                    bossReceiptsByWorkspace = bossReceiptsByWs
+                )
             }
         }
     }
