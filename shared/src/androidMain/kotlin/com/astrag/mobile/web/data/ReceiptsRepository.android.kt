@@ -206,6 +206,28 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 FirebaseStorage.getInstance().reference
                     .child(receiptStoragePath(workspaceId, category, monthFolder, id))
                     .delete()
+            },
+            fetchReceiptsForWorkspacesMonth = { workspaceIds, monthFolder, onResult ->
+                if (workspaceIds.isEmpty()) {
+                    onResult(emptyMap())
+                } else {
+                    val acc = HashMap<String, MutableList<Receipt>>()
+                    workspaceIds.forEach { acc[it] = mutableListOf() }
+                    // Her şantiye × her kategori için o ayın fişlerini TEK SEFERLİK oku.
+                    var pending = workspaceIds.size * RECEIPT_CATEGORIES.size
+                    val done = { pending -= 1; if (pending == 0) onResult(acc.mapValues { it.value.toList() }) }
+                    workspaceIds.forEach { wsId ->
+                        RECEIPT_CATEGORIES.forEach { cat ->
+                            db.collection(SANTIYELER).document(wsId).collection(FISLER)
+                                .document(cat).collection(monthFolder).get()
+                                .addOnSuccessListener { snap ->
+                                    snap.documents.mapNotNull { parseReceipt(it) }.let { acc[wsId]?.addAll(it) }
+                                    done()
+                                }
+                                .addOnFailureListener { done() }
+                        }
+                    }
+                }
             }
         )
     }

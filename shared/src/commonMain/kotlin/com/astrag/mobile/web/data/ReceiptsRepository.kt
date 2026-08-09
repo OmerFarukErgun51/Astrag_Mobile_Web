@@ -7,7 +7,10 @@ class ReceiptsRepository(
     val saveReceipt: (workspaceId: String, receipt: Receipt, onDone: (Boolean, String?) -> Unit) -> Unit,
     val observeReceiptsForMonth: (workspaceId: String, monthFolder: String, onReceipts: (List<Receipt>) -> Unit) -> Unit,
     val deleteReceipt: (workspaceId: String, id: String, category: String, monthFolder: String, deleteStorage: Boolean, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val payReceipt: (workspaceId: String, id: String, category: String, monthFolder: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    val payReceipt: (workspaceId: String, id: String, category: String, monthFolder: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Müdür panosu: BİRDEN ÇOK şantiyenin, bir ayın fişlerini toplar (tek seferlik).
+    // Sonuç: şantiyeId → o şantiyenin fişleri.
+    val fetchReceiptsForWorkspacesMonth: (workspaceIds: List<String>, monthFolder: String, onResult: (Map<String, List<Receipt>>) -> Unit) -> Unit
 )
 
 @Composable

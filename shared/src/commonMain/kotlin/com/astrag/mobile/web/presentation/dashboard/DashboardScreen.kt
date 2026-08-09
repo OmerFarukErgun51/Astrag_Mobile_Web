@@ -43,7 +43,13 @@ fun DashboardScreen(
     lang: String,
     activityEvents: List<ActivityEvent>,
     registeredUsers: List<User> = emptyList(),
-    receipts: List<Receipt> = emptyList()
+    receipts: List<Receipt> = emptyList(),
+    // Müdür gider panosu için:
+    allWorkspaces: List<com.astrag.mobile.web.domain.model.Workspace> = emptyList(),
+    bossReceiptsByWorkspace: Map<String, List<Receipt>> = emptyMap(),
+    expenseYear: Int = 0,
+    expenseMonth: Int = 1,
+    onExpenseMonthChange: (Int, Int) -> Unit = { _, _ -> }
 ) {
     Column(
         modifier = Modifier
@@ -79,8 +85,17 @@ fun DashboardScreen(
 
         // 3. Modüler Rol Yönlendirmesi
         when (user.role) {
-            // Yönetim Paneli: Müdür + yönetici + İK + mühendis (her biri rütbesine göre sayıları görür).
-            "boss", "manager", "hr", "engineer" -> ManagerPanel(
+            // Müdür: şantiye bazlı GİDER PANOSU (grafikler).
+            "boss" -> BossExpenseDashboard(
+                workspaces = allWorkspaces,
+                receiptsByWorkspace = bossReceiptsByWorkspace,
+                year = expenseYear,
+                month = expenseMonth,
+                onMonthChange = onExpenseMonthChange,
+                lang = lang
+            )
+            // Yönetim Paneli: yönetici + İK + mühendis (her biri rütbesine göre sayıları görür).
+            "manager", "hr", "engineer" -> ManagerPanel(
                 lang = lang,
                 viewerRole = user.role,
                 registeredUsers = registeredUsers,
