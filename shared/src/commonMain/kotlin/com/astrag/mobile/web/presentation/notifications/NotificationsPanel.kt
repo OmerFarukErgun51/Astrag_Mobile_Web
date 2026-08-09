@@ -28,6 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.AppNotification
 import com.astrag.mobile.web.presentation.navigation.Localization
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 
 private fun roleNameTr(role: String, lang: String): String = when (role) {
     "manager" -> if (lang == "en") "Manager" else "Yönetici"
@@ -53,7 +57,29 @@ fun NotificationsPanel(
     onClearAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(visible) {
+                if (!visible) return@pointerInput
+                val triggerPx = 55.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var total = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        total += change.position.x - change.previousPosition.x
+                        if (!change.pressed) break
+                        if (total > triggerPx) {
+                            onDismiss()
+                            change.consume()
+                            break
+                        }
+                    }
+                }
+            }
+    ) {
         // Arka plan karartma (scrim) — dokununca kapanır
         AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
             Box(
