@@ -234,25 +234,46 @@ fun TasksScreen(
                     fontWeight = FontWeight.Bold,
                     color      = MaterialTheme.colorScheme.primary
                 )
+                OutlinedButton(
+                    onClick          = { showExportDialog = true },
+                    shape            = RoundedCornerShape(8.dp),
+                    contentPadding   = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier         = Modifier.height(34.dp),
+                    border           = BorderStroke(1.dp, Color(0xFF2E7D32))
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF2E7D32))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Excel", fontSize = 11.sp, color = Color(0xFF2E7D32))
+                }
+            }
+
+            // ── Kategori ve İşlem Satırı ──────────────────────────────────────
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment     = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = showCategoryBar,
+                    onClick  = { showCategoryBar = !showCategoryBar },
+                    label    = { Text(Localization.t("Kategori", lang), fontSize = 12.sp) },
+                    leadingIcon = {
+                        if (showCategoryBar) {
+                            Icon(
+                                imageVector        = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier           = Modifier.size(16.dp)
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(8.dp)
+                )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment     = Alignment.CenterVertically
                 ) {
-                    FilterChip(
-                        selected = showCategoryBar,
-                        onClick  = { showCategoryBar = !showCategoryBar },
-                        label    = { Text(Localization.t("Kategori", lang), fontSize = 12.sp) },
-                        leadingIcon = {
-                            if (showCategoryBar) {
-                                Icon(
-                                    imageVector        = Icons.Default.Check,
-                                    contentDescription = null,
-                                    modifier           = Modifier.size(16.dp)
-                                )
-                            }
-                        },
-                        shape = RoundedCornerShape(8.dp)
-                    )
                     if (canAssign) {
                         OutlinedButton(
                             onClick        = { showAddCategory = true },
@@ -263,6 +284,16 @@ fun TasksScreen(
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(Localization.t("Kategori Ekle", lang), fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick        = { showCreateTask = true },
+                            shape          = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier       = Modifier.height(34.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(Localization.t("Görev Ver", lang), fontSize = 11.sp)
                         }
                     }
                 }
@@ -299,75 +330,35 @@ fun TasksScreen(
                 }
             }
 
-            // ── Sekme ve Aksiyon Butonları Satırı ──────────────────────────────
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment     = Alignment.CenterVertically
+            // ── Sekme: Aktif / Tamamlanan (Tam ekran genişliğinde) ─────────────
+            TabRow(
+                selectedTabIndex = activeTab,
+                containerColor   = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor     = MaterialTheme.colorScheme.primary,
+                modifier         = Modifier.fillMaxWidth()
             ) {
-                // Aktif / Tamamlanan
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment     = Alignment.CenterVertically
-                ) {
-                    listOf("Aktif", "Tamamlanan").forEachIndexed { index, label ->
-                        val isSelected = activeTab == index
-                        Column(
-                            modifier = Modifier.clickable { activeTab = index },
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text     = Localization.t(label, lang),
-                                fontSize = 14.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color    = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            )
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(28.dp)
-                                        .height(3.dp)
-                                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(1.5.dp))
-                                )
-                            } else {
-                                Spacer(Modifier.height(3.dp))
-                            }
-                        }
+                Tab(
+                    selected = activeTab == 0,
+                    onClick  = { activeTab = 0 },
+                    text = {
+                        Text(
+                            Localization.t("Aktif", lang),
+                            fontWeight = if (activeTab == 0) FontWeight.Bold else FontWeight.Normal,
+                            fontSize   = 14.sp
+                        )
                     }
-                }
-
-                // Excel & Görev Ver Butonları
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment     = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick          = { showExportDialog = true },
-                        shape            = RoundedCornerShape(8.dp),
-                        contentPadding   = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier         = Modifier.height(34.dp),
-                        border           = BorderStroke(1.dp, Color(0xFF2E7D32))
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF2E7D32))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Excel", fontSize = 11.sp, color = Color(0xFF2E7D32))
+                )
+                Tab(
+                    selected = activeTab == 1,
+                    onClick  = { activeTab = 1 },
+                    text = {
+                        Text(
+                            Localization.t("Tamamlanan", lang),
+                            fontWeight = if (activeTab == 1) FontWeight.Bold else FontWeight.Normal,
+                            fontSize   = 14.sp
+                        )
                     }
-                    if (canAssign) {
-                        Button(
-                            onClick        = { showCreateTask = true },
-                            shape          = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier       = Modifier.height(34.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(Localization.t("Görev Ver", lang), fontSize = 11.sp)
-                        }
-                    }
-                }
+                )
             }
 
             // ── Görev listesi ─────────────────────────────────────────────────
