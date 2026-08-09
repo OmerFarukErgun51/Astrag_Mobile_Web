@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -102,7 +103,7 @@ fun TasksScreen(
     var tasks               by remember { mutableStateOf<List<Task>>(emptyList()) }
     var allTasks            by remember { mutableStateOf<List<Task>>(emptyList()) }
     var activeTab           by remember { mutableIntStateOf(0) } // 0=Aktif, 1=Tamamlanan
-    var showCategoryBar     by remember { mutableStateOf(false) }
+    var showCategoryDropdown by remember { mutableStateOf(false) }
 
     var showAddCategory     by remember { mutableStateOf(false) }
     var showCreateTask      by remember { mutableStateOf(false) }
@@ -230,8 +231,8 @@ fun TasksScreen(
             ) {
                 Text(
                     text       = Localization.t("Görevlendirmeler", lang),
-                    fontSize   = 19.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize   = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     color      = MaterialTheme.colorScheme.primary
                 )
                 OutlinedButton(
@@ -254,8 +255,9 @@ fun TasksScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment     = Alignment.CenterVertically
             ) {
-                // Left group: Kategori & Kategori Ekle
+                // Left group: Kategori Dropdown & Kategori Ekle
                 Row(
+                    modifier              = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment     = Alignment.CenterVertically
                 ) {
@@ -264,90 +266,90 @@ fun TasksScreen(
                     } else {
                         selectedCategory.name
                     }
-                    FilterChip(
-                        selected = showCategoryBar,
-                        onClick  = { showCategoryBar = !showCategoryBar },
-                        label    = { Text(categoryButtonText, fontSize = 12.sp) },
-                        trailingIcon = {
-                            if (showCategoryBar) {
-                                Icon(
-                                    imageVector        = Icons.Default.Check,
-                                    contentDescription = null,
-                                    modifier           = Modifier.size(16.dp)
+                    
+                    Box {
+                        OutlinedButton(
+                            onClick        = { showCategoryDropdown = true },
+                            shape          = RoundedCornerShape(8.dp),
+                            modifier       = Modifier.height(34.dp).widthIn(max = 140.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text     = categoryButtonText,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector        = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                modifier           = Modifier.size(16.dp)
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded         = showCategoryDropdown,
+                            onDismissRequest = { showCategoryDropdown = false }
+                        ) {
+                            displayCategories.forEach { cat ->
+                                val isSelected = cat.id == selectedCategoryId
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment     = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector        = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    modifier           = Modifier.size(16.dp),
+                                                    tint               = MaterialTheme.colorScheme.primary
+                                                )
+                                            } else {
+                                                Spacer(Modifier.width(16.dp))
+                                            }
+                                            Text(cat.name, fontSize = 14.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedCategoryId = cat.id
+                                        showCategoryDropdown = false
+                                    }
                                 )
                             }
-                        },
-                        shape = RoundedCornerShape(8.dp)
-                    )
+                        }
+                    }
+
                     if (canAssign) {
                         OutlinedButton(
                             onClick        = { showAddCategory = true },
                             shape          = RoundedCornerShape(8.dp),
-                            modifier       = Modifier.height(32.dp),
+                            modifier       = Modifier.height(32.dp).width(120.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(Localization.t("Kategori Ekle", lang), fontSize = 12.sp)
+                            Text(Localization.t("Kategori Ekle", lang), fontSize = 12.sp, maxLines = 1)
                         }
                     }
                 }
-
                 // Right group: Görev Ver
                 if (canAssign) {
                     Button(
                         onClick        = { showCreateTask = true },
                         shape          = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier       = Modifier.height(34.dp)
+                        modifier       = Modifier.height(34.dp).width(100.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(Localization.t("Görev Ver", lang), fontSize = 11.sp)
+                        Text(Localization.t("Görev Ver", lang), fontSize = 11.sp, maxLines = 1)
                     }
                 }
             }
-
-            // ── Kategori şeridi (Açılır/kapanır minik bar) ──────────────────────────
-            if (showCategoryBar) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding        = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    modifier              = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-                ) {
-                    items(displayCategories, key = { it.id }) { cat ->
-                        val isSelected = cat.id == selectedCategoryId
-                        FilterChip(
-                            selected = isSelected,
-                            onClick  = { selectedCategoryId = cat.id },
-                            label    = {
-                                Text(
-                                    cat.name,
-                                    fontSize   = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                )
-                            },
-                            leadingIcon = {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector        = Icons.Default.Check,
-                                        contentDescription = null,
-                                        modifier           = Modifier.size(14.dp)
-                                    )
-                                }
-                            },
-                            colors   = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor     = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            shape = RoundedCornerShape(50)
-                        )
-                    }
-                }
-            }
-
             // ── Sekme: Aktif / Tamamlanan (Tam ekran genişliğinde) ─────────────
             TabRow(
                 selectedTabIndex = activeTab,
