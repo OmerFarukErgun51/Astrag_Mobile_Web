@@ -62,7 +62,7 @@ fun NotificationsPanel(
             .fillMaxSize()
             .pointerInput(visible) {
                 if (!visible) return@pointerInput
-                val triggerPx = 55.dp.toPx()
+                val triggerPx = 20.dp.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     var total = 0f

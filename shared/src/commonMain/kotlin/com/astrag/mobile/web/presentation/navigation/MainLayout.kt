@@ -219,7 +219,7 @@ fun MainLayout(
                 .fillMaxSize()
                 .pointerInput(showNotifications) {
                     val edgePx = 40.dp.toPx()
-                    val triggerPx = 55.dp.toPx()
+                    val triggerPx = 20.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (down.position.x < size.width - edgePx) return@awaitEachGesture
@@ -345,18 +345,6 @@ fun MainLayout(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant
                         )
                     )
-                },
-                bottomBar = {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
-                        visibleTabs.forEach { tab ->
-                            NavigationBarItem(
-                                selected = activeTab == tab,
-                                onClick = { activeTab = tab },
-                                icon = { Icon(tab.icon, contentDescription = tab.title) },
-                                label = { Text(Localization.t(tab.title, lang), fontSize = 10.sp) }
-                            )
-                        }
-                    }
                 }
             ) { paddingValues ->
                 Column(
