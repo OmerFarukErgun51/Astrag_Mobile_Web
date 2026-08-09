@@ -24,6 +24,7 @@ import com.astrag.mobile.web.presentation.dashboard.DashboardScreen
 import com.astrag.mobile.web.presentation.leaves.LeavesScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
 import com.astrag.mobile.web.presentation.workspace.WorkspacesScreen
+import com.astrag.mobile.web.presentation.workers.WorkersScreen
 import com.astrag.mobile.web.presentation.tasks.TasksScreen
 import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.notifications.NotificationsPanel
@@ -98,6 +99,9 @@ fun MainLayout(
         ScreenTab.entries.filter { tab ->
             when (tab) {
                 ScreenTab.WORKSPACES -> canManageWorkers(r)
+                // Çalışanlar: Yönetici/İK/Mühendis (tüm şantiyeleri) + Formen (kendi şantiyesi).
+                // İşçi ve Müdür görmez.
+                ScreenTab.WORKERS -> r == "manager" || r == "hr" || r == "engineer" || r == "foreman"
                 // Müdür menüsü sade: yalnız Ana Menü + Şantiyeler + Ayarlar. Fiş/İzin/Görev sekmesi yok.
                 ScreenTab.LEAVES -> r != "boss"
                 ScreenTab.RECEIPTS -> r != "boss"
@@ -247,6 +251,7 @@ fun MainLayout(
                                 ScreenTab.LEAVES -> Localization.t("İzinler", lang)
                                 ScreenTab.RECEIPTS -> Localization.t("Fişler", lang)
                                 ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", lang)
+                                ScreenTab.WORKERS -> Localization.t("Çalışanlar", lang)
                                 ScreenTab.TASKS -> Localization.t("Görevler", lang)
                                 ScreenTab.SETTINGS -> Localization.t("Ayarlar", lang)
                             }
@@ -412,6 +417,12 @@ fun MainLayout(
                                     onCreateWorkspace = onCreateWorkspace,
                                     onDeleteWorkspace = onDeleteWorkspace,
                                     onUpdateWorkspace = onUpdateWorkspace
+                                )
+                                ScreenTab.WORKERS -> WorkersScreen(
+                                    user = currentUser,
+                                    allUsers = registeredUsers,
+                                    workspaces = workspaces,
+                                    lang = lang
                                 )
                                 ScreenTab.TASKS -> TasksScreen(
                                     user = currentUser,
