@@ -291,15 +291,15 @@ private fun WorkspacesList(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(filtered, key = { it.id }) { ws ->
-                    // Çalışan sayısı: kurucu Müdür/Yönetici sayılmaz.
+                    // Çalışan sayısı: yalnız şantiyeyi KURAN kişi sayılmaz (atanmış Yönetici dahil sayılır).
                     // Müdür bakıyorsa TÜM üyeler (onaysız dahil); diğerlerinde yalnız onaylılar.
-                    val workerCount = remember(allUsers, ws.id, viewerIsBoss) {
+                    val workerCount = remember(allUsers, ws.id, ws.creatorEmail, viewerIsBoss) {
                         allUsers.count {
                             val member = if (viewerIsBoss)
                                 it.workspaceIds.split(",").contains(ws.id)
                             else
                                 it.approvedWorkspaceIds.split(",").contains(ws.id)
-                            member && it.role != "manager" && it.role != "boss"
+                            member && !it.email.equals(ws.creatorEmail, ignoreCase = true)
                         }
                     }
                     // Bu şantiyede ONAY BEKLEYEN (üye ama onaylı değil) çalışan sayısı.

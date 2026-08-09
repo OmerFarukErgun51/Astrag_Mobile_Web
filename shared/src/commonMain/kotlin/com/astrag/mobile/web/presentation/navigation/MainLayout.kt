@@ -116,74 +116,23 @@ fun MainLayout(
 
     ModalNavigationDrawer(
         drawerState = drawerState,
+        // Bildirim açıkken menü kaydırmayla açılamaz (üst üste binmesin; önce biri kapanmalı).
+        gesturesEnabled = drawerState.isOpen || !showNotifications,
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.width(300.dp)
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                    var showWorkspaceSwitcher by remember { mutableStateOf(false) }
-                    val myApprovedWorkspaces = remember(workspaces, currentUser) {
-                        val ids = currentUser.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
-                        workspaces.filter { ids.contains(it.id) }
-                    }
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    Box {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = myApprovedWorkspaces.size > 1) {
-                                    showWorkspaceSwitcher = true
-                                }
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = currentWorkspace?.name ?: Localization.t("Şantiye Seç", lang),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = currentUser.email,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (myApprovedWorkspaces.size > 1) {
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = "Switch workspace")
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = showWorkspaceSwitcher,
-                            onDismissRequest = { showWorkspaceSwitcher = false }
-                        ) {
-                            myApprovedWorkspaces.forEach { ws ->
-                                DropdownMenuItem(
-                                    text = { Text(ws.name) },
-                                    onClick = {
-                                        onSwitchWorkspace(ws.id)
-                                        showWorkspaceSwitcher = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // Menu navigation items
+                    // Menu navigation items (yalnız menüler; şantiye/mail paneli üst bardadır)
                     visibleTabs.forEach { tab ->
                         val isSelected = activeTab == tab
                         NavigationDrawerItem(
-                            label = { Text(Localization.t(tab.title, lang), fontSize = 14.sp) },
+                            label = { Text(Localization.t(tab.title, lang), fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
                             selected = isSelected,
-                            icon = { Icon(tab.icon, contentDescription = tab.title) },
+                            icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(26.dp)) },
                             onClick = {
                                 activeTab = tab
                                 coroutineScope.launch { drawerState.close() }
@@ -221,7 +170,7 @@ fun MainLayout(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(showNotifications) {
+                .pointerInput(showNotifications, drawerState.isOpen) {
                     val edgePx = 40.dp.toPx()
                     val triggerPx = 20.dp.toPx()
                     awaitEachGesture {
@@ -233,7 +182,8 @@ fun MainLayout(
                             val change = event.changes.firstOrNull() ?: break
                             total += change.position.x - change.previousPosition.x
                             if (!change.pressed) break
-                            if (total < -triggerPx && !showNotifications) {
+                            // Menü açıkken ya da bildirim zaten açıkken açma (üst üste binmesin).
+                            if (total < -triggerPx && !showNotifications && !drawerState.isOpen) {
                                 showNotifications = true
                                 change.consume()
                                 break
@@ -283,12 +233,13 @@ fun MainLayout(
                                             .padding(horizontal = 6.dp, vertical = 4.dp)
                                     ) {
                                         Text(
-                                            text = activeWs?.name ?: Localization.t("Şantiye Seç", lang),
-                                            fontSize = 14.sp,
+                                            text = activeWs?.let { "${Localization.t("Şantiye", lang)}: ${it.name}" }
+                                                ?: Localization.t("Şantiye Seç", lang),
+                                            fontSize = 17.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = blue,
                                             maxLines = 1,
-                                            modifier = Modifier.widthIn(max = 150.dp)
+                                            modifier = Modifier.widthIn(max = 220.dp)
                                         )
                                         if (selectableWorkspaces.size > 1 || activeWs == null) {
                                             Icon(
