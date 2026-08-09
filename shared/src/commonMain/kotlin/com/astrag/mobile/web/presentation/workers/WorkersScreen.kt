@@ -52,10 +52,11 @@ fun WorkersScreen(
 ) {
     var query by remember { mutableStateOf("") }
 
-    // Kapsam: Müdür TÜM şantiyeler; formen yalnız aktif şantiye; diğerleri kayıtlı şantiyeleri.
+    // Kapsam: Müdür/Yönetici/İK → TÜM şantiyeler; Formen → kendi (aktif) şantiyesi;
+    // Mühendis → kayıtlı şantiyeleri.
     val scopeWsIds = remember(user, workspaces) {
         when (user.role) {
-            "boss" -> workspaces.map { it.id }
+            "boss", "manager", "hr" -> workspaces.map { it.id }
             "foreman" -> listOfNotNull(user.workspaceId.ifBlank { null })
             else -> user.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
         }
