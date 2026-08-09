@@ -263,7 +263,7 @@ fun TasksScreen(
                     verticalAlignment     = Alignment.CenterVertically
                 ) {
                     val categoryButtonText = if (selectedCategoryId == "all" || selectedCategory == null) {
-                        Localization.t("Kategori", lang)
+                        Localization.t("Bu Kategori", lang)
                     } else {
                         selectedCategory.name
                     }
@@ -422,8 +422,8 @@ fun TasksScreen(
                                 workspaceId = workspaceId,
                                 categoryId  = selectedCategoryId,
                                 canAssign   = canAssign,
-                                onDelete    = { id ->
-                                    repo.deleteTask(workspaceId, selectedCategoryId, id) { _, _ -> }
+                                onDelete    = { t ->
+                                    repo.deleteTask(workspaceId, t.categoryId, t.id) { _, _ -> }
                                 },
                                 onSnack     = { snackMessage = it }
                             )
@@ -448,7 +448,7 @@ private fun TaskCard(
     workspaceId : String,
     categoryId  : String,
     canAssign   : Boolean,
-    onDelete    : (String) -> Unit,
+    onDelete    : (Task) -> Unit,
     onSnack     : (String) -> Unit
 ) {
     val isCompleted = task.status == "completed"
@@ -611,7 +611,7 @@ private fun TaskCard(
                             val (y, m, d) = currentDate()
                             val today = "$d.$m.$y"
                             val newStatus = when {
-                                newVal >= task.targetValue -> "completed"
+                                newVal >= task.targetValue -> "review"
                                 newVal > 0.0              -> "in_progress"
                                 else                      -> task.status
                             }
@@ -619,8 +619,7 @@ private fun TaskCard(
                                 currentValue = newVal,
                                 status       = newStatus,
                                 note         = editNote,
-                                startedAt    = if (task.startedAt.isBlank() && newVal > 0.0) today else task.startedAt,
-                                completedAt  = if (newStatus == "completed" && task.completedAt.isBlank()) today else task.completedAt
+                                startedAt    = if (task.startedAt.isBlank() && newVal > 0.0) today else task.startedAt
                             )
                             isSaving = true
                             repo.saveTask(workspaceId, categoryId, updated) { ok, err ->
@@ -672,19 +671,89 @@ private fun TaskCard(
                     textStyle     = androidx.compose.ui.text.TextStyle(fontSize = 14.sp)
                 )
                 Spacer(Modifier.height(6.dp))
-                Button(
-                    onClick = {
-                        val updated = task.copy(note = editNote, status = "in_progress")
-                        repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
-                    },
-                    modifier       = Modifier.fillMaxWidth(),
-                    shape          = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(vertical = 8.dp)
+                Row(
+                    modifier              = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(Localization.t("Notu Kaydet", lang), fontSize = 13.sp)
+                    Button(
+                        onClick = {
+                            val updated = task.copy(note = editNote, status = "in_progress")
+                            repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                        },
+                        modifier       = Modifier.weight(1f),
+                        shape          = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        Text(Localization.t("Kaydet", lang), fontSize = 13.sp)
+                    }
+                    Button(
+                        onClick = {
+                            val updated = task.copy(note = editNote, status = "review")
+                            repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                        },
+                        modifier       = Modifier.weight(1f),
+                        shape          = RoundedCornerShape(8.dp),
+                        colors         = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        Text(Localization.t("Tamamla", lang), fontSize = 13.sp)
+                    }
                 }
             } else if (task.note.isNotBlank()) {
                 Text("💬 ${task.note}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            val isCreator = currentUser.email.equals(task.creatorEmail, ignoreCase = true)
+            if (task.status == "review" && isCreator) {
+                Spacer(Modifier.height(10.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors   = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                     )
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text       = Localization.t("Görev inceleme bekliyor. Onayla veya revize iste.", lang),
+                            fontSize   = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color      = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier              = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    val (y, m, d) = currentDate()
+                                    val today = "$d.$m.$y"
+                                    val updated = task.copy(status = "completed", completedAt = today)
+                                    repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                                },
+                                modifier       = Modifier.weight(1f),
+                                colors         = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                                shape          = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(vertical = 4.dp)
+                            ) {
+                                Text(Localization.t("Onayla", lang), fontSize = 12.sp, color = Color.White)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                     val updated = task.copy(status = "in_progress")
+                                     repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                                },
+                                modifier       = Modifier.weight(1f),
+                                colors         = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFC62828)),
+                                border         = BorderStroke(1.dp, Color(0xFFC62828)),
+                                shape          = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(vertical = 4.dp)
+                            ) {
+                                Text(Localization.t("Revize İste", lang), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
             }
 
             // ── Sorun açıklaması (kart üstünde özet) ─────────────────────
@@ -760,7 +829,7 @@ private fun TaskCard(
             title            = { Text("Görevi Sil", fontWeight = FontWeight.Bold) },
             text             = { Text("\"${task.title}\" görevi kalıcı olarak silinecek. Emin misiniz?") },
             confirmButton    = {
-                TextButton(onClick = { onDelete(task.id); showDelete = false }) {
+                TextButton(onClick = { onDelete(task); showDelete = false }) {
                     Text("Evet, Sil", color = MaterialTheme.colorScheme.error)
                 }
             },
