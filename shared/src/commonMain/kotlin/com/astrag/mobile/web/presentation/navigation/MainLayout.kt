@@ -318,7 +318,7 @@ fun MainLayout(
                         actions = {
                             IconButton(onClick = { onDarkThemeChange(!darkTheme) }) {
                                 Text(
-                                    text = if (darkTheme) "💡" else "🌙",
+                                    text = if (darkTheme) "☀️" else "🌙",
                                     fontSize = 20.sp
                                 )
                             }
