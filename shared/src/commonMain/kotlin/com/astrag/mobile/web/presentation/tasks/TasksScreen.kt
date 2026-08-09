@@ -247,11 +247,12 @@ fun TasksScreen(
                     Text("Excel", fontSize = 11.sp, color = Color(0xFF2E7D32))
                 }
             }
+
             // ── Kategori ve İşlem Satırı ──────────────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment     = Alignment.CenterVertically
             ) {
@@ -271,12 +272,12 @@ fun TasksScreen(
                         OutlinedButton(
                             onClick        = { showCategoryDropdown = true },
                             shape          = RoundedCornerShape(8.dp),
-                            modifier       = Modifier.height(34.dp).widthIn(max = 140.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            modifier       = Modifier.height(38.dp).widthIn(max = 160.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text     = categoryButtonText,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
@@ -285,7 +286,7 @@ fun TasksScreen(
                             Icon(
                                 imageVector        = Icons.Default.KeyboardArrowDown,
                                 contentDescription = null,
-                                modifier           = Modifier.size(16.dp)
+                                modifier           = Modifier.size(18.dp)
                             )
                         }
 
@@ -327,26 +328,27 @@ fun TasksScreen(
                         OutlinedButton(
                             onClick        = { showAddCategory = true },
                             shape          = RoundedCornerShape(8.dp),
-                            modifier       = Modifier.height(32.dp).width(120.dp),
+                            modifier       = Modifier.height(38.dp).width(130.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(Localization.t("Kategori Ekle", lang), fontSize = 12.sp, maxLines = 1)
+                            Text(Localization.t("Kategori Ekle", lang), fontSize = 13.sp, maxLines = 1)
                         }
                     }
                 }
+
                 // Right group: Görev Ver
                 if (canAssign) {
                     Button(
                         onClick        = { showCreateTask = true },
                         shape          = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier       = Modifier.height(34.dp).width(100.dp)
+                        modifier       = Modifier.height(38.dp).width(110.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(Localization.t("Görev Ver", lang), fontSize = 11.sp, maxLines = 1)
+                        Text(Localization.t("Görev Ver", lang), fontSize = 13.sp, maxLines = 1)
                     }
                 }
             }
@@ -1101,8 +1103,12 @@ private fun CreateTaskDialog(
     var unit        by remember { mutableStateOf("") }
     var assigneeSearch by remember { mutableStateOf("") }
 
-    val assignableUsers = remember(workspaceUsers) {
-        workspaceUsers.filter { it.role != "boss" && it.workspaceStatus == "approved" }
+    val assignableUsers = remember(workspaceUsers, currentUser) {
+        workspaceUsers.filter {
+            it.role != "boss" &&
+                    it.workspaceStatus == "approved" &&
+                    !it.email.equals(currentUser.email, ignoreCase = true)
+        }
     }
     val filteredUsers = remember(assignableUsers, assigneeSearch) {
         if (assigneeSearch.isBlank()) assignableUsers
