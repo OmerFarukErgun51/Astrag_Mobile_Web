@@ -99,9 +99,9 @@ fun MainLayout(
         ScreenTab.entries.filter { tab ->
             when (tab) {
                 ScreenTab.WORKSPACES -> canManageWorkers(r)
-                // Çalışanlar: Yönetici/İK/Mühendis (tüm şantiyeleri) + Formen (kendi şantiyesi).
-                // İşçi ve Müdür görmez.
-                ScreenTab.WORKERS -> r == "manager" || r == "hr" || r == "engineer" || r == "foreman"
+                // Çalışanlar: Müdür (TÜM şantiyeler, yöneticiler dahil) + Yönetici/İK/Mühendis
+                // (kayıtlı şantiyeleri) + Formen (kendi şantiyesi). İşçi görmez.
+                ScreenTab.WORKERS -> r == "boss" || r == "manager" || r == "hr" || r == "engineer" || r == "foreman"
                 // Müdür menüsü sade: yalnız Ana Menü + Şantiyeler + Ayarlar. Fiş/İzin/Görev sekmesi yok.
                 ScreenTab.LEAVES -> r != "boss"
                 ScreenTab.RECEIPTS -> r != "boss"

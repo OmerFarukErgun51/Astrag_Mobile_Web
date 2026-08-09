@@ -52,10 +52,13 @@ fun WorkersScreen(
 ) {
     var query by remember { mutableStateOf("") }
 
-    // Kapsam: formen aktif şantiye; diğerleri kayıtlı tüm şantiyeleri.
-    val scopeWsIds = remember(user) {
-        if (user.role == "foreman") listOfNotNull(user.workspaceId.ifBlank { null })
-        else user.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
+    // Kapsam: Müdür TÜM şantiyeler; formen yalnız aktif şantiye; diğerleri kayıtlı şantiyeleri.
+    val scopeWsIds = remember(user, workspaces) {
+        when (user.role) {
+            "boss" -> workspaces.map { it.id }
+            "foreman" -> listOfNotNull(user.workspaceId.ifBlank { null })
+            else -> user.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
+        }
     }
     val viewerRank = rank(user.role)
 
