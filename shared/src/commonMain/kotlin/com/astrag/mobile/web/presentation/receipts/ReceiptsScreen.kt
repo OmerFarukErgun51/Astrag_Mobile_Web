@@ -17,6 +17,15 @@ import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
+fun rememberReceiptsViewModel(user: User, receipts: List<Receipt>): ReceiptsViewModel {
+    val viewModel = remember(user) { ReceiptsViewModel(user) }
+    LaunchedEffect(receipts) {
+        viewModel.updateReceipts(receipts)
+    }
+    return viewModel
+}
+
+@Composable
 fun ReceiptsScreen(
     user: User,
     lang: String,
@@ -29,16 +38,8 @@ fun ReceiptsScreen(
     month: Int = 0,
     onMonthChange: (Int, Int) -> Unit = { _, _ -> }
 ) {
-    var selectedCategory by remember { mutableStateOf("fuel") } // "fuel" veya "meal"
-    var showChart by remember { mutableStateOf(false) } // Liste / Grafik görünümü
-    var showPaid by remember { mutableStateOf(false) } // Ödenmemiş (varsayılan) / Ödenenler
-    var showScanDialog by remember { mutableStateOf(false) }
-    var showExportDialog by remember { mutableStateOf(false) }
-    var exportFormat by remember { mutableStateOf<String?>(null) } // seçilen biçim → Aç/İndir adımı
-    var exportGeneral by remember { mutableStateOf(false) } // Genel (tüm kategoriler) mı?
-    var selectedReceipt by remember { mutableStateOf<Receipt?>(null) } // Karta basınca detay/foto
-    var exportMessage by remember { mutableStateOf<String?>(null) }
-    var searchQuery by remember { mutableStateOf("") } // İsim veya ID ile arama
+    val viewModel = rememberReceiptsViewModel(user, receipts)
+    val state by viewModel.uiState.collectAsState()
 
     // Dışa aktarma + ÖDEME yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
@@ -47,26 +48,9 @@ fun ReceiptsScreen(
     val canUpload = user.role != "manager"
     // Grafik/analiz fişler ekranında yöneticiye GÖSTERİLMEZ (kendi dashboard'unda tüm şantiyeler için görecek).
     val canSeeChart = canExport && user.role != "manager"
-    // İşçi ve formen YALNIZ kendi yükledikleri fişleri görür; yetkili roller hepsini görür.
-    val seesAllReceipts = canExport
-    fun isOwnReceipt(r: Receipt): Boolean =
-        if (r.uploaderEmail.isNotBlank()) r.uploaderEmail.equals(user.email, ignoreCase = true)
-        else r.uploadedBy == user.name
-
-    // Kategori + ödeme durumu + (yetki) sahiplik + arama (isim veya ID) filtresi
-    val filteredReceipts = remember(receipts, selectedCategory, showPaid, seesAllReceipts, searchQuery, user.email, user.name) {
-        receipts.filter { r ->
-            r.category == selectedCategory && r.paid == showPaid &&
-            (seesAllReceipts || isOwnReceipt(r)) && (
-                searchQuery.isBlank() ||
-                r.vendor.contains(searchQuery, ignoreCase = true) ||
-                r.id.contains(searchQuery, ignoreCase = true)
-            )
-        }
-    }
 
     // Platforma özel dışa aktarıcı (Aç = görüntüle, İndir = konum seç)
-    val exporter = rememberReceiptExporter { _, message -> if (message.isNotBlank()) exportMessage = message }
+    val exporter = rememberReceiptExporter { _, message -> if (message.isNotBlank()) viewModel.setExportMessage(message) }
 
     Column(
         modifier = Modifier
@@ -76,14 +60,14 @@ fun ReceiptsScreen(
 
         // 1. ÜST PANEL
         ReceiptsHeader(
-            selectedCategory = selectedCategory,
+            selectedCategory = state.selectedCategory,
             lang = lang,
             canExport = canExport,
             canUpload = canUpload,
-            chartView = showChart,
-            onCategorySelected = { selectedCategory = it },
-            onExcelClick = { exportGeneral = false; showExportDialog = true },
-            onScanClick = { showScanDialog = true }
+            chartView = state.showChart,
+            onCategorySelected = { viewModel.selectCategory(it) },
+            onExcelClick = { viewModel.setExportGeneral(false); viewModel.setShowExportDialog(true) },
+            onScanClick = { viewModel.setShowScanDialog(true) }
         )
 
         // 1b. AY SEÇİCİ — yalnız yetkili roller (işçi/formen sadece foto yükler, ay seçmez)
@@ -99,10 +83,10 @@ fun ReceiptsScreen(
 
         // 2. LİSTE / GRAFİK GEÇİŞİ — İK/mühendis (yönetici hariç). Yönetici grafiği kendi dashboard'unda görür.
         if (canSeeChart) {
-            ReceiptsViewToggle(chartView = showChart, lang = lang, onChange = { showChart = it })
+            ReceiptsViewToggle(chartView = state.showChart, lang = lang, onChange = { viewModel.setShowChart(it) })
         }
 
-        if (showChart && canSeeChart) {
+        if (state.showChart && canSeeChart) {
             // 3a. GRAFİK GÖRÜNÜMÜ — harcama analizi (tüm kategoriler + ay seçici)
             ExpenseAnalyticsView(
                 receipts = receipts,
@@ -111,20 +95,20 @@ fun ReceiptsScreen(
             )
         } else {
             // 3b. ARAMA + FİŞ LİSTESİ
-            ReceiptsSearchBar(query = searchQuery, onQueryChange = { searchQuery = it }, lang = lang)
+            ReceiptsSearchBar(query = state.searchQuery, onQueryChange = { viewModel.updateSearchQuery(it) }, lang = lang)
 
             // Ödeme yetkisi olanlar için Ödenmemiş / Ödenenler geçişi
             if (canPay) {
-                PaidFilterToggle(showPaid = showPaid, lang = lang, onChange = { showPaid = it })
+                PaidFilterToggle(showPaid = state.showPaid, lang = lang, onChange = { viewModel.setShowPaid(it) })
             }
 
-            if (filteredReceipts.isEmpty()) {
+            if (state.filteredReceipts.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (showPaid) Localization.t("Bu kategoride ödenmiş fiş yok.", lang)
+                        text = if (state.showPaid) Localization.t("Bu kategoride ödenmiş fiş yok.", lang)
                         else Localization.t("Seçili kategoriye ait fiş kaydı bulunmamaktadır.", lang),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp
                     )
@@ -134,11 +118,11 @@ fun ReceiptsScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(filteredReceipts, key = { it.id }) { receipt ->
+                    items(state.filteredReceipts, key = { it.id }) { receipt ->
                         ReceiptCard(
                             receipt = receipt,
                             lang = lang,
-                            onClick = { selectedReceipt = receipt }
+                            onClick = { viewModel.setSelectedReceipt(receipt) }
                         )
                     }
                 }
@@ -147,83 +131,83 @@ fun ReceiptsScreen(
     }
 
     // 3. OCR TARAMA DİALOGU
-    if (showScanDialog) {
+    if (state.showScanDialog) {
         ReceiptScanDialog(
-            category = selectedCategory,
+            category = state.selectedCategory,
             uploadedBy = user.name,
             uploaderEmail = user.email,
             lang = lang,
-            onDismiss = { showScanDialog = false },
+            onDismiss = { viewModel.setShowScanDialog(false) },
             onSave = { newReceipt ->
                 onAddReceipt(newReceipt)
-                showScanDialog = false
+                viewModel.setShowScanDialog(false)
             }
         )
     }
 
     // 4. FİŞ DETAY / FOTOĞRAF DİALOGU (karta basınca)
-    selectedReceipt?.let { receipt ->
+    state.selectedReceipt?.let { receipt ->
         ReceiptDetailDialog(
             receipt = receipt,
             lang = lang,
             canPay = canPay && !receipt.paid,
             onUpdate = { updated ->
                 onUpdateReceipt(updated)
-                selectedReceipt = null
+                viewModel.setSelectedReceipt(null)
             },
             onDelete = {
                 onDeleteReceipt(receipt)
-                selectedReceipt = null
+                viewModel.setSelectedReceipt(null)
             },
             onPay = {
                 onPayReceipt(receipt)
-                selectedReceipt = null
+                viewModel.setSelectedReceipt(null)
             },
-            onDismiss = { selectedReceipt = null }
+            onDismiss = { viewModel.setSelectedReceipt(null) }
         )
     }
 
     // Dışa aktarma verisi: Genel ise tüm kategoriler, değilse seçili kategori (arama filtresiz).
     // YALNIZ ödenmemiş fişler aktarılır (ödenenler zaten muhasebe izi olarak ayrı). ID artan.
-    val exportData = (if (exportGeneral) receipts else receipts.filter { it.category == selectedCategory })
+    val exportData = (if (state.exportGeneral) receipts else receipts.filter { it.category == state.selectedCategory })
         .filter { !it.paid }
         .sortedBy { it.id }
-    val exportLbl = if (exportGeneral) "Genel" else receiptCategoryExportLabel(selectedCategory)
+    val exportLbl = if (state.exportGeneral) "Genel" else receiptCategoryExportLabel(state.selectedCategory)
 
     // 5a. DIŞA AKTARMA: kapsam (kategori/genel) + biçim (Excel / PDF)
-    if (showExportDialog) {
+    if (state.showExportDialog) {
         ReceiptExportDialog(
             lang = lang,
-            categoryName = receiptCategoryName(selectedCategory),
-            general = exportGeneral,
-            onGeneralChange = { exportGeneral = it },
-            onExcel = { showExportDialog = false; exportFormat = "excel" },
-            onPdf = { showExportDialog = false; exportFormat = "pdf" },
-            onDismiss = { showExportDialog = false }
+            categoryName = receiptCategoryName(state.selectedCategory),
+            general = state.exportGeneral,
+            onGeneralChange = { viewModel.setExportGeneral(it) },
+            onExcel = { viewModel.setShowExportDialog(false); viewModel.setExportFormat("excel") },
+            onPdf = { viewModel.setShowExportDialog(false); viewModel.setExportFormat("pdf") },
+            onDismiss = { viewModel.setShowExportDialog(false) }
         )
     }
 
     // 5b. AÇ (görüntüle, klon yok) / İNDİR (klonlu)
-    exportFormat?.let { fmt ->
+    state.exportFormat?.let { fmt ->
         ReceiptExportActionDialog(
             format = fmt,
             lang = lang,
-            onOpen = { exporter.open(exportData, exportLbl, fmt); exportFormat = null },
-            onDownload = { exporter.download(exportData, exportLbl, fmt); exportFormat = null },
-            onDismiss = { exportFormat = null }
+            onOpen = { exporter.open(exportData, exportLbl, fmt); viewModel.setExportFormat(null) },
+            onDownload = { exporter.download(exportData, exportLbl, fmt); viewModel.setExportFormat(null) },
+            onDismiss = { viewModel.setExportFormat(null) }
         )
     }
 
     // 6. DIŞA AKTARMA SONUCU BİLDİRİMİ
-    exportMessage?.let { msg ->
+    state.exportMessage?.let { msg ->
         AlertDialog(
-            onDismissRequest = { exportMessage = null },
+            onDismissRequest = { viewModel.setExportMessage(null) },
             title = {
                 Text(Localization.t("Dışa Aktar", lang), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             },
             text = { Text(msg, fontSize = 13.sp, color = Color(0xFF555555)) },
             confirmButton = {
-                Button(onClick = { exportMessage = null }) {
+                Button(onClick = { viewModel.setExportMessage(null) }) {
                     Text(Localization.t("Tamam", lang))
                 }
             },

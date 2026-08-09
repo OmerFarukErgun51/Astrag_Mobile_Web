@@ -1,0 +1,122 @@
+package com.astrag.mobile.web.presentation.receipts
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.domain.model.User
+
+data class ReceiptsUiState(
+    val receipts: List<Receipt> = emptyList(),
+    val selectedCategory: String = "fuel",
+    val showChart: Boolean = false,
+    val showPaid: Boolean = false,
+    val showScanDialog: Boolean = false,
+    val showExportDialog: Boolean = false,
+    val exportFormat: String? = null,
+    val exportGeneral: Boolean = false,
+    val selectedReceipt: Receipt? = null,
+    val exportMessage: String? = null,
+    val searchQuery: String = "",
+    
+    // Derived
+    val filteredReceipts: List<Receipt> = emptyList()
+)
+
+class ReceiptsViewModel(
+    private val currentUser: User
+) {
+    private val _uiState = MutableStateFlow(ReceiptsUiState())
+    val uiState: StateFlow<ReceiptsUiState> = _uiState.asStateFlow()
+
+    fun updateReceipts(newReceipts: List<Receipt>) {
+        _uiState.update { state ->
+            val updatedState = state.copy(receipts = newReceipts)
+            updatedState.copy(filteredReceipts = filterReceiptsList(updatedState))
+        }
+    }
+
+    fun selectCategory(category: String) {
+        _uiState.update { state ->
+            val updatedState = state.copy(selectedCategory = category)
+            updatedState.copy(filteredReceipts = filterReceiptsList(updatedState))
+        }
+    }
+
+    fun setShowChart(show: Boolean) {
+        _uiState.update { state ->
+            state.copy(showChart = show)
+        }
+    }
+
+    fun setShowPaid(show: Boolean) {
+        _uiState.update { state ->
+            val updatedState = state.copy(showPaid = show)
+            updatedState.copy(filteredReceipts = filterReceiptsList(updatedState))
+        }
+    }
+
+    fun setShowScanDialog(show: Boolean) {
+        _uiState.update { state ->
+            state.copy(showScanDialog = show)
+        }
+    }
+
+    fun setShowExportDialog(show: Boolean) {
+        _uiState.update { state ->
+            state.copy(showExportDialog = show)
+        }
+    }
+
+    fun setExportFormat(format: String?) {
+        _uiState.update { state ->
+            state.copy(exportFormat = format)
+        }
+    }
+
+    fun setExportGeneral(general: Boolean) {
+        _uiState.update { state ->
+            state.copy(exportGeneral = general)
+        }
+    }
+
+    fun setSelectedReceipt(receipt: Receipt?) {
+        _uiState.update { state ->
+            state.copy(selectedReceipt = receipt)
+        }
+    }
+
+    fun setExportMessage(message: String?) {
+        _uiState.update { state ->
+            state.copy(exportMessage = message)
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.update { state ->
+            val updatedState = state.copy(searchQuery = query)
+            updatedState.copy(filteredReceipts = filterReceiptsList(updatedState))
+        }
+    }
+
+    private fun isOwnReceipt(r: Receipt): Boolean {
+        return if (r.uploaderEmail.isNotBlank()) {
+            r.uploaderEmail.equals(currentUser.email, ignoreCase = true)
+        } else {
+            r.uploadedBy == currentUser.name
+        }
+    }
+
+    private fun filterReceiptsList(state: ReceiptsUiState): List<Receipt> {
+        val seesAllReceipts = currentUser.role == "manager" || currentUser.role == "hr" || currentUser.role == "engineer"
+        return state.receipts.filter { r ->
+            r.category == state.selectedCategory && r.paid == state.showPaid &&
+                    (seesAllReceipts || isOwnReceipt(r)) && (
+                    state.searchQuery.isBlank() ||
+                            r.vendor.contains(state.searchQuery, ignoreCase = true) ||
+                            r.id.contains(state.searchQuery, ignoreCase = true)
+                    )
+        }
+    }
+}
