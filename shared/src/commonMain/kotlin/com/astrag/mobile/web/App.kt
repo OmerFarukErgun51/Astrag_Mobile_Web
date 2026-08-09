@@ -95,6 +95,8 @@ fun App() {
     var leaveRequests by remember { mutableStateOf<List<LeaveRequest>>(emptyList()) }
     var receipts by remember { mutableStateOf<List<Receipt>>(emptyList()) }
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
+    // Müdür gider panosu: şantiyeId → o şantiyenin seçili aydaki fişleri.
+    var bossReceiptsByWs by remember { mutableStateOf<Map<String, List<Receipt>>>(emptyMap()) }
 
     // Fişler AY bazlı dinlenir (receipts/{kategori}/{Ay_Yıl}/...). Seçili ay değişince yeniden dinlenir.
     val initialDate = remember { currentDate() } // (yıl, ay, gün)
@@ -114,8 +116,9 @@ fun App() {
     LaunchedEffect(currentUser?.workspaceId, currentUser?.workspaceStatus) {
         val wsId = currentUser?.workspaceId ?: ""
         val approved = currentUser?.workspaceStatus == "approved"
+        // NOT: registeredUsers artık YALNIZ global observeGlobalUsers'tan gelir (çakışma yok).
+        // Aktif şantiyenin üyeleri global listeden registeredUsersFiltered ile türetilir.
         if (wsId.isNotBlank() && approved) {
-            usersRepo.observeUsers(wsId) { registeredUsers = it; usersLoaded = true }
             leavesRepo.observeLeaves(wsId) { leaveRequests = it }
             activityRepo.observeActivity(wsId) { activityEventsRaw = it }
             tasksRepo.observeTasks(wsId) { tasks = it }
@@ -124,7 +127,6 @@ fun App() {
             }
         } else {
             currentWorkspace = null
-            registeredUsers = emptyList()
             leaveRequests = emptyList()
             activityEventsRaw = emptyList()
             tasks = emptyList()
@@ -139,6 +141,18 @@ fun App() {
             receiptsRepo.observeReceiptsForMonth(wsId, selReceiptMonthFolder) { receipts = it }
         } else {
             receipts = emptyList()
+        }
+    }
+
+    // Müdür gider panosu: TÜM şantiyelerin seçili aydaki fişlerini topla (tek seferlik).
+    val bossWsIdsKey = workspaces.joinToString(",") { it.id }
+    LaunchedEffect(currentUser?.role, bossWsIdsKey, selReceiptMonthFolder) {
+        if (currentUser?.role == "boss" && workspaces.isNotEmpty()) {
+            receiptsRepo.fetchReceiptsForWorkspacesMonth(workspaces.map { it.id }, selReceiptMonthFolder) {
+                bossReceiptsByWs = it
+            }
+        } else if (currentUser?.role == "boss") {
+            bossReceiptsByWs = emptyMap()
         }
     }
 
@@ -190,9 +204,11 @@ fun App() {
 
     val myWorkspaceId = currentUser?.workspaceId
 
+    // Aktif şantiyenin ÜYELERİ (aktif workspaceId'si farklı olsa da üyeyse dahil).
+    // Böylece yönetici, o şantiyedeki formen/işçi vb. herkesin iznini görüp onaylayabilir.
     val registeredUsersFiltered = remember(registeredUsers, myWorkspaceId) {
-        if (myWorkspaceId == null) emptyList()
-        else registeredUsers.filter { it.workspaceId == myWorkspaceId }
+        if (myWorkspaceId.isNullOrBlank()) emptyList()
+        else registeredUsers.filter { it.workspaceIds.split(",").contains(myWorkspaceId) }
     }
 
     val leaveRequestsFiltered = remember(leaveRequests, registeredUsersFiltered, currentUser) {
@@ -829,7 +845,12 @@ fun App() {
                                     lang = currentLanguage,
                                     activityEvents = activityEvents,
                                     registeredUsers = registeredUsersFiltered,
-                                    receipts = receiptsFiltered
+                                    receipts = receiptsFiltered,
+                                    allWorkspaces = workspaces,
+                                    bossReceiptsByWorkspace = bossReceiptsByWs,
+                                    expenseYear = selReceiptYear,
+                                    expenseMonth = selReceiptMonth,
+                                    onExpenseMonthChange = { y, m -> selReceiptYear = y; selReceiptMonth = m }
                                 )
                                 ScreenTab.LEAVES -> LeavesScreen(
                                     user = currentUser!!,

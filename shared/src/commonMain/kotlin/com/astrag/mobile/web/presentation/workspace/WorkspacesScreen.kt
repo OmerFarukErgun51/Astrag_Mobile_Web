@@ -293,8 +293,12 @@ private fun WorkspacesList(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(filtered, key = { it.id }) { ws ->
+                    // Çalışan sayısı: şantiyeyi kuran Müdür/Yönetici çalışan olarak SAYILMAZ.
                     val workerCount = remember(allUsers, ws.id) {
-                        allUsers.count { it.approvedWorkspaceIds.split(",").contains(ws.id) }
+                        allUsers.count {
+                            it.approvedWorkspaceIds.split(",").contains(ws.id) &&
+                                it.role != "manager" && it.role != "boss"
+                        }
                     }
                     AppCard(
                         modifier = Modifier
