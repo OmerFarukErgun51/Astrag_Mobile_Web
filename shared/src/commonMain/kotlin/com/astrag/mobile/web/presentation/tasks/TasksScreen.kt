@@ -98,6 +98,15 @@ private fun isOverdue(t: Task): Boolean {
 }
 
 @Composable
+fun rememberTasksViewModel(user: User, tasks: List<Task>): TasksViewModel {
+    val viewModel = remember(user) { TasksViewModel(user) }
+    LaunchedEffect(tasks) {
+        viewModel.updateTasks(tasks)
+    }
+    return viewModel
+}
+
+@Composable
 fun TasksScreen(
     user: User,
     lang: String,
@@ -107,33 +116,14 @@ fun TasksScreen(
     onDeleteTask: (String) -> Unit,
     onUploadEvidence: (String, String, (String?) -> Unit) -> Unit // (taskId, localPath, callback)
 ) {
+    val viewModel = rememberTasksViewModel(user, tasks)
+    val state by viewModel.uiState.collectAsState()
+
     val canAssign = user.role == "manager" || user.role == "engineer" || user.role == "foreman"
     val exporter = rememberTaskExporter { _, _ -> }
     
     var showCreateDialog by remember { mutableStateOf(false) }
     var selectedTaskForDetail by remember { mutableStateOf<Task?>(null) }
-    var tabIndex by remember { mutableStateOf(0) }
-    var selectedCategory by remember { mutableStateOf("Tümü") }
-    val categories = remember(tasks) { listOf("Tümü") + tasks.map { it.category }.filter { it.isNotBlank() }.distinct() }
-
-    val filteredTasks = remember(tasks, tabIndex, user, selectedCategory) {
-        val base = if (user.role == "manager" || user.role == "engineer" || user.role == "foreman") {
-            tasks
-        } else {
-            tasks.filter { it.assigneeEmail.equals(user.email, ignoreCase = true) }
-        }
-        val catFiltered = if (selectedCategory == "Tümü") {
-            base
-        } else {
-            base.filter { it.category.equals(selectedCategory, ignoreCase = true) }
-        }
-        when (tabIndex) {
-            0 -> catFiltered.filter { it.status != "completed" && it.status != "blocked" }
-            1 -> catFiltered.filter { it.status == "blocked" }
-            2 -> catFiltered.filter { it.status == "completed" }
-            else -> catFiltered
-        }
-    }
 
     if (showCreateDialog) {
         CreateTaskDialog(
@@ -184,7 +174,7 @@ fun TasksScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Button(
-                    onClick = { exporter.download(filteredTasks) },
+                    onClick = { exporter.download(state.filteredTasks) },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
                     shape = RoundedCornerShape(6.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -228,7 +218,7 @@ fun TasksScreen(
                     Triple(3, "📊", "Dashboard")
                 )
                 tabs.forEach { (index, emoji, label) ->
-                    val isSelected = tabIndex == index
+                    val isSelected = state.tabIndex == index
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -236,7 +226,7 @@ fun TasksScreen(
                             .background(
                                 if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
                             )
-                            .clickable { tabIndex = index }
+                            .clickable { viewModel.selectTab(index) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -261,19 +251,19 @@ fun TasksScreen(
         Spacer(modifier = Modifier.height(4.dp))
 
         // Kategori Filtresi Chips (TabRow'un altında yer alacak)
-        if (categories.size > 1) {
+        if (state.categories.size > 1) {
             ScrollableTabRow(
-                selectedTabIndex = categories.indexOf(selectedCategory).coerceAtLeast(0),
+                selectedTabIndex = state.categories.indexOf(state.selectedCategory).coerceAtLeast(0),
                 edgePadding = 0.dp,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 containerColor = Color.Transparent,
                 divider = {}
             ) {
-                categories.forEach { cat ->
-                    val isSelected = selectedCategory == cat
+                state.categories.forEach { cat ->
+                    val isSelected = state.selectedCategory == cat
                     Tab(
                         selected = isSelected,
-                        onClick = { selectedCategory = cat }
+                        onClick = { viewModel.selectCategory(cat) }
                     ) {
                         Text(
                             text = cat,
@@ -287,10 +277,10 @@ fun TasksScreen(
             }
         }
 
-        if (tabIndex == 3) {
-            TasksDashboard(tasks = filteredTasks, lang = lang)
+        if (state.tabIndex == 3) {
+            TasksDashboard(tasks = state.filteredTasks, lang = lang)
         } else {
-            if (filteredTasks.isEmpty()) {
+            if (state.filteredTasks.isEmpty()) {
                 Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Text(Localization.t("Görev bulunamadı.", lang), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -299,7 +289,7 @@ fun TasksScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(filteredTasks, key = { it.id }) { task ->
+                    items(state.filteredTasks, key = { it.id }) { task ->
                         TaskCard(task = task, lang = lang, onClick = { selectedTaskForDetail = task })
                     }
                 }
