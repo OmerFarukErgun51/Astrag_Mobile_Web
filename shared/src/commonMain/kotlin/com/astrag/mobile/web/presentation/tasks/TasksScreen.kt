@@ -259,11 +259,16 @@ fun TasksScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment     = Alignment.CenterVertically
                 ) {
+                    val categoryButtonText = if (selectedCategoryId == "all" || selectedCategory == null) {
+                        Localization.t("Kategori", lang)
+                    } else {
+                        selectedCategory.name
+                    }
                     FilterChip(
                         selected = showCategoryBar,
                         onClick  = { showCategoryBar = !showCategoryBar },
-                        label    = { Text(Localization.t("Kategori", lang), fontSize = 12.sp) },
-                        leadingIcon = {
+                        label    = { Text(categoryButtonText, fontSize = 12.sp) },
+                        trailingIcon = {
                             if (showCategoryBar) {
                                 Icon(
                                     imageVector        = Icons.Default.Check,
@@ -323,6 +328,15 @@ fun TasksScreen(
                                     fontSize   = 13.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
+                            },
+                            leadingIcon = {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector        = Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier           = Modifier.size(14.dp)
+                                    )
+                                }
                             },
                             colors   = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
