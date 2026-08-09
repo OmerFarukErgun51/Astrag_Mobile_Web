@@ -365,6 +365,8 @@ fun App() {
 
                 val myNotifications = remember(leaveRequestsFiltered, registeredUsersFiltered, tasks, currentUser, readNotificationIds, deletedNotificationIds) {
                     val cu = currentUser ?: return@remember emptyList<AppNotification>()
+                    // Müdür (boss) alt-rütbe işlem bildirimleri ALMAZ; işleri Dashboard/akıştan izler.
+                    if (cu.role == "boss") return@remember emptyList<AppNotification>()
                     val list = mutableListOf<AppNotification>()
 
                     // 1. Pending Workers -> "worker_new"
@@ -894,11 +896,13 @@ fun App() {
                                     onDeleteReceipt = { r ->
                                         receipts = receipts.filterNot { it.id == r.id }
                                         receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date), true) { _, _ -> }
+                                        logActivity("receipt", "${currentUser!!.name} bir fişi sildi (${formatTl(r.amount)} TL)", currentUser!!.email)
                                     },
                                     // Öde: anında uygulamada "Ödendi" yap (foto yolu temizlenir), arka planda Storage foto silinir + Firestore paid=true.
                                     onPayReceipt = { r ->
                                         receipts = receipts.map { if (it.id == r.id) it.copy(paid = true, photoPath = "") else it }
                                         receiptsRepo.payReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
+                                        logActivity("receipt", "${currentUser!!.name} bir fişi ödedi (${formatTl(r.amount)} TL)", currentUser!!.email)
                                     },
                                     year = selReceiptYear,
                                     month = selReceiptMonth,
