@@ -25,6 +25,11 @@ import com.astrag.mobile.web.presentation.auth.rememberGoogleAuthClient
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
+fun rememberSettingsViewModel(): SettingsViewModel {
+    return remember { SettingsViewModel() }
+}
+
+@Composable
 fun SettingsScreen(
     user: User,
     currentLanguage: String,
@@ -33,6 +38,8 @@ fun SettingsScreen(
     onSwitchAccount: (newEmail: String, newUid: String, onResult: (Boolean, String?) -> Unit) -> Unit,
     onDeleteAccount: (onResult: (Boolean, String?) -> Unit) -> Unit
 ) {
+    val viewModel = rememberSettingsViewModel()
+    val state by viewModel.uiState.collectAsState()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -166,38 +173,36 @@ fun SettingsScreen(
         }
 
         // 3. HESAP KARTI (hesap değiştir — oturum kapatmadan profili yeni hesaba taşır)
-        var switching by remember { mutableStateOf(false) }
-        var deleting by remember { mutableStateOf(false) }
-        var showDeleteConfirm by remember { mutableStateOf(false) }
-        var statusMsg by remember { mutableStateOf<String?>(null) }
-        var statusIsError by remember { mutableStateOf(false) }
-
         // Yeni Google hesabı seçilince: App'e taşı, sonucu göster.
         val googleAuth = rememberGoogleAuthClient { authUser, error ->
             when {
                 error != null -> {
-                    switching = false
-                    statusIsError = true
-                    statusMsg = error
+                    viewModel.setSwitching(false)
+                    viewModel.setStatus(error, true)
                 }
                 authUser != null -> {
                     onSwitchAccount(authUser.email, authUser.uid) { ok, msg ->
-                        switching = false
-                        statusIsError = !ok
-                        statusMsg = if (ok) {
-                            if (currentLanguage == "en") "Account switched: ${authUser.email}"
-                            else "Hesap değiştirildi: ${authUser.email}"
+                        viewModel.setSwitching(false)
+                        if (ok) {
+                            viewModel.setStatus(
+                                if (currentLanguage == "en") "Account switched: ${authUser.email}"
+                                else "Hesap değiştirildi: ${authUser.email}",
+                                false
+                            )
                         } else {
-                            msg ?: (if (currentLanguage == "en") "Could not switch account." else "Hesap değiştirilemedi.")
+                            viewModel.setStatus(
+                                msg ?: (if (currentLanguage == "en") "Could not switch account." else "Hesap değiştirilemedi."),
+                                true
+                            )
                         }
                     }
                 }
             }
         }
 
-        if (showDeleteConfirm) {
+        if (state.showDeleteConfirm) {
             AlertDialog(
-                onDismissRequest = { showDeleteConfirm = false },
+                onDismissRequest = { viewModel.setShowDeleteConfirm(false) },
                 title = {
                     Text(
                         if (currentLanguage == "en") "Delete Account" else "Hesabı Sil",
@@ -219,13 +224,15 @@ fun SettingsScreen(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            showDeleteConfirm = false
-                            deleting = true
+                            viewModel.setShowDeleteConfirm(false)
+                            viewModel.setDeleting(true)
                             onDeleteAccount { ok, msg ->
-                                deleting = false
+                                viewModel.setDeleting(false)
                                 if (!ok) {
-                                    statusIsError = true
-                                    statusMsg = msg ?: (if (currentLanguage == "en") "Could not delete account." else "Hesap silinemedi.")
+                                    viewModel.setStatus(
+                                        msg ?: (if (currentLanguage == "en") "Could not delete account." else "Hesap silinemedi."),
+                                        true
+                                    )
                                 }
                             }
                         },
@@ -239,7 +246,7 @@ fun SettingsScreen(
                 },
                 dismissButton = {
                     TextButton(
-                        onClick = { showDeleteConfirm = false }
+                        onClick = { viewModel.setShowDeleteConfirm(false) }
                     ) {
                         Text(
                             Localization.t("İptal", currentLanguage),
@@ -268,12 +275,12 @@ fun SettingsScreen(
                     Text(user.email, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
 
-                if (statusMsg != null) {
+                if (state.statusMsg != null) {
                     Text(
-                        text = statusMsg!!,
+                        text = state.statusMsg!!,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (statusIsError) MaterialTheme.colorScheme.error else Color(0xFF66BB6A)
+                        color = if (state.statusIsError) MaterialTheme.colorScheme.error else Color(0xFF66BB6A)
                     )
                 }
 
@@ -286,16 +293,16 @@ fun SettingsScreen(
                     // Hesap Değiştir
                     Button(
                         onClick = {
-                            statusMsg = null
-                            switching = true
+                            viewModel.setStatus(null)
+                            viewModel.setSwitching(true)
                             googleAuth.signIn()
                         },
-                        enabled = !switching && !deleting,
+                        enabled = !state.switching && !state.deleting,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F))
                     ) {
-                        if (switching) {
+                        if (state.switching) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
@@ -314,14 +321,14 @@ fun SettingsScreen(
                     // Hesabı Sil
                     Button(
                         onClick = {
-                            showDeleteConfirm = true
+                            viewModel.setShowDeleteConfirm(true)
                         },
-                        enabled = !switching && !deleting,
+                        enabled = !state.switching && !state.deleting,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))
                     ) {
-                        if (deleting) {
+                        if (state.deleting) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
