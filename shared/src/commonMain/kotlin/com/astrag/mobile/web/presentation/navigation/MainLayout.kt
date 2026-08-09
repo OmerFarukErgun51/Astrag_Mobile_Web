@@ -121,24 +121,33 @@ fun MainLayout(
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.width(300.dp)
+                modifier = Modifier.width(268.dp)
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+                    // Başlık — menüyü çıpalayan sade marka satırı.
+                    Text(
+                        text = "AstraG",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp)
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Menu navigation items (yalnız menüler; şantiye/mail paneli üst bardadır)
+                    // Menü öğeleri (yalnız menüler; şantiye/mail paneli üst bardadır)
                     visibleTabs.forEach { tab ->
                         val isSelected = activeTab == tab
                         NavigationDrawerItem(
-                            label = { Text(Localization.t(tab.title, lang), fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+                            label = { Text(Localization.t(tab.title, lang), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                             selected = isSelected,
-                            icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(26.dp)) },
+                            icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(24.dp)) },
                             onClick = {
                                 activeTab = tab
                                 coroutineScope.launch { drawerState.close() }
                             },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                            shape = RoundedCornerShape(10.dp),
                             colors = NavigationDrawerItemDefaults.colors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedIconColor = Color.White,
@@ -158,8 +167,8 @@ fun MainLayout(
                             coroutineScope.launch { drawerState.close() }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        shape = RoundedCornerShape(8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(Localization.t("Oturumu Kapat", lang), fontWeight = FontWeight.Bold)
                     }
