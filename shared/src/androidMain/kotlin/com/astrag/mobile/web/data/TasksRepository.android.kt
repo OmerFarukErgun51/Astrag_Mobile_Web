@@ -125,10 +125,10 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── Kategori ekle ───────────────────────────────────────────────
             addCategory = { workspaceId, name, onDone ->
-                val catId = "kat_${System.currentTimeMillis()}"
+                val catId = name.trim().replace("/", "-")
                 val data = mapOf(
                     "id"        to catId,
-                    "name"      to name,
+                    "name"      to name.trim(),
                     "order"     to System.currentTimeMillis().toInt(),
                     "createdAt" to System.currentTimeMillis()
                 )
