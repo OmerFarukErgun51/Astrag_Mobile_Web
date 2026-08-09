@@ -2,12 +2,38 @@ package com.astrag.mobile.web.data
 
 import androidx.compose.runtime.Composable
 import com.astrag.mobile.web.domain.model.Task
+import com.astrag.mobile.web.domain.model.TaskCategory
 
+/**
+ * Görev veri katmanı arayüzü.
+ *
+ * Yeni Firestore hiyerarşisi:
+ *   /Şantiyeler/{workspaceId}/GörevKategorileri/{categoryId}          ← kategori belgesi
+ *   /Şantiyeler/{workspaceId}/GörevKategorileri/{categoryId}/Görevler ← görev alt koleksiyonu
+ *
+ * [observeAllTasks] App.kt'deki bildirim motoru için tüm kategorilerin görevlerini düz liste olarak dinler.
+ */
 class TasksRepository(
-    val saveTask: (workspaceId: String, task: Task, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val observeTasks: (workspaceId: String, onUpdate: (List<Task>) -> Unit) -> Unit,
-    val deleteTask: (workspaceId: String, taskId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val uploadEvidencePhoto: (workspaceId: String, taskId: String, localPath: String, onDone: (String?, String?) -> Unit) -> Unit
+    // Kategori işlemleri
+    val observeCategories: (workspaceId: String, onUpdate: (List<TaskCategory>) -> Unit) -> Unit,
+    val addCategory: (workspaceId: String, name: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val deleteCategory: (workspaceId: String, categoryId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+
+    // Görev işlemleri — kategori kapsamlı
+    val observeTasks: (workspaceId: String, categoryId: String, onUpdate: (List<Task>) -> Unit) -> Unit,
+
+    /** Tüm kategorilerdeki görevleri birleşik düz liste olarak dinler (bildirimler için). */
+    val observeAllTasks: (workspaceId: String, onUpdate: (List<Task>) -> Unit) -> Unit,
+
+    val saveTask: (workspaceId: String, categoryId: String, task: Task, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val deleteTask: (workspaceId: String, categoryId: String, taskId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val uploadEvidencePhoto: (
+        workspaceId: String,
+        categoryId: String,
+        taskId: String,
+        localPath: String,
+        onDone: (url: String?, error: String?) -> Unit
+    ) -> Unit
 )
 
 @Composable

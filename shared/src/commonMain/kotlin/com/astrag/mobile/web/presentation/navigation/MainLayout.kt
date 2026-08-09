@@ -44,7 +44,6 @@ fun MainLayout(
     registeredUsers: List<User>,
     leaveRequestsFiltered: List<LeaveRequest>,
     receiptsFiltered: List<Receipt>,
-    tasks: List<Task>,
     activityEvents: List<ActivityEvent>,
     myNotifications: List<AppNotification>,
     unreadCount: Int,
@@ -69,9 +68,6 @@ fun MainLayout(
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
     onUpdateWorkspace: (String, String, String) -> Unit,
-    onSaveTask: (Task) -> Unit,
-    onDeleteTask: (String) -> Unit,
-    onUploadEvidence: (String, String, (String?) -> Unit) -> Unit,
     onSwitchAccount: (String, String, (Boolean, String?) -> Unit) -> Unit,
     onDeleteAccount: ((Boolean, String?) -> Unit) -> Unit,
     
@@ -387,11 +383,7 @@ fun MainLayout(
                                 ScreenTab.TASKS -> TasksScreen(
                                     user = currentUser,
                                     lang = lang,
-                                    tasks = tasks,
-                                    workspaceUsers = registeredUsers,
-                                    onSaveTask = onSaveTask,
-                                    onDeleteTask = onDeleteTask,
-                                    onUploadEvidence = onUploadEvidence
+                                    workspaceUsers = registeredUsers
                                 )
                                 ScreenTab.SETTINGS -> SettingsScreen(
                                     user = currentUser,

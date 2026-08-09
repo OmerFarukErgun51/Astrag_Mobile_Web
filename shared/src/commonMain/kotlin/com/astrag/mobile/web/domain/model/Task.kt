@@ -3,7 +3,8 @@ package com.astrag.mobile.web.domain.model
 data class Task(
     val id: String,
     val title: String, // Görev Başlığı
-    val category: String = "", // Görev Kategorisi (Yangın Algılama vb.)
+    val categoryId: String = "", // GörevKategorileri belge ID'si
+    val category: String = "", // Görüntülenen kategori adı (UI'da okunabilirlik için)
     val description: String, // Görev Detayları / Talimatlar
     val assigneeEmail: String, // Görevlendirilen Çalışanın E-postası
     val assigneeName: String, // Görevlendirilen Çalışanın Adı Soyadı

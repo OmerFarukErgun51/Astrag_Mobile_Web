@@ -149,6 +149,22 @@ private class AndroidLocalStore(context: Context) : LocalStore {
         prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply()
     }
 
+    override fun loadDeletedNotifications(email: String): Set<String> {
+        return prefs.getStringSet("deleted_${email.lowercase()}", null)?.toSet() ?: emptySet()
+    }
+
+    override fun saveDeletedNotifications(email: String, ids: Set<String>) {
+        prefs.edit().putStringSet("deleted_${email.lowercase()}", ids).apply()
+    }
+
+    override fun loadReadNotifications(email: String): Set<String> {
+        return prefs.getStringSet("read_${email.lowercase()}", null)?.toSet() ?: emptySet()
+    }
+
+    override fun saveReadNotifications(email: String, ids: Set<String>) {
+        prefs.edit().putStringSet("read_${email.lowercase()}", ids).apply()
+    }
+
     override fun clearAll() {
         // Tema tercihi test verisi değildir; temizlemede korunur.
         prefs.edit().remove(KEY_RECEIPTS).remove(KEY_LEAVES).remove(KEY_ACTIVITY).apply()

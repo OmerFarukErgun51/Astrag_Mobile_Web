@@ -121,7 +121,7 @@ fun App() {
         if (wsId.isNotBlank() && approved) {
             leavesRepo.observeLeaves(wsId) { leaveRequests = it }
             activityRepo.observeActivity(wsId) { activityEventsRaw = it }
-            tasksRepo.observeTasks(wsId) { tasks = it }
+            tasksRepo.observeAllTasks(wsId) { tasks = it }
             workspaceRepo.getWorkspaceById(wsId) { ws, _ ->
                 currentWorkspace = ws
             }
@@ -177,11 +177,16 @@ fun App() {
     var readNotificationIds by remember { mutableStateOf(setOf<String>()) }
     var deletedNotificationIds by remember { mutableStateOf(setOf<String>()) }
     var showNotifications by remember { mutableStateOf(false) }
-    // Bildirim okundu/silindi durumu HESABA ÖZELdir. Aynı telefonda hesap değişince sıfırla:
-    // A hesabında bir bildirimi okusan/silse bile B hesabında o bildirim yeniden görünsün.
+    // Bildirim okundu/silindi durumu HESABA ÖZELdir ve cihazda yerel olarak saklanır.
     LaunchedEffect(currentUser?.email) {
-        readNotificationIds = emptySet()
-        deletedNotificationIds = emptySet()
+        val email = currentUser?.email ?: ""
+        if (email.isNotBlank()) {
+            readNotificationIds = localStore.loadReadNotifications(email)
+            deletedNotificationIds = localStore.loadDeletedNotifications(email)
+        } else {
+            readNotificationIds = emptySet()
+            deletedNotificationIds = emptySet()
+        }
     }
 
     // Bugünün yerel gün anahtarı ("yyyy-M-d"). currentDate() cihazın yerel tarihini verir.
@@ -531,7 +536,6 @@ fun App() {
                     registeredUsers = registeredUsersFiltered,
                     leaveRequestsFiltered = leaveRequestsFiltered,
                     receiptsFiltered = receiptsFiltered,
-                    tasks = tasks,
                     activityEvents = activityEvents,
                     myNotifications = myNotifications,
                     unreadCount = unreadCount,
@@ -675,21 +679,6 @@ fun App() {
                             }
                         }
                     },
-                    onSaveTask = { raw ->
-                        val toSave = if (raw.creatorEmail.isBlank()) {
-                            raw.copy(creatorEmail = currentUser!!.email, creatorName = "${currentUser!!.name} ${currentUser!!.surname}".trim())
-                        } else raw
-                        tasksRepo.saveTask(currentUser!!.workspaceId, toSave) { _, _ -> }
-                        logActivity("task_update", "${currentUser!!.name} bir görev güncelledi/oluşturdu: ${raw.title}", currentUser!!.email)
-                    },
-                    onDeleteTask = { id ->
-                        tasksRepo.deleteTask(currentUser!!.workspaceId, id) { _, _ -> }
-                    },
-                    onUploadEvidence = { taskId, path, callback ->
-                        tasksRepo.uploadEvidencePhoto(currentUser!!.workspaceId, taskId, path) { url, _ ->
-                            callback(url)
-                        }
-                    },
                     onSwitchAccount = { newEmail, newUid, onResult ->
                         val cu = currentUser
                         when {
@@ -735,15 +724,27 @@ fun App() {
                     },
                     readNotificationIds = readNotificationIds,
                     onReadNotifications = { ids ->
-                        readNotificationIds = readNotificationIds + ids
+                        val updated = readNotificationIds + ids
+                        readNotificationIds = updated
+                        currentUser?.email?.let { email ->
+                            localStore.saveReadNotifications(email, updated)
+                        }
                     },
                     deletedNotificationIds = deletedNotificationIds,
                     onDeleteNotification = { id ->
-                        deletedNotificationIds = deletedNotificationIds + id
+                        val updated = deletedNotificationIds + id
+                        deletedNotificationIds = updated
+                        currentUser?.email?.let { email ->
+                            localStore.saveDeletedNotifications(email, updated)
+                        }
                     },
                     onClearAllNotifications = {
                         val myIds = myNotifications.map { it.id }.toSet()
-                        deletedNotificationIds = deletedNotificationIds + myIds
+                        val updated = deletedNotificationIds + myIds
+                        deletedNotificationIds = updated
+                        currentUser?.email?.let { email ->
+                            localStore.saveDeletedNotifications(email, updated)
+                        }
                     },
                     expenseYear = selReceiptYear,
                     expenseMonth = selReceiptMonth,
