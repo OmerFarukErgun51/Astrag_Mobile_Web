@@ -114,6 +114,7 @@ fun WorkspacesScreen(
             allUsers = allUsers,
             lang = lang,
             canCreate = isManager, // Şantiye ekle/sil yalnız yönetici
+            viewerIsBoss = user.role == "boss", // Müdür sayıda TÜM üyeleri görür (onaysız dahil)
             onCreateWorkspace = onCreateWorkspace,
             onDeleteWorkspace = onDeleteWorkspace,
             onSelect = { selectedWorkspaceForDetail = it }
@@ -128,6 +129,7 @@ private fun WorkspacesList(
     allUsers: List<User>,
     lang: String,
     canCreate: Boolean, // Şantiye ekle/sil yalnız yönetici
+    viewerIsBoss: Boolean = false, // Müdür: çalışan sayısında onaysızlar da sayılır
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
     onSelect: (Workspace) -> Unit
@@ -293,11 +295,22 @@ private fun WorkspacesList(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(filtered, key = { it.id }) { ws ->
-                    // Çalışan sayısı: şantiyeyi kuran Müdür/Yönetici çalışan olarak SAYILMAZ.
-                    val workerCount = remember(allUsers, ws.id) {
+                    // Çalışan sayısı: kurucu Müdür/Yönetici sayılmaz.
+                    // Müdür bakıyorsa TÜM üyeler (onaysız dahil); diğerlerinde yalnız onaylılar.
+                    val workerCount = remember(allUsers, ws.id, viewerIsBoss) {
                         allUsers.count {
-                            it.approvedWorkspaceIds.split(",").contains(ws.id) &&
-                                it.role != "manager" && it.role != "boss"
+                            val member = if (viewerIsBoss)
+                                it.workspaceIds.split(",").contains(ws.id)
+                            else
+                                it.approvedWorkspaceIds.split(",").contains(ws.id)
+                            member && it.role != "manager" && it.role != "boss"
+                        }
+                    }
+                    // Bu şantiyede ONAY BEKLEYEN (üye ama onaylı değil) çalışan sayısı.
+                    val pendingCount = remember(allUsers, ws.id) {
+                        allUsers.count {
+                            it.workspaceIds.split(",").contains(ws.id) &&
+                                !it.approvedWorkspaceIds.split(",").contains(ws.id)
                         }
                     }
                     AppCard(
@@ -305,41 +318,68 @@ private fun WorkspacesList(
                             .fillMaxWidth()
                             .clickable { onSelect(ws) }
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = ws.name,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "${Localization.t("Davet Kodu", lang)}: ${ws.inviteCode}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "${Localization.t("Çalışan Sayısı", lang)}: $workerCount",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = ws.name,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "${Localization.t("Davet Kodu", lang)}: ${ws.inviteCode}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "${Localization.t("Çalışan Sayısı", lang)}: $workerCount",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                // Silme yalnız yönetici.
+                                if (canCreate) {
+                                    IconButton(onClick = { workspaceToDelete = ws }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "Delete",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
                             }
-                            // Silme yalnız yönetici.
-                            if (canCreate) {
-                                IconButton(onClick = { workspaceToDelete = ws }) {
+                            // Sağ üst: onay bekleyen çalışan uyarı rozeti.
+                            if (pendingCount > 0) {
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .background(Color(0xFFFF7043), RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Delete",
-                                        tint = MaterialTheme.colorScheme.error
+                                        imageVector = Icons.Default.Notifications,
+                                        contentDescription = "Onay bekleyen çalışan",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = "$pendingCount",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
@@ -805,10 +845,6 @@ private fun AddUserToWorkspaceDialog(
     onDismiss: () -> Unit,
     onAdd: (User, String, String) -> Unit
 ) {
-    // Yalnız KENDİNDEN DÜŞÜK rütbeler atanabilir. "manager" yalnız Müdür için geçer.
-    val assignableRoles = remember(currentUser.role) {
-        listOf("manager", "hr", "engineer", "foreman", "worker").filter { roleRank(it) < roleRank(currentUser.role) }
-    }
     var searchQuery by remember { mutableStateOf("") }
     
     // Boşta olan (workspaceId'si olmayan veya pending/approved fark etmeksizin bu şantiyede olmayan)
@@ -825,7 +861,6 @@ private fun AddUserToWorkspaceDialog(
     }
 
     var selectedUser by remember { mutableStateOf<User?>(null) }
-    var selectedRole by remember { mutableStateOf(assignableRoles.firstOrNull() ?: "worker") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -842,6 +877,18 @@ private fun AddUserToWorkspaceDialog(
                         shape = RoundedCornerShape(8.dp)
                     )
                     Spacer(modifier = Modifier.height(8.dp))
+                    if (filtered.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = Localization.t("Eklenecek çalışan yok (herkes bu şantiyede olabilir).", lang),
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -923,28 +970,29 @@ private fun AddUserToWorkspaceDialog(
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = Localization.t("Rol Ata", lang),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    assignableRoles.forEach { roleKey ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                    Spacer(modifier = Modifier.height(10.dp))
+                    // RÜTBE DEĞİŞMEZ: kişi sistemdeki mevcut rütbesiyle şantiyeye eklenir.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${Localization.t("Rütbe", lang)}: ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedRole = roleKey }
-                                .padding(vertical = 4.dp)
+                                .background(roleColor(selectedUser!!.role).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            RadioButton(
-                                selected = selectedRole == roleKey,
-                                onClick = { selectedRole = roleKey }
+                            Text(
+                                text = roleName(selectedUser!!.role),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = roleColor(selectedUser!!.role)
                             )
-                            Text(roleName(roleKey), modifier = Modifier.padding(start = 8.dp))
                         }
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = Localization.t("Mevcut rütbesiyle eklenir; rütbe değiştirilemez.", lang),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         },
@@ -952,7 +1000,8 @@ private fun AddUserToWorkspaceDialog(
             if (selectedUser != null) {
                 Button(
                     onClick = {
-                        onAdd(selectedUser!!, workspaceId, selectedRole)
+                        // Kişinin MEVCUT rütbesiyle ekle (değiştirme yok).
+                        onAdd(selectedUser!!, workspaceId, selectedUser!!.role)
                         onDismiss()
                     }
                 ) {

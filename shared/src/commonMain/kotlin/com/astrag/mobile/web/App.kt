@@ -177,6 +177,12 @@ fun App() {
     var readNotificationIds by remember { mutableStateOf(setOf<String>()) }
     var deletedNotificationIds by remember { mutableStateOf(setOf<String>()) }
     var showNotifications by remember { mutableStateOf(false) }
+    // Bildirim okundu/silindi durumu HESABA ÖZELdir. Aynı telefonda hesap değişince sıfırla:
+    // A hesabında bir bildirimi okusan/silse bile B hesabında o bildirim yeniden görünsün.
+    LaunchedEffect(currentUser?.email) {
+        readNotificationIds = emptySet()
+        deletedNotificationIds = emptySet()
+    }
 
     // Bugünün yerel gün anahtarı ("yyyy-M-d"). currentDate() cihazın yerel tarihini verir.
     val todayKey = run { val (y, m, d) = currentDate(); "$y-$m-$d" }
@@ -370,9 +376,13 @@ fun App() {
                     val list = mutableListOf<AppNotification>()
 
                     // 1. Pending Workers -> "worker_new"
-                    if (canManageWorkers(cu.role)) {
+                    // O ŞANTİYEYE ÖZEL pending (kartın rozetiyle birebir): üye ama bu şantiyede onaysız.
+                    val myWs = cu.workspaceId
+                    if (canManageWorkers(cu.role) && !myWs.isNullOrBlank()) {
                         registeredUsersFiltered.forEach { u ->
-                            if (u.workspaceStatus == "pending") {
+                            val pendingHere = u.workspaceIds.split(",").contains(myWs) &&
+                                !u.approvedWorkspaceIds.split(",").contains(myWs)
+                            if (pendingHere) {
                                 list.add(
                                     AppNotification(
                                         id = "worker_new_${u.email}",
