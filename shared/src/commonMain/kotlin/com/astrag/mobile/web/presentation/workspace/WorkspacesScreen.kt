@@ -64,6 +64,15 @@ private fun roleColor(role: String): Color = when (role) {
 }
 
 @Composable
+fun rememberWorkspacesViewModel(user: User, workspaces: List<Workspace>): WorkspacesViewModel {
+    val viewModel = remember(user) { WorkspacesViewModel(user) }
+    LaunchedEffect(workspaces) {
+        viewModel.updateWorkspaces(workspaces)
+    }
+    return viewModel
+}
+
+@Composable
 fun WorkspacesScreen(
     user: User,
     lang: String,
@@ -76,33 +85,20 @@ fun WorkspacesScreen(
     onApproveUser: (User, String) -> Unit, // (user, role)
     onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> } // (id, name, inviteCode)
 ) {
+    val viewModel = rememberWorkspacesViewModel(user, workspaces)
+    val state by viewModel.uiState.collectAsState()
+
     // Müdür + Yönetici: şantiye kur/sil/düzenle + çalışan ekle yetkisi.
     val isManager = user.role == "manager" || user.role == "boss"
 
-    // Müdür: yöneticilerin oluşturduğu TÜM şantiyeleri görür.
-    // Diğerleri (Yönetici/İK/mühendis): yalnız kendine kayıtlı (dahil olduğu) şantiyeleri.
-    val visibleWorkspaces = if (user.role == "boss") {
-        workspaces
-    } else {
-        val ids = user.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
-        workspaces.filter { ids.contains(it.id) }
-    }
-
-    // Liste ↔ detay (herkes listeden seçip detaya girer, geri döner)
-    var selectedWorkspaceForDetail by remember { mutableStateOf<Workspace?>(null) }
-    // Seçili şantiye güncel listede varsa detay göster (ad/kod düzenlemesi anında yansır).
-    val activeWorkspace = selectedWorkspaceForDetail?.let { sel ->
-        visibleWorkspaces.firstOrNull { it.id == sel.id }
-    }
-
-    if (activeWorkspace != null) {
+    if (state.activeWorkspace != null) {
         WorkspaceDetailCatalog(
-            workspace = activeWorkspace,
+            workspace = state.activeWorkspace!!,
             user = user,
             lang = lang,
             allUsers = allUsers,
             isManager = isManager,
-            onBack = { selectedWorkspaceForDetail = null },
+            onBack = { viewModel.selectWorkspaceForDetail(null) },
             onAddUserToWorkspace = onAddUserToWorkspace,
             onRemoveUserFromWorkspace = onRemoveUserFromWorkspace,
             onApproveUser = onApproveUser,
@@ -110,14 +106,14 @@ fun WorkspacesScreen(
         )
     } else {
         WorkspacesList(
-            workspaces = visibleWorkspaces,
+            workspaces = state.visibleWorkspaces,
             allUsers = allUsers,
             lang = lang,
             canCreate = isManager, // Şantiye ekle/sil yalnız yönetici
             viewerIsBoss = user.role == "boss", // Müdür sayıda TÜM üyeleri görür (onaysız dahil)
             onCreateWorkspace = onCreateWorkspace,
             onDeleteWorkspace = onDeleteWorkspace,
-            onSelect = { selectedWorkspaceForDetail = it }
+            onSelect = { viewModel.selectWorkspaceForDetail(it) }
         )
     }
 }
