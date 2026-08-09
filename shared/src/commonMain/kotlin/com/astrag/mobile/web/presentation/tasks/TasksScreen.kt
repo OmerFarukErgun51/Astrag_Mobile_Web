@@ -246,7 +246,6 @@ fun TasksScreen(
                     Text("Excel", fontSize = 11.sp, color = Color(0xFF2E7D32))
                 }
             }
-
             // ── Kategori ve İşlem Satırı ──────────────────────────────────────
             Row(
                 modifier = Modifier
@@ -255,25 +254,26 @@ fun TasksScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment     = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = showCategoryBar,
-                    onClick  = { showCategoryBar = !showCategoryBar },
-                    label    = { Text(Localization.t("Kategori", lang), fontSize = 12.sp) },
-                    leadingIcon = {
-                        if (showCategoryBar) {
-                            Icon(
-                                imageVector        = Icons.Default.Check,
-                                contentDescription = null,
-                                modifier           = Modifier.size(16.dp)
-                            )
-                        }
-                    },
-                    shape = RoundedCornerShape(8.dp)
-                )
+                // Left group: Kategori & Kategori Ekle
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment     = Alignment.CenterVertically
                 ) {
+                    FilterChip(
+                        selected = showCategoryBar,
+                        onClick  = { showCategoryBar = !showCategoryBar },
+                        label    = { Text(Localization.t("Kategori", lang), fontSize = 12.sp) },
+                        leadingIcon = {
+                            if (showCategoryBar) {
+                                Icon(
+                                    imageVector        = Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier           = Modifier.size(16.dp)
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(8.dp)
+                    )
                     if (canAssign) {
                         OutlinedButton(
                             onClick        = { showAddCategory = true },
@@ -285,16 +285,20 @@ fun TasksScreen(
                             Spacer(Modifier.width(4.dp))
                             Text(Localization.t("Kategori Ekle", lang), fontSize = 12.sp)
                         }
-                        Button(
-                            onClick        = { showCreateTask = true },
-                            shape          = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier       = Modifier.height(34.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(Localization.t("Görev Ver", lang), fontSize = 11.sp)
-                        }
+                    }
+                }
+
+                // Right group: Görev Ver
+                if (canAssign) {
+                    Button(
+                        onClick        = { showCreateTask = true },
+                        shape          = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier       = Modifier.height(34.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(Localization.t("Görev Ver", lang), fontSize = 11.sp)
                     }
                 }
             }
