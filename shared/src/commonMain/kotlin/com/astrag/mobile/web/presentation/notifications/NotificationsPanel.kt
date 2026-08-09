@@ -176,8 +176,9 @@ fun NotificationsPanel(
                         )
                     }
                 } else {
-                    val leaveNotifs = notifications.filter { it.category != "worker" }
+                    val leaveNotifs = notifications.filter { it.category != "worker" && it.category != "task" }
                     val workerNotifs = notifications.filter { it.category == "worker" }
+                    val taskNotifs = notifications.filter { it.category == "task" }
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -192,6 +193,13 @@ fun NotificationsPanel(
                         if (workerNotifs.isNotEmpty()) {
                             item { NotifCategoryHeader(Localization.t("Çalışanlar", lang), Color(0xFF26C6DA)) }
                             items(workerNotifs, key = { it.id }) { n ->
+                                NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
+                                    onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
+                            }
+                        }
+                        if (taskNotifs.isNotEmpty()) {
+                            item { NotifCategoryHeader(Localization.t("Görevlendirmeler", lang), Color(0xFF9C27B0)) }
+                            items(taskNotifs, key = { it.id }) { n ->
                                 NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
                                     onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
                             }
@@ -262,6 +270,26 @@ private fun NotificationRow(
             nameRank,
             "${Localization.t("Katıldı", lang)} • ${Localization.t("Onaylayan", lang)}: ${n.actorName}" +
                 (if (n.actorRole.isNotBlank()) " • ${roleNameTr(n.actorRole, lang)}" else "")
+        )
+        "task_new" -> Triple(
+            Color(0xFF2196F3),
+            n.message,
+            "${Localization.t("Yeni görev atandı", lang)} • ${Localization.t("Bitiş", lang)}: ${n.dateRange}"
+        )
+        "task_in_progress" -> Triple(
+            Color(0xFFFFB300),
+            n.message,
+            "${Localization.t("Görevli", lang)}: ${n.workerName} • ${Localization.t("Bitiş", lang)}: ${n.dateRange}"
+        )
+        "task_blocked" -> Triple(
+            Color(0xFFC62828),
+            n.message,
+            "${Localization.t("Görevli", lang)}: ${n.workerName} • ${Localization.t("Bitiş", lang)}: ${n.dateRange}"
+        )
+        "task_review" -> Triple(
+            Color(0xFF2E7D32),
+            n.message,
+            "${Localization.t("Görevli", lang)}: ${n.workerName} • ${Localization.t("Bitiş", lang)}: ${n.dateRange}"
         )
         else -> Triple(
             Color(0xFFC62828),
