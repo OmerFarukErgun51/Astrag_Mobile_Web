@@ -728,7 +728,7 @@ private fun TaskCard(
             Spacer(Modifier.height(8.dp))
 
             // ── Sayısal ilerleme (işçi: düzenlenebilir | yönetici: sadece okunur) ──
-            if (task.isNumerical && task.targetValue > 0.0) {
+            if (task.isNumerical && task.targetValue > 0.0 && !isCompleted) {
                 if (canEdit) {
                     OutlinedTextField(
                         value         = editValue,
