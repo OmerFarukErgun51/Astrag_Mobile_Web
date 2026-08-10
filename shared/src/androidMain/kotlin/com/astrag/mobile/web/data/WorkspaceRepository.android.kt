@@ -30,6 +30,15 @@ private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
     )
 }
 
+/** isMigrating bayrağını false'a çeker; ilk deneme başarısız olursa bir kez daha dener
+ *  (nadir ağ hatasında bayrak kalıcı takılı kalmasın diye). */
+private fun clearMigratingFlag(wsRef: com.google.firebase.firestore.DocumentReference) {
+    wsRef.update("isMigrating", false)
+        .addOnFailureListener {
+            wsRef.update("isMigrating", false)
+        }
+}
+
 @Composable
 actual fun rememberWorkspaceRepository(): WorkspaceRepository {
     val db = remember { FirebaseFirestore.getInstance() }
@@ -124,11 +133,11 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                                 migrateStorageFolder(oldStorageName, newName) {
                                     wsRef.update(updateFields)
                                         .addOnSuccessListener {
-                                            wsRef.update("isMigrating", false)
+                                            clearMigratingFlag(wsRef)
                                             onDone(true, null)
                                         }
                                         .addOnFailureListener { e ->
-                                            wsRef.update("isMigrating", false)
+                                            clearMigratingFlag(wsRef)
                                             onDone(false, e.message)
                                         }
                                 }
