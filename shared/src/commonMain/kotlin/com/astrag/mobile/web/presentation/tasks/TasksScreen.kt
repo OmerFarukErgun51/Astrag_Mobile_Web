@@ -215,11 +215,10 @@ fun TasksScreen(
     }
 
     // ── Ana düzen ─────────────────────────────────────────────────────────────
-    Scaffold(snackbarHost = { SnackbarHost(snackState) }) { innerPadding ->
+    Scaffold(snackbarHost = { SnackbarHost(snackState) }) { _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
         ) {
             // ── Başlık satırı ─────────────────────────────────────────────────
             Row(
