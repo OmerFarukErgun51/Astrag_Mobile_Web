@@ -160,8 +160,17 @@ fun App() {
     LaunchedEffect(registeredUsers, currentUser?.email) {
         val cu = currentUser ?: return@LaunchedEffect
         val fresh = registeredUsers.firstOrNull { it.email.equals(cu.email, ignoreCase = true) } ?: return@LaunchedEffect
-        if (fresh.workspaceStatus != cu.workspaceStatus || fresh.role != cu.role || fresh.workspaceId != cu.workspaceId) {
-            currentUser = cu.copy(workspaceStatus = fresh.workspaceStatus, role = fresh.role, workspaceId = fresh.workspaceId)
+        // Şantiye üyeliği (approvedWorkspaceIds/workspaceIds) de senkronlanır → yeni kurulan/katılınan
+        // şantiye listede HEMEN görünür (aksi halde filtre eski üyeliğe göre dışlıyordu).
+        if (fresh.workspaceStatus != cu.workspaceStatus || fresh.role != cu.role || fresh.workspaceId != cu.workspaceId ||
+            fresh.approvedWorkspaceIds != cu.approvedWorkspaceIds || fresh.workspaceIds != cu.workspaceIds) {
+            currentUser = cu.copy(
+                workspaceStatus = fresh.workspaceStatus,
+                role = fresh.role,
+                workspaceId = fresh.workspaceId,
+                approvedWorkspaceIds = fresh.approvedWorkspaceIds,
+                workspaceIds = fresh.workspaceIds
+            )
         }
     }
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }

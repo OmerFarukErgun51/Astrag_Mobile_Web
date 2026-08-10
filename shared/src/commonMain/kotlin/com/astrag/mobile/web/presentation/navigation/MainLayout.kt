@@ -19,6 +19,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import com.astrag.mobile.web.domain.model.*
 import com.astrag.mobile.web.presentation.dashboard.DashboardScreen
 import com.astrag.mobile.web.presentation.leaves.LeavesScreen
@@ -219,18 +220,23 @@ fun MainLayout(
                             }
                             val activeWs = workspaces.firstOrNull { it.id == currentUser.workspaceId }
                             val blue = Color(0xFF2196F3)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text(
                                     text = tabTitle,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 18.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Box {
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Box(modifier = Modifier.weight(1f)) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
+                                            .fillMaxWidth()
                                             .clip(RoundedCornerShape(6.dp))
                                             .clickable(enabled = selectableWorkspaces.isNotEmpty()) {
                                                 showTopWsSwitcher = true
@@ -240,11 +246,12 @@ fun MainLayout(
                                         Text(
                                             text = activeWs?.let { "${Localization.t("Şantiye", lang)}: ${it.name}" }
                                                 ?: Localization.t("Şantiye Seç", lang),
-                                            fontSize = 17.sp,
+                                            fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = blue,
                                             maxLines = 1,
-                                            modifier = Modifier.widthIn(max = 220.dp)
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
                                         if (selectableWorkspaces.size > 1 || activeWs == null) {
                                             Icon(
