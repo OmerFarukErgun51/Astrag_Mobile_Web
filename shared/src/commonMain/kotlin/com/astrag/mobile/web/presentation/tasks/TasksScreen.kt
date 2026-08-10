@@ -876,7 +876,8 @@ private fun TaskCard(
             }
 
             val isCreator = currentUser.email.equals(task.creatorEmail, ignoreCase = true)
-            if (task.status == "review" && isCreator) {
+            val canApprove = isCreator || currentUser.role == "boss" || currentUser.role == "manager" || currentUser.role == "engineer"
+            if (task.status == "review" && canApprove) {
                 Spacer(Modifier.height(10.dp))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
