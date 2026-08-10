@@ -614,8 +614,9 @@ private fun TaskCard(
 ) {
     val isCompleted = task.status == "completed"
     val isBlocked   = task.status == "blocked"
+    val isReview    = task.status == "review"
     val isAssignee  = task.assigneeEmail.equals(currentUser.email, ignoreCase = true)
-    val canEdit     = !canAssign && isAssignee && !isCompleted && !isBlocked
+    val canEdit     = !canAssign && isAssignee && !isCompleted && !isBlocked && !isReview
 
     var showDashboard by remember { mutableStateOf(false) }
     var showSorun     by remember { mutableStateOf(false) }
