@@ -419,7 +419,7 @@ fun TasksScreen(
                                 lang        = lang,
                                 repo        = repo,
                                 workspaceId = workspaceId,
-                                categoryId  = selectedCategoryId,
+                                categoryId  = task.categoryId,
                                 canAssign   = canAssign,
                                 onDelete    = { t ->
                                     repo.deleteTask(workspaceId, t.categoryId, t.id) { _, _ -> }
