@@ -157,12 +157,27 @@ fun TasksScreen(
         repo.observeAllTasks(workspaceId) { all: List<Task> -> allTasks = all }
     }
 
+    // ── Dinamik Kategori Adı Eşleme (Kategori ismi değiştiğinde Excel ve UI'da güncellenmesi için) ──
+    val resolvedTasks = remember(tasks, categories) {
+        tasks.map { t ->
+            val catName = categories.firstOrNull { it.id == t.categoryId }?.name ?: t.category
+            if (t.category != catName) t.copy(category = catName) else t
+        }
+    }
+
+    val resolvedAllTasks = remember(allTasks, categories) {
+        allTasks.map { t ->
+            val catName = categories.firstOrNull { it.id == t.categoryId }?.name ?: t.category
+            if (t.category != catName) t.copy(category = catName) else t
+        }
+    }
+
     // ── Filtrelenmiş görevler ─────────────────────────────────────────────────
-    val filteredTasks: List<Task> = remember(tasks, allTasks, user.email, user.role, activeTab, selectedCategoryId) {
+    val filteredTasks: List<Task> = remember(resolvedTasks, resolvedAllTasks, user.email, user.role, activeTab, selectedCategoryId) {
         val source = if (selectedCategoryId.isBlank() || selectedCategoryId == "all") {
-            allTasks
+            resolvedAllTasks
         } else {
-            tasks
+            resolvedTasks
         }
         val base = if (canAssign) source
         else source.filter { it.assigneeEmail.equals(user.email, ignoreCase = true) }
@@ -215,11 +230,11 @@ fun TasksScreen(
             general          = exportGeneral || selectedCategoryId == "all",
             onGeneralChange  = { exportGeneral = it },
             onOpen = {
-                exporter.open(if (exportGeneral || selectedCategoryId == "all") allTasks else tasks)
+                exporter.open(if (exportGeneral || selectedCategoryId == "all") resolvedAllTasks else resolvedTasks)
                 showExportDialog = false
             },
             onDownload = {
-                exporter.download(if (exportGeneral || selectedCategoryId == "all") allTasks else tasks)
+                exporter.download(if (exportGeneral || selectedCategoryId == "all") resolvedAllTasks else resolvedTasks)
                 showExportDialog = false
             },
             onDismiss = { showExportDialog = false }
