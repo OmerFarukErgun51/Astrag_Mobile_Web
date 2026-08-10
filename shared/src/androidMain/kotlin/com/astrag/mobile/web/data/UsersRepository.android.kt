@@ -232,58 +232,40 @@ actual fun rememberUsersRepository(): UsersRepository {
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
             updateUserWorkspace = { email, workspaceId, status, onDone ->
-                val docRef = db.collection(KULLANICILAR).document(email.lowercase())
-                docRef.get().addOnSuccessListener { doc ->
-                    if (doc.exists()) {
-                        val currentWorkspaceIds = doc.getString("workspaceIds") ?: ""
-                        val currentApprovedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: ""
-
-                        val newWorkspaceIds = currentWorkspaceIds.split(",").filter { it.isNotBlank() }.toMutableList()
-                        val newApprovedWorkspaceIds = currentApprovedWorkspaceIds.split(",").filter { it.isNotBlank() }.toMutableList()
-
-                        if (workspaceId.isNotBlank()) {
-                            if (!newWorkspaceIds.contains(workspaceId)) {
-                                newWorkspaceIds.add(workspaceId)
-                            }
-                            if (status == "approved") {
-                                if (!newApprovedWorkspaceIds.contains(workspaceId)) {
-                                    newApprovedWorkspaceIds.add(workspaceId)
-                                }
-                            } else if (status == "pending") {
-                                newApprovedWorkspaceIds.remove(workspaceId)
-                            }
-                        }
-
-                        val newWorkspaceIdsStr = newWorkspaceIds.distinct().joinToString(",")
-                        val newApprovedWorkspaceIdsStr = newApprovedWorkspaceIds.distinct().joinToString(",")
-                        val updates = hashMapOf<String, Any>(
-                            "workspaceId" to workspaceId,
-                            "status" to status,
-                            "workspaceIds" to newWorkspaceIdsStr,
-                            "approvedWorkspaceIds" to newApprovedWorkspaceIdsStr
+                val userRef = db.collection(KULLANICILAR).document(email.lowercase())
+                db.runTransaction { txn ->
+                    val doc = txn.get(userRef)
+                    if (!doc.exists()) {
+                        throw com.google.firebase.firestore.FirebaseFirestoreException(
+                            "Kullanıcı bulunamadı",
+                            com.google.firebase.firestore.FirebaseFirestoreException.Code.NOT_FOUND
                         )
-                        docRef.update(updates)
-                            .addOnSuccessListener {
-                                // Kullanıcı profilini /Şantiyeler/{workspaceId}/Kullanıcılar/{email} altına yaz.
-                                if (workspaceId.isNotBlank()) {
-                                    val profile = HashMap(doc.data ?: hashMapOf())
-                                    profile["workspaceId"] = workspaceId
-                                    profile["status"] = status
-                                    profile["workspaceIds"] = newWorkspaceIdsStr
-                                    profile["approvedWorkspaceIds"] = newApprovedWorkspaceIdsStr
-                                    db.collection(SANTIYELER).document(workspaceId)
-                                        .collection(KULLANICILAR).document(email.lowercase())
-                                        .set(profile)
-                                }
-                                onDone(true, null)
-                            }
-                            .addOnFailureListener { e -> onDone(false, e.message) }
-                    } else {
-                        onDone(false, "User not found")
                     }
-                }.addOnFailureListener { e ->
-                    onDone(false, e.message)
-                }
+                    val user = docToUser(doc) ?: throw com.google.firebase.firestore.FirebaseFirestoreException(
+                        "Kullanıcı okunamadı",
+                        com.google.firebase.firestore.FirebaseFirestoreException.Code.DATA_LOSS
+                    )
+                    val update = com.astrag.mobile.web.domain.addWorkspaceReference(user, workspaceId, status)
+                    val updates = mapOf(
+                        "workspaceId" to update.workspaceId,
+                        "status" to status,
+                        "workspaceIds" to update.workspaceIds,
+                        "approvedWorkspaceIds" to update.approvedWorkspaceIds
+                    )
+                    txn.update(userRef, updates)
+                    if (workspaceId.isNotBlank()) {
+                        val profile = HashMap(doc.data ?: hashMapOf())
+                        profile["workspaceId"] = update.workspaceId
+                        profile["status"] = status
+                        profile["workspaceIds"] = update.workspaceIds
+                        profile["approvedWorkspaceIds"] = update.approvedWorkspaceIds
+                        val profileRef = db.collection(SANTIYELER).document(workspaceId)
+                            .collection(KULLANICILAR).document(email.lowercase())
+                        txn.set(profileRef, profile)
+                    }
+                    null
+                }.addOnSuccessListener { onDone(true, null) }
+                 .addOnFailureListener { e -> onDone(false, e.message) }
             },
             removeUserFromWorkspace = { email, workspaceId, reason, onDone ->
                 val docRef = db.collection(KULLANICILAR).document(email.lowercase())
