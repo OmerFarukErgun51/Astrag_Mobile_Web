@@ -1,0 +1,60 @@
+package com.astrag.mobile.web.domain
+
+import com.astrag.mobile.web.domain.model.User
+
+/** workspaceId/workspaceIds/approvedWorkspaceIds alanlarının yeni değerleri (CSV alanlar, Firestore şemasıyla birebir). */
+data class WorkspaceMembershipUpdate(
+    val workspaceId: String,
+    val workspaceIds: String,
+    val approvedWorkspaceIds: String
+)
+
+private fun csvList(csv: String): List<String> = csv.split(",").filter { it.isNotBlank() }
+
+/**
+ * Kullanıcı bir şantiyeye katılım isteği gönderdiğinde ya da bir yetkili onu onayladığında
+ * workspaceId/workspaceIds/approvedWorkspaceIds alanlarının alacağı yeni değerleri hesaplar.
+ * status == "approved" ise approvedWorkspaceIds'e de eklenir; "pending" ise yalnız workspaceIds'e
+ * eklenir ve approved listesinden çıkarılır (yeniden onay bekliyor demektir).
+ */
+fun addWorkspaceReference(user: User, workspaceId: String, status: String): WorkspaceMembershipUpdate {
+    val ids = csvList(user.workspaceIds).toMutableList()
+    if (!ids.contains(workspaceId)) ids.add(workspaceId)
+
+    val approved = csvList(user.approvedWorkspaceIds).toMutableList()
+    if (status == "approved") {
+        if (!approved.contains(workspaceId)) approved.add(workspaceId)
+    } else if (status == "pending") {
+        approved.remove(workspaceId)
+    }
+
+    return WorkspaceMembershipUpdate(
+        workspaceId = workspaceId,
+        workspaceIds = ids.distinct().joinToString(","),
+        approvedWorkspaceIds = approved.distinct().joinToString(",")
+    )
+}
+
+/**
+ * Bir kullanıcı şantiyeden çıkarıldığında (kick) ya da şantiye tamamen silindiğinde
+ * workspaceId/workspaceIds/approvedWorkspaceIds alanlarının alacağı yeni değerleri hesaplar.
+ * Çıkarılan şantiye o an aktif şantiyesiyse, kalan onaylı şantiyelerden ilkine geçilir;
+ * hiç kalmadıysa aktif şantiye boşa düşer (çağıran taraf status alanını ayrıca "" yapmalı).
+ */
+fun removeWorkspaceReference(user: User, workspaceId: String): WorkspaceMembershipUpdate {
+    val ids = csvList(user.workspaceIds).filter { it != workspaceId }
+    val approved = csvList(user.approvedWorkspaceIds).filter { it != workspaceId }
+    val newActiveId = if (user.workspaceId == workspaceId) approved.firstOrNull() ?: "" else user.workspaceId
+    return WorkspaceMembershipUpdate(
+        workspaceId = newActiveId,
+        workspaceIds = ids.joinToString(","),
+        approvedWorkspaceIds = approved.joinToString(",")
+    )
+}
+
+/** Kullanıcıyı bir şantiyeden "atılma nedeni"yle işaretler (kara liste). Aynı şantiye için tekrar çağrılırsa sebep güncellenir. */
+fun applyWorkspaceBan(user: User, workspaceId: String, reason: String): User =
+    user.copy(bannedWorkspaces = user.bannedWorkspaces + (workspaceId to reason))
+
+/** Kullanıcının belirli bir şantiyeden daha önce atılıp atılmadığını ve varsa sebebini döner. */
+fun banReasonFor(user: User, workspaceId: String): String? = user.bannedWorkspaces[workspaceId]

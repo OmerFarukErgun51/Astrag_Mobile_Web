@@ -24,7 +24,10 @@ data class User(
     val uid: String = "", // Firebase Auth'tan gelen uzun kimlik (arka planda tutulur, gösterilmez)
     val shortId: String = "", // Kısa, benzersiz, aranabilir kullanıcı kodu (kayıtta üretilir)
     val createdAt: String = "", // Kayıt tarihi/saati (Firestore sunucu zaman damgasından biçimlenir)
-    val approvedAt: String = ""
+    val approvedAt: String = "",
+    // ŞantiyeID -> Atılma Nedeni. Bir yetkili çalışanı bir şantiyeden çıkarırken sebep girerse burada tutulur;
+    // aynı kişi tekrar aynı şantiyeye katılım isteği gönderdiğinde onay ekranında uyarı olarak gösterilir.
+    val bannedWorkspaces: Map<String, String> = emptyMap()
 ) {
     val remainingLeaveDays: Int
         get() = totalLeaveDays - usedLeaveDays
