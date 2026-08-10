@@ -148,7 +148,6 @@ private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
     val categoryHeader = tasks.firstOrNull { it.category.isNotBlank() }?.category ?: "Görev Tanımı"
     val headers = listOf(
         "Sıra No",
-        "Kategori",
         categoryHeader,
         "Birim",
         "Miktar",
@@ -162,7 +161,6 @@ private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
     val rows = tasks.mapIndexed { idx, t ->
         listOf(
             (idx + 1).toString(),
-            t.category.ifBlank { "-" },
             t.title + if (t.description.isNotBlank()) " (${t.description})" else "",
             if (t.isNumerical) t.unit else "-",
             if (t.isNumerical) t.targetValue.toString() else "-",
@@ -197,7 +195,7 @@ private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
         data.append("<row r=\"$rowNo\">")
         row.forEachIndexed { i, cell ->
             // Try to write as number if possible for columns 0 (Sıra No) and 3 (Miktar)
-            val isNumber = (i == 0 || i == 3) && cell.toDoubleOrNull() != null
+            val isNumber = (i == 0 || i == 2) && cell.toDoubleOrNull() != null
             if (isNumber) {
                 data.append("<c r=\"${colLetter(i)}$rowNo\"><v>$cell</v></c>")
             } else {
