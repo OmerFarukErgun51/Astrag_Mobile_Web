@@ -604,9 +604,9 @@ private fun TaskCard(
     var showSorun     by remember { mutableStateOf(false) }
     var showDelete    by remember { mutableStateOf(false) }
 
-    // Inline düzenleme (işçi alanı)
-    var editValue by remember(task.id, task.currentValue) {
-        mutableStateOf(if (task.isNumerical && task.currentValue > 0.0) donutFmtCard(task.currentValue) else "")
+    // Inline düzenleme (işçi alanı) - Her seferinde girilen yeni miktar eski miktarın üstüne eklenir
+    var editValue by remember(task.id) {
+        mutableStateOf("")
     }
     var editNote  by remember(task.id, task.note) { mutableStateOf(task.note) }
     var isSaving  by remember { mutableStateOf(false) }
@@ -733,8 +733,8 @@ private fun TaskCard(
                     OutlinedTextField(
                         value         = editValue,
                         onValueChange = { editValue = it },
-                        label         = { Text("Yapılan Miktar (${task.unit})", fontSize = 11.sp) },
-                        placeholder   = { Text("Hedef: ${donutFmtCard(task.targetValue)} ${task.unit}") },
+                        label         = { Text("Eklenecek Miktar (${task.unit})", fontSize = 11.sp) },
+                        placeholder   = { Text("Mevcut: ${donutFmtCard(task.currentValue)} / Hedef: ${donutFmtCard(task.targetValue)} ${task.unit}") },
                         singleLine    = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier      = Modifier.fillMaxWidth(),
@@ -752,7 +752,8 @@ private fun TaskCard(
                     Spacer(Modifier.height(6.dp))
                     Button(
                         onClick = {
-                            val newVal = editValue.replace(',', '.').toDoubleOrNull() ?: task.currentValue
+                            val addedVal = editValue.replace(',', '.').toDoubleOrNull() ?: 0.0
+                            val newVal = task.currentValue + addedVal
                             val (y, m, d) = currentDate()
                             val today = "$d.$m.$y"
                             val newStatus = when {
@@ -770,6 +771,9 @@ private fun TaskCard(
                             repo.saveTask(workspaceId, categoryId, updated) { ok, err ->
                                 isSaving = false
                                 if (!ok) onSnack("Hata: $err")
+                                else {
+                                    editValue = "" // Başarılı kayıttan sonra giriş alanını sıfırla
+                                }
                             }
                         },
                         enabled        = !isSaving,
