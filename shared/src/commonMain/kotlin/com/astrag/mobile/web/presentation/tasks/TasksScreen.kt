@@ -172,7 +172,9 @@ fun TasksScreen(
         listOf(TaskCategory(id = "all", name = Localization.t("Tümü", lang))) + categories
     }
 
-    val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
+    val selectedCategory = remember(categories, selectedCategoryId) {
+        categories.firstOrNull { it.id == selectedCategoryId }
+    }
 
     // ── Dialoglar ─────────────────────────────────────────────────────────────
     if (showAddCategory) {
@@ -265,10 +267,12 @@ fun TasksScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment     = Alignment.CenterVertically
                 ) {
-                    val categoryButtonText = if (selectedCategoryId == "all" || selectedCategory == null) {
-                        Localization.t("Bu Kategori", lang)
-                    } else {
-                        selectedCategory.name
+                    val categoryButtonText = remember(selectedCategoryId, selectedCategory) {
+                        when {
+                            selectedCategory != null    -> selectedCategory.name
+                            selectedCategoryId == "all" -> "Tümü"
+                            else                        -> "Kategori"
+                        }
                     }
                     
                     Box {
