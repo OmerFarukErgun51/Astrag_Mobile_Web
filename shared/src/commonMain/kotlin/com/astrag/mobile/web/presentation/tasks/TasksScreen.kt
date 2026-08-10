@@ -924,7 +924,8 @@ private fun TaskCard(
                 }
             }
 
-            if (task.status == "blocked" && isCreator) {
+            val canResolve = isCreator || currentUser.role == "manager" || currentUser.role == "boss" || currentUser.role == "engineer"
+            if (task.status == "blocked" && canResolve) {
                 Spacer(Modifier.height(10.dp))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
