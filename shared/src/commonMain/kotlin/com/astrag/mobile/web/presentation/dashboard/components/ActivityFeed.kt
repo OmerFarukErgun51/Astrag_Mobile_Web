@@ -45,6 +45,9 @@ private fun iconFor(kind: String): String = when (kind) {
     "worker_new" -> "👋"
     "worker_approved" -> "👷"
     "manager_assigned" -> "⭐"
+    "task_completed" -> "🏆"
+    "task_blocked" -> "🚨"
+    "task_resolved" -> "❇️"
     else -> "•"
 }
 
@@ -126,10 +129,11 @@ private fun FeedRow(e: ActivityEvent, now: Long, lang: String) {
         Text(text = iconFor(e.kind), fontSize = 16.sp)
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
+            val textColor = if (e.kind == "task_blocked") Color(0xFFC62828) else MaterialTheme.colorScheme.onSurface
             Text(
                 text = Localization.t(e.message, lang),
                 fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurface
+                color = textColor
             )
             // Olayın YAPILDIĞI tam tarih+saat "dd.MM.yyyy HH:mm" — kişi ne zaman ne olduğunu görsün.
             Text(

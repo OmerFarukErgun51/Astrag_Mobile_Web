@@ -86,7 +86,8 @@ fun MainLayout(
     
     // Selected Workspace updates (boss or manager)
     currentWorkspace: Workspace?,
-    bossReceiptsByWorkspace: Map<String, List<Receipt>>
+    bossReceiptsByWorkspace: Map<String, List<Receipt>>,
+    onLogActivity: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var showNotifications by remember { mutableStateOf(false) }
@@ -390,7 +391,8 @@ fun MainLayout(
                                 ScreenTab.TASKS -> TasksScreen(
                                     user = currentUser,
                                     lang = lang,
-                                    workspaceUsers = registeredUsers
+                                    workspaceUsers = registeredUsers,
+                                    onLogActivity = onLogActivity
                                 )
                                 ScreenTab.SETTINGS -> SettingsScreen(
                                     user = currentUser,

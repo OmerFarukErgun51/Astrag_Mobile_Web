@@ -104,7 +104,8 @@ private fun newTaskId(): String = ""
 fun TasksScreen(
     user: User,
     lang: String,
-    workspaceUsers: List<User>
+    workspaceUsers: List<User>,
+    onLogActivity: (String, String, String) -> Unit
 ) {
     val repo        = rememberTasksRepository()
     val workspaceId = user.workspaceId
@@ -583,7 +584,8 @@ fun TasksScreen(
                                 onDelete    = { t ->
                                     repo.deleteTask(workspaceId, t.categoryId, t.id) { _, _ -> }
                                 },
-                                onSnack     = { snackMessage = it }
+                                onSnack     = { snackMessage = it },
+                                onLogActivity = onLogActivity
                             )
                         }
                     }
@@ -607,7 +609,8 @@ private fun TaskCard(
     categoryId  : String,
     canAssign   : Boolean,
     onDelete    : (Task) -> Unit,
-    onSnack     : (String) -> Unit
+    onSnack     : (String) -> Unit,
+    onLogActivity: (String, String, String) -> Unit
 ) {
     val isCompleted = task.status == "completed"
     val isBlocked   = task.status == "blocked"
@@ -897,7 +900,11 @@ private fun TaskCard(
                                     val (y, m, d) = currentDate()
                                     val today = "$d.$m.$y"
                                     val updated = task.copy(status = "completed", completedAt = today)
-                                    repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                                    repo.saveTask(workspaceId, categoryId, updated) { ok, _ ->
+                                        if (ok) {
+                                            onLogActivity("task_completed", "${currentUser.name} '${task.title}' görevini onayladı (Tamamlandı)", currentUser.email)
+                                        }
+                                    }
                                 },
                                 modifier       = Modifier.weight(1f),
                                 colors         = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
@@ -943,13 +950,21 @@ private fun TaskCard(
                         Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = {
+                                val (y, m, d) = currentDate()
+                                val today = "$d.$m.$y"
                                 val updated = task.copy(
                                     status           = if (task.currentValue > 0.0) "in_progress" else "pending",
                                     blockedReason    = "",
-                                    evidencePhotoUrl = ""
+                                    evidencePhotoUrl = "",
+                                    resolvedByName   = currentUser.name,
+                                    resolvedByEmail  = currentUser.email,
+                                    resolvedAt       = today
                                 )
                                 repo.saveTask(workspaceId, categoryId, updated) { ok, err ->
                                     if (!ok) onSnack("Hata: $err")
+                                    else {
+                                        onLogActivity("task_resolved", "${currentUser.name} '${task.title}' görevindeki sorunu çözdü", currentUser.email)
+                                    }
                                 }
                             },
                             modifier       = Modifier.fillMaxWidth(),
@@ -1025,8 +1040,10 @@ private fun TaskCard(
             workspaceId = workspaceId,
             categoryId  = categoryId,
             lang        = lang,
+            currentUser = currentUser,
             onSnack     = onSnack,
-            onDismiss   = { showSorun = false }
+            onDismiss   = { showSorun = false },
+            onLogActivity = onLogActivity
         )
     }
 
@@ -1125,8 +1142,10 @@ private fun TaskSorunDialog(
     workspaceId : String,
     categoryId  : String,
     lang        : String,
+    currentUser : User,
     onSnack     : (String) -> Unit,
-    onDismiss   : () -> Unit
+    onDismiss   : () -> Unit,
+    onLogActivity: (String, String, String) -> Unit
 ) {
     var blockedReason by remember { mutableStateOf(task.blockedReason) }
     var photoUrl      by remember { mutableStateOf(task.evidencePhotoUrl) }
@@ -1141,10 +1160,15 @@ private fun TaskSorunDialog(
                 isUploading = false
                 if (url != null) {
                     photoUrl = url
-                    // Görev kaydını hemen güncelle
-                    repo.saveTask(workspaceId, categoryId,
-                        task.copy(evidencePhotoUrl = url, blockedReason = blockedReason, status = "blocked")
-                    ) { _, _ -> }
+                    val updated = task.copy(
+                        evidencePhotoUrl = url,
+                        blockedReason    = blockedReason,
+                        status           = "blocked",
+                        resolvedByName   = "",
+                        resolvedByEmail  = "",
+                        resolvedAt       = ""
+                    )
+                    repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
                     onSnack("Fotoğraf yüklendi.")
                 } else {
                     onSnack("Fotoğraf yüklenemedi: $err")
@@ -1247,15 +1271,19 @@ private fun TaskSorunDialog(
                     Button(
                         onClick = {
                             if (blockedReason.isNotBlank()) {
-                                repo.saveTask(
-                                    workspaceId, categoryId,
-                                    task.copy(
-                                        blockedReason    = blockedReason,
-                                        evidencePhotoUrl = photoUrl,
-                                        status           = "blocked"
-                                    )
-                                ) { ok, err ->
+                                val updated = task.copy(
+                                    blockedReason    = blockedReason,
+                                    evidencePhotoUrl = photoUrl,
+                                    status           = "blocked",
+                                    resolvedByName   = "",
+                                    resolvedByEmail  = "",
+                                    resolvedAt       = ""
+                                )
+                                repo.saveTask(workspaceId, categoryId, updated) { ok, err ->
                                     if (!ok) onSnack("Kayıt başarısız: $err")
+                                    else {
+                                        onLogActivity("task_blocked", "${currentUser.name} '${task.title}' görevinde sorun bildirdi: $blockedReason", currentUser.email)
+                                    }
                                 }
                                 onDismiss()
                             }

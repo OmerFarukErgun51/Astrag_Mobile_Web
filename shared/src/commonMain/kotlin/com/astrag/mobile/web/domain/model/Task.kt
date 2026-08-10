@@ -32,7 +32,12 @@ data class Task(
     // Sistem Alanları
     val creatorEmail: String, // Görevi veren yetkilinin e-postası
     val creatorName: String,
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    
+    // Sorun Çözüm Bilgileri
+    val resolvedByName: String = "",
+    val resolvedByEmail: String = "",
+    val resolvedAt: String = ""
 )
 
 data class ChecklistItem(

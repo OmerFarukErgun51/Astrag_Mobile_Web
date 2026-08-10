@@ -531,6 +531,22 @@ fun App() {
                                 )
                             }
                         }
+                        if (task.assigneeEmail.equals(cu.email, ignoreCase = true) && task.resolvedByName.isNotBlank() && task.status != "blocked") {
+                            list.add(
+                                AppNotification(
+                                    id = "task_resolved_${task.id}",
+                                    leaveId = task.id,
+                                    kind = "task_resolved",
+                                    recipientName = task.assigneeName,
+                                    recipientEmail = task.assigneeEmail,
+                                    workerName = task.resolvedByName,
+                                    dateRange = task.resolvedAt,
+                                    message = "🟢 Sorun Çözüldü: '${task.title}' görevindeki sorun ${task.resolvedByName} tarafından çözüldü.",
+                                    category = "task",
+                                    read = "task_resolved_${task.id}" in readNotificationIds
+                                )
+                            )
+                        }
                     }
 
                     list.filter { it.id !in deletedNotificationIds }.sortedByDescending { it.id }
@@ -759,7 +775,8 @@ fun App() {
                     expenseMonth = selReceiptMonth,
                     onExpenseMonthChange = { y, m -> selReceiptYear = y; selReceiptMonth = m },
                     currentWorkspace = currentWorkspace,
-                    bossReceiptsByWorkspace = bossReceiptsByWs
+                    bossReceiptsByWorkspace = bossReceiptsByWs,
+                    onLogActivity = { kind, msg, actor -> logActivity(kind, msg, actor) }
                 )
             }
         }

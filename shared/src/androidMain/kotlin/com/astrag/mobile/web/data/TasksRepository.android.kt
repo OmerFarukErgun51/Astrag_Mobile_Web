@@ -59,7 +59,10 @@ private fun docToTask(doc: DocumentSnapshot): Task? {
         evidencePhotoUrl = doc.getString("evidencePhotoUrl") ?: "",
         creatorEmail     = doc.getString("creatorEmail")     ?: "",
         creatorName      = doc.getString("creatorName")      ?: "",
-        createdAt        = doc.getLong("createdAt")          ?: 0L
+        createdAt        = doc.getLong("createdAt")          ?: 0L,
+        resolvedByName   = doc.getString("resolvedByName")   ?: "",
+        resolvedByEmail  = doc.getString("resolvedByEmail")  ?: "",
+        resolvedAt       = doc.getString("resolvedAt")       ?: ""
     )
 }
 
@@ -94,7 +97,10 @@ private fun taskToMap(task: Task, createdAtVal: Long): Map<String, Any?> {
         "evidencePhotoUrl" to task.evidencePhotoUrl,
         "creatorEmail"     to task.creatorEmail,
         "creatorName"      to task.creatorName,
-        "createdAt"        to createdAtVal
+        "createdAt"        to createdAtVal,
+        "resolvedByName"   to task.resolvedByName,
+        "resolvedByEmail"  to task.resolvedByEmail,
+        "resolvedAt"       to task.resolvedAt
     )
 }
 
