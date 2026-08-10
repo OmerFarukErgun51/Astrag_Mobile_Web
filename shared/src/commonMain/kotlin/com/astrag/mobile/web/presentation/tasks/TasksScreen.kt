@@ -111,6 +111,7 @@ fun TasksScreen(
     user: User,
     lang: String,
     workspaceUsers: List<User>,
+    workspaceName: String,  // Firebase Storage klasörü için görünür isim
     onLogActivity: (String, String, String) -> Unit
 ) {
     val repo        = rememberTasksRepository()
@@ -588,6 +589,7 @@ fun TasksScreen(
                                 lang        = lang,
                                 repo        = repo,
                                 workspaceId = workspaceId,
+                                workspaceName = workspaceName,
                                 categoryId  = task.categoryId,
                                 canAssign   = canAssign,
                                 workspaceUsers = workspaceUsers,
@@ -616,6 +618,7 @@ private fun TaskCard(
     lang        : String,
     repo        : TasksRepository,
     workspaceId : String,
+    workspaceName: String,
     categoryId  : String,
     canAssign   : Boolean,
     workspaceUsers: List<User>,
@@ -651,7 +654,7 @@ private fun TaskCard(
     val completionScanner = rememberCameraLauncher { imagePath ->
         if (imagePath != null) {
             isUploadingCompletion = true
-            repo.uploadEvidencePhoto(workspaceId, categoryId, task.id, imagePath, "tamamlanan_görevler") { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, imagePath, "tamamlanan_görevler") { url, err ->
                 isUploadingCompletion = false
                 if (url != null) {
                     val updatedWithPhoto = task.copy(
@@ -1073,11 +1076,12 @@ private fun TaskCard(
             if (isRevision && isAssignee) {
                 Spacer(Modifier.height(8.dp))
                 RevisionFixPanel(
-                    task        = task,
-                    repo        = repo,
-                    workspaceId = workspaceId,
-                    categoryId  = categoryId,
-                    onSnack     = onSnack
+                    task          = task,
+                    repo          = repo,
+                    workspaceId   = workspaceId,
+                    workspaceName = workspaceName,
+                    categoryId    = categoryId,
+                    onSnack       = onSnack
                 )
             }
 
@@ -1306,27 +1310,29 @@ private fun TaskCard(
 
     if (showProgressFeed) {
         ProgressFeedDialog(
-            task        = task,
-            currentUser = currentUser,
-            repo        = repo,
-            workspaceId = workspaceId,
-            categoryId  = categoryId,
+            task          = task,
+            currentUser   = currentUser,
+            repo          = repo,
+            workspaceId   = workspaceId,
+            workspaceName = workspaceName,
+            categoryId    = categoryId,
             workspaceUsers = workspaceUsers,
-            onDismiss   = { showProgressFeed = false }
+            onDismiss     = { showProgressFeed = false }
         )
     }
 
     if (showSorun) {
         TaskSorunDialog(
-            task        = task,
-            isAssigner  = canAssign || !isAssignee,
-            repo        = repo,
-            workspaceId = workspaceId,
-            categoryId  = categoryId,
-            lang        = lang,
-            currentUser = currentUser,
-            onSnack     = onSnack,
-            onDismiss   = { showSorun = false },
+            task          = task,
+            isAssigner    = canAssign || !isAssignee,
+            repo          = repo,
+            workspaceId   = workspaceId,
+            workspaceName = workspaceName,
+            categoryId    = categoryId,
+            lang          = lang,
+            currentUser   = currentUser,
+            onSnack       = onSnack,
+            onDismiss     = { showSorun = false },
             onLogActivity = onLogActivity
         )
     }
@@ -1612,16 +1618,17 @@ private fun InfoRow(label: String, value: String) {
 
 @Composable
 private fun TaskSorunDialog(
-    task        : Task,
-    isAssigner  : Boolean,
-    repo        : TasksRepository,
-    workspaceId : String,
-    categoryId  : String,
-    lang        : String,
-    currentUser : User,
-    onSnack     : (String) -> Unit,
-    onDismiss   : () -> Unit,
-    onLogActivity: (String, String, String) -> Unit
+    task          : Task,
+    isAssigner    : Boolean,
+    repo          : TasksRepository,
+    workspaceId   : String,
+    workspaceName : String,
+    categoryId    : String,
+    lang          : String,
+    currentUser   : User,
+    onSnack       : (String) -> Unit,
+    onDismiss     : () -> Unit,
+    onLogActivity : (String, String, String) -> Unit
 ) {
     var blockedReason by remember { mutableStateOf(task.blockedReason) }
     var photoUrl      by remember { mutableStateOf(task.evidencePhotoUrl) }
@@ -1632,7 +1639,7 @@ private fun TaskSorunDialog(
     val scanner = rememberCameraLauncher { imagePath ->
         if (imagePath != null) {
             isUploading = true
-            repo.uploadEvidencePhoto(workspaceId, categoryId, task.id, imagePath, "sorunlar") { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, imagePath, "sorunlar") { url, err ->
                 isUploading = false
                 if (url != null) {
                     photoUrl = url
@@ -2347,11 +2354,12 @@ private fun RevisionNoteDialog(
 // ════════════════════════════════════════════════════════════════════════════
 @Composable
 private fun RevisionFixPanel(
-    task        : Task,
-    repo        : TasksRepository,
-    workspaceId : String,
-    categoryId  : String,
-    onSnack     : (String) -> Unit
+    task          : Task,
+    repo          : TasksRepository,
+    workspaceId   : String,
+    workspaceName : String,
+    categoryId    : String,
+    onSnack       : (String) -> Unit
 ) {
     var fixNote      by remember(task.id) { mutableStateOf("") }
     var isUploading  by remember { mutableStateOf(false) }
@@ -2365,7 +2373,7 @@ private fun RevisionFixPanel(
                 repo.deleteEvidencePhoto(workspaceId, categoryId, task.id, "tamamlanan_görevler") { _, _ -> }
             }
             // Yeni fotoğrafı yükle
-            repo.uploadEvidencePhoto(workspaceId, categoryId, task.id, imagePath, "tamamlanan_görevler") { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, imagePath, "tamamlanan_görevler") { url, err ->
                 isUploading = false
                 if (url != null) {
                     val updated = task.copy(
@@ -2481,6 +2489,7 @@ private fun ProgressFeedDialog(
     currentUser: User,
     repo: TasksRepository,
     workspaceId: String,
+    workspaceName: String,
     categoryId: String,
     workspaceUsers: List<User>,
     onDismiss: () -> Unit
@@ -2503,7 +2512,7 @@ private fun ProgressFeedDialog(
         if (imagePath != null) {
             isSending = true
             isUploadingPhoto = true
-            repo.uploadProgressPhoto(workspaceId, categoryId, task.id, imagePath) { url, err ->
+            repo.uploadProgressPhoto(workspaceId, workspaceName, categoryId, task.id, imagePath) { url, err ->
                 isUploadingPhoto = false
                 if (url != null) {
                     val newMsg = ProgressUpdate(

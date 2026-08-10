@@ -31,6 +31,7 @@ class TasksRepository(
     val deleteTask: (workspaceId: String, categoryId: String, taskId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     val uploadEvidencePhoto: (
         workspaceId: String,
+        workspaceName: String,   // Storage klasörü için görünür isim (rename’dan etkilenir)
         categoryId: String,
         taskId: String,
         localPath: String,
@@ -61,6 +62,7 @@ class TasksRepository(
     ) -> Unit,
     val uploadProgressPhoto: (
         workspaceId: String,
+        workspaceName: String,   // Storage klasörü için görünür isim
         categoryId: String,
         taskId: String,
         localPath: String,

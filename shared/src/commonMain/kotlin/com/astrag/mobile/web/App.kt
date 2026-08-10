@@ -626,7 +626,7 @@ fun App() {
                     onAddReceipt = { r ->
                         val toSave = r.copy(id = nextReceiptId(receipts))
                         receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
-                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", toSave) { _, _ -> }
+                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", toSave) { _, _ -> }
                         logActivity("receipt", "${toSave.uploadedBy} yeni bir fiş yükledi (${formatTl(toSave.amount)} TL)", toSave.uploaderEmail)
                     },
                     onUpdateReceipt = { u ->
@@ -642,7 +642,7 @@ fun App() {
                                 }
                             }
                         }
-                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", u) { _, _ -> }
+                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { _, _ -> }
                     },
                     onDeleteReceipt = { r ->
                         receipts = receipts.filterNot { it.id == r.id }
@@ -705,7 +705,7 @@ fun App() {
                     },
                     onDeleteWorkspace = { id ->
                         val wsName = workspaces.firstOrNull { it.id == id }?.name ?: id
-                        workspaceRepo.deleteWorkspace(id) { ok, _ ->
+                        workspaceRepo.deleteWorkspace(id, wsName) { ok, _ ->
                             if (ok) {
                                 logActivity("workspace_deleted", "Yönetici şantiyeyi sildi: $wsName", currentUser!!.email)
                                 if (currentUser?.workspaceId == id) {
@@ -717,9 +717,14 @@ fun App() {
                     onUpdateWorkspace = { id, name, inviteCode ->
                         workspaceRepo.updateWorkspace(id, name, inviteCode) { ok, _ ->
                             if (ok) {
-                                // Doküman ID değişmez; sadece görünen ad ve davet kodu güncellenir.
+                                val newId = name.trim()
+                                // Belge yeni path'e taşındı; in-memory state'i hemen güncelle.
+                                if (currentUser?.workspaceId == id) {
+                                    currentUser = currentUser!!.copy(workspaceId = newId)
+                                }
                                 if (currentWorkspace?.id == id) {
                                     currentWorkspace = currentWorkspace!!.copy(
+                                        id = newId,
                                         name = name.trim(),
                                         inviteCode = inviteCode.trim()
                                     )

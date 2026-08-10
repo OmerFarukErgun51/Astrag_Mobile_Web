@@ -385,11 +385,13 @@ actual fun rememberTasksRepository(): TasksRepository {
             // ── Görev kaydet (Duruma göre Aktif veya Tamamlanan koleksiyonuna yazar) ──
             saveTask = { workspaceId, categoryId, task, onDone ->
                 val createdAtVal = if (task.createdAt == 0L) System.currentTimeMillis() else task.createdAt
+                // Yeni görev: belge ID = başlık. Var olan görev: belge ID sabit kalır (değişmez).
                 val docId = if (task.id.isBlank()) {
-                    val cleanedTitle = task.title.trim().replace("/", "-")
-                    if (cleanedTitle.isBlank()) "görev_${System.currentTimeMillis()}" else cleanedTitle
-                } else task.id
-                val finalTask = if (docId != task.id) task.copy(id = docId) else task
+                    task.title.trim().replace("/", "-").ifBlank { "görev_${System.currentTimeMillis()}" }
+                } else {
+                    task.id  // Başlık değişse bile orijinal belge path korunur
+                }
+                val finalTask = task.copy(id = docId)
                 val data = taskToMap(finalTask, createdAtVal)
 
                 val refCat = db.collection(SANTIYELER).document(workspaceId)
@@ -399,11 +401,8 @@ actual fun rememberTasksRepository(): TasksRepository {
                 val sourceColl = if (finalTask.status == "completed") AKTIF_GOVERLER else TAMAMLANAN_GOVERLER
 
                 val batch = db.batch()
-                val targetRef = refCat.collection(targetColl).document(docId)
-                val sourceRef = refCat.collection(sourceColl).document(docId)
-
-                batch.set(targetRef, data)
-                batch.delete(sourceRef)
+                batch.set(refCat.collection(targetColl).document(docId), data)
+                batch.delete(refCat.collection(sourceColl).document(docId))
 
                 batch.commit()
                     .addOnSuccessListener { onDone(true, null) }
@@ -423,7 +422,7 @@ actual fun rememberTasksRepository(): TasksRepository {
             },
 
             // ── Kanıt fotoğrafı yükle ───────────────────────────────────────
-            uploadEvidencePhoto = { workspaceId, categoryId, taskId, localPath, subfolder, onDone ->
+            uploadEvidencePhoto = { workspaceId, workspaceName, categoryId, taskId, localPath, subfolder, onDone ->
                 val file = File(localPath)
                 if (!file.exists()) {
                     onDone(null, "Fotoğraf dosyası bulunamadı: $localPath")
@@ -432,8 +431,9 @@ actual fun rememberTasksRepository(): TasksRepository {
 
                 // Fotoğraf boyutunu sıkıştır (200-300 kb aralığına çekmek için)
                 val compressedBytes = compressImageToBytes(localPath) ?: file.readBytes()
+                // Storage path: şantiye görünür ismi kullanılır (workspaceName)
                 val storageRef = FirebaseStorage.getInstance().reference
-                    .child("$SANTIYELER/$workspaceId/$GOREV_KANITI/$subfolder/$categoryId/$taskId.jpg")
+                    .child("$SANTIYELER/$workspaceName/$GOREV_KANITI/$subfolder/$categoryId/$taskId.jpg")
 
                 storageRef.putBytes(compressedBytes)
                     .addOnSuccessListener {
@@ -504,13 +504,14 @@ actual fun rememberTasksRepository(): TasksRepository {
             },
 
             // ── İlerleme fotoğrafı yükle ─────────────────────────────────────────
-            uploadProgressPhoto = { workspaceId, categoryId, taskId, localPath, onDone ->
+            uploadProgressPhoto = { workspaceId, workspaceName, categoryId, taskId, localPath, onDone ->
                 val file = File(localPath)
                 if (!file.exists()) { onDone(null, "Dosya bulunamadı"); return@TasksRepository }
                 val compressedBytes = compressImageToBytes(localPath) ?: file.readBytes()
                 val fileName = "${System.currentTimeMillis()}.jpg"
+                // Storage path: şantiye görünür ismi kullanılır (workspaceName)
                 val storageRef = FirebaseStorage.getInstance().reference
-                    .child("$SANTIYELER/$workspaceId/$GOREV_KANITI/ilerlemeler/$categoryId/$taskId/$fileName")
+                    .child("$SANTIYELER/$workspaceName/$GOREV_KANITI/ilerlemeler/$categoryId/$taskId/$fileName")
                 storageRef.putBytes(compressedBytes)
                     .addOnSuccessListener {
                         storageRef.downloadUrl
@@ -521,6 +522,29 @@ actual fun rememberTasksRepository(): TasksRepository {
             }
         )
     }
+}
+
+// ── Yardımcı: Görev başlığı değişince ilerleme günlüğü taskId'yi güncelle ────
+private fun migrateProgressUpdates(
+    db: FirebaseFirestore,
+    workspaceId: String,
+    oldTaskId: String,
+    newTaskId: String,
+    onComplete: () -> Unit
+) {
+    db.collection(SANTIYELER).document(workspaceId)
+        .collection("ilerlemeler")
+        .whereEqualTo("taskId", oldTaskId)
+        .get()
+        .addOnSuccessListener { snap ->
+            if (snap.isEmpty) { onComplete(); return@addOnSuccessListener }
+            val batch = db.batch()
+            snap.documents.forEach { doc ->
+                batch.update(doc.reference, "taskId", newTaskId)
+            }
+            batch.commit().addOnCompleteListener { onComplete() }
+        }
+        .addOnFailureListener { onComplete() }
 }
 
 // ── Yardımcı: Görev Kanıtı Resmini Sıkıştır ──────────────────────────────────

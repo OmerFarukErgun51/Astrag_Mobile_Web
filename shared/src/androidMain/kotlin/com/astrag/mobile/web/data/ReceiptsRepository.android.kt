@@ -69,7 +69,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
         val perCat = HashMap<String, List<Receipt>>()
 
         ReceiptsRepository(
-            saveReceipt = { workspaceId, receipt, onDone ->
+            saveReceipt = { workspaceId, workspaceName, receipt, onDone ->
                 val monthFolder = receiptMonthFolder(receipt.date)
                 val isLocal = receipt.photoPath.isNotBlank() &&
                         !receipt.photoPath.startsWith("http://") &&
@@ -100,10 +100,10 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     val syncData = workDataOf(
                         "id" to receipt.id,
                         "workspaceId" to workspaceId,
+                        "workspaceName" to workspaceName,
                         "category" to receipt.category,
                         "date" to receipt.date,
-                        "photoPath" to receipt.photoPath,
-                        "workspaceId" to workspaceId
+                        "photoPath" to receipt.photoPath
                     )
                     val constraints = Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)

@@ -25,6 +25,8 @@ class ReceiptSyncWorker(
         }
         val id = inputData.getString("id") ?: return Result.failure()
         val workspaceId = inputData.getString("workspaceId") ?: return Result.failure()
+        // Storage klasörü için görünür isim kullanılır; yoksa belge ID'sine düşer (geriye dönük uyumluluk).
+        val workspaceName = inputData.getString("workspaceName")?.takeIf { it.isNotBlank() } ?: workspaceId
         val category = inputData.getString("category") ?: return Result.failure()
         val date = inputData.getString("date") ?: return Result.failure()
         val photoPath = inputData.getString("photoPath") ?: return Result.failure()
@@ -35,7 +37,7 @@ class ReceiptSyncWorker(
 
         val isHttp = photoPath.startsWith("http://") || photoPath.startsWith("https://")
         val monthFolder = receiptMonthFolder(date)
-        val expectedStoragePath = "Şantiyeler/$workspaceId/Fişler/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
+        val expectedStoragePath = "Şantiyeler/$workspaceName/Fişler/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
 
         if (isHttp) {
             // Klasör kayması (kategori/tarih/şantiye değişimi) kontrolü.

@@ -428,6 +428,7 @@ fun MainLayout(
                                         user = currentUser,
                                         lang = lang,
                                         workspaceUsers = registeredUsersFiltered,
+                                        workspaceName = currentWorkspace?.name ?: currentUser.workspaceId,
                                         onLogActivity = onLogActivity
                                     )
                                     ScreenTab.SETTINGS -> SettingsScreen(

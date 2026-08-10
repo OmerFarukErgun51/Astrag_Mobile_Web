@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import com.astrag.mobile.web.domain.model.Receipt
 
 class ReceiptsRepository(
-    val saveReceipt: (workspaceId: String, receipt: Receipt, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val saveReceipt: (workspaceId: String, workspaceName: String, receipt: Receipt, onDone: (Boolean, String?) -> Unit) -> Unit,
     val observeReceiptsForMonth: (workspaceId: String, monthFolder: String, onReceipts: (List<Receipt>) -> Unit) -> Unit,
     val deleteReceipt: (workspaceId: String, id: String, category: String, monthFolder: String, deleteStorage: Boolean, onDone: (Boolean, String?) -> Unit) -> Unit,
     val payReceipt: (workspaceId: String, id: String, category: String, monthFolder: String, onDone: (Boolean, String?) -> Unit) -> Unit,
