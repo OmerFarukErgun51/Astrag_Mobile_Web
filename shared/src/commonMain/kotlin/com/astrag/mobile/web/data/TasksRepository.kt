@@ -3,6 +3,7 @@ package com.astrag.mobile.web.data
 import androidx.compose.runtime.Composable
 import com.astrag.mobile.web.domain.model.Task
 import com.astrag.mobile.web.domain.model.TaskCategory
+import com.astrag.mobile.web.domain.model.ProgressUpdate
 
 /**
  * Görev veri katmanı arayüzü.
@@ -42,6 +43,28 @@ class TasksRepository(
         taskId: String,
         subfolder: String, // "sorunlar" veya "tamamlanan_görevler"
         onDone: (Boolean, String?) -> Unit
+    ) -> Unit,
+
+    // İlerleme Günlüğü (progress feed / chat)
+    val observeProgressUpdates: (
+        workspaceId: String,
+        categoryId: String,
+        taskId: String,
+        onUpdate: (List<ProgressUpdate>) -> Unit
+    ) -> Unit,
+    val addProgressUpdate: (
+        workspaceId: String,
+        categoryId: String,
+        taskId: String,
+        update: ProgressUpdate,
+        onDone: (Boolean, String?) -> Unit
+    ) -> Unit,
+    val uploadProgressPhoto: (
+        workspaceId: String,
+        categoryId: String,
+        taskId: String,
+        localPath: String,
+        onDone: (url: String?, error: String?) -> Unit
     ) -> Unit
 )
 

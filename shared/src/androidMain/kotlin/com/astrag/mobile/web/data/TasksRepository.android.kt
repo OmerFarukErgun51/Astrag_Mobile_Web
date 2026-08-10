@@ -3,8 +3,10 @@ package com.astrag.mobile.web.data
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.Task
+import com.astrag.mobile.web.domain.model.TaskAssignee
 import com.astrag.mobile.web.domain.model.TaskCategory
 import com.astrag.mobile.web.domain.model.ChecklistItem
+import com.astrag.mobile.web.domain.model.ProgressUpdate
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -64,7 +66,18 @@ private fun docToTask(doc: DocumentSnapshot): Task? {
         createdAt        = doc.getLong("createdAt")          ?: 0L,
         resolvedByName   = doc.getString("resolvedByName")   ?: "",
         resolvedByEmail  = doc.getString("resolvedByEmail")  ?: "",
-        resolvedAt       = doc.getString("resolvedAt")       ?: ""
+        resolvedAt       = doc.getString("resolvedAt")       ?: "",
+        revisionNote     = doc.getString("revisionNote")     ?: "",
+        assignees        = (doc.get("assignees") as? List<*>)?.mapNotNull { raw ->
+            val m = raw as? Map<*, *> ?: return@mapNotNull null
+            TaskAssignee(
+                email            = m["email"]            as? String ?: "",
+                name             = m["name"]             as? String ?: "",
+                contributedValue = (m["contributedValue"] as? Number)?.toDouble() ?: 0.0,
+                note             = m["note"]             as? String ?: "",
+                isActive         = m["isActive"]         as? Boolean ?: true
+            )
+        } ?: emptyList()
     )
 }
 
@@ -102,7 +115,17 @@ private fun taskToMap(task: Task, createdAtVal: Long): Map<String, Any?> {
         "createdAt"        to createdAtVal,
         "resolvedByName"   to task.resolvedByName,
         "resolvedByEmail"  to task.resolvedByEmail,
-        "resolvedAt"       to task.resolvedAt
+        "resolvedAt"       to task.resolvedAt,
+        "revisionNote"     to task.revisionNote,
+        "assignees"        to task.assignees.map { a ->
+            mapOf(
+                "email"            to a.email,
+                "name"             to a.name,
+                "contributedValue" to a.contributedValue,
+                "note"             to a.note,
+                "isActive"         to a.isActive
+            )
+        }
     )
 }
 
@@ -435,6 +458,66 @@ actual fun rememberTasksRepository(): TasksRepository {
                         onDone(success, errorMsg)
                     }
                 }
+            },
+
+            // ── İlerleme Günlüğü: gerçek zamanlı dinle ─────────────────────────────────
+            observeProgressUpdates = { workspaceId, categoryId, taskId, onUpdate ->
+                db.collection(SANTIYELER).document(workspaceId)
+                    .collection("ilerlemeler")
+                    .whereEqualTo("taskId", taskId)
+                    .addSnapshotListener { snap, err ->
+                        if (err != null || snap == null) {
+                            onUpdate(emptyList())
+                            return@addSnapshotListener
+                        }
+                        val updates = snap.documents.mapNotNull { doc ->
+                            ProgressUpdate(
+                                id          = doc.id,
+                                authorEmail = doc.getString("authorEmail") ?: "",
+                                authorName  = doc.getString("authorName")  ?: "",
+                                text        = doc.getString("text")        ?: "",
+                                photoUrl    = doc.getString("photoUrl")    ?: "",
+                                timestamp   = doc.getLong("timestamp")     ?: 0L
+                            )
+                        }.sortedBy { it.timestamp } // Composite index gereksinimini önlemek için yerelde sırala
+                        onUpdate(updates)
+                    }
+            },
+
+            // ── İlerleme Günlüğü: mesaj ekle ─────────────────────────────────────
+            addProgressUpdate = { workspaceId, categoryId, taskId, update, onDone ->
+                val data = mapOf(
+                    "id"          to update.id,
+                    "taskId"      to taskId,
+                    "categoryId"  to categoryId,
+                    "authorEmail" to update.authorEmail,
+                    "authorName"  to update.authorName,
+                    "text"        to update.text,
+                    "photoUrl"    to update.photoUrl,
+                    "timestamp"   to update.timestamp
+                )
+                db.collection(SANTIYELER).document(workspaceId)
+                    .collection("ilerlemeler").document(update.id)
+                    .set(data)
+                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+
+            // ── İlerleme fotoğrafı yükle ─────────────────────────────────────────
+            uploadProgressPhoto = { workspaceId, categoryId, taskId, localPath, onDone ->
+                val file = File(localPath)
+                if (!file.exists()) { onDone(null, "Dosya bulunamadı"); return@TasksRepository }
+                val compressedBytes = compressImageToBytes(localPath) ?: file.readBytes()
+                val fileName = "${System.currentTimeMillis()}.jpg"
+                val storageRef = FirebaseStorage.getInstance().reference
+                    .child("$SANTIYELER/$workspaceId/$GOREV_KANITI/ilerlemeler/$categoryId/$taskId/$fileName")
+                storageRef.putBytes(compressedBytes)
+                    .addOnSuccessListener {
+                        storageRef.downloadUrl
+                            .addOnSuccessListener { uri -> onDone(uri.toString(), null) }
+                            .addOnFailureListener { e -> onDone(null, e.message) }
+                    }
+                    .addOnFailureListener { e -> onDone(null, e.message) }
             }
         )
     }

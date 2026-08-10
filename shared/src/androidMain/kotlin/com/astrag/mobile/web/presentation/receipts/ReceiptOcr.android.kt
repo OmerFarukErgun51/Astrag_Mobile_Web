@@ -72,3 +72,49 @@ actual fun rememberReceiptScanner(
         cameraLauncher.launch(uri)
     }
 }
+
+@Composable
+actual fun rememberCameraLauncher(
+    onResult: (String?) -> Unit
+): () -> Unit {
+    val context = LocalContext.current
+    val photoUri = remember { mutableStateOf<Uri?>(null) }
+    val photoFile = remember { mutableStateOf<File?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = photoUri.value
+        if (!success || uri == null) {
+            onResult(null)
+            return@rememberLauncherForActivityResult
+        }
+        try {
+            val savedPath = photoFile.value?.let { src ->
+                try {
+                    val receiptsDir = File(context.filesDir, "receipts").apply { mkdirs() }
+                    val dst = File(receiptsDir, "photo_${System.currentTimeMillis()}.jpg")
+                    src.copyTo(dst, overwrite = true)
+                    dst.absolutePath
+                } catch (e: Exception) {
+                    src.absolutePath
+                }
+            }
+            onResult(savedPath)
+        } catch (e: Exception) {
+            onResult(null)
+        }
+    }
+
+    return {
+        val imageFile = File.createTempFile("photo_", ".jpg", context.cacheDir)
+        photoFile.value = imageFile
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            imageFile
+        )
+        photoUri.value = uri
+        cameraLauncher.launch(uri)
+    }
+}

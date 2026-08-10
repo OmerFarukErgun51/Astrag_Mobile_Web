@@ -6,12 +6,12 @@ data class Task(
     val categoryId: String = "", // GörevKategorileri belge ID'si
     val category: String = "", // Görüntülenen kategori adı (UI'da okunabilirlik için)
     val description: String, // Görev Detayları / Talimatlar
-    val assigneeEmail: String, // Görevlendirilen Çalışanın E-postası
-    val assigneeName: String, // Görevlendirilen Çalışanın Adı Soyadı
+    val assigneeEmail: String, // Görevlendirilen Çalışanın E-postası (gerük. uyumluluk, ilk kisi)
+    val assigneeName: String, // Görevlendirilen Çalışanın Adı Soyadı (geriye uyumluluk)
     val priority: String, // "low" (Düşük), "medium" (Orta), "high" (Yüksek), "urgent" (Acil)
-    val status: String, // "pending" (Beklemede), "in_progress" (Devam Ediyor), "blocked" (Engellendi), "review" (Onay Bekliyor), "completed" (Tamamlandı)
+    val status: String, // "pending", "in_progress", "blocked", "review", "completed", "revision"
     
-    // Zaman Planlaması
+    // Zaman Planlamasi
     val deadline: String, // Son teslim tarihi
     val startedAt: String = "", // İşe başlanan tarih/saat
     val completedAt: String = "", // İşin bitirildiği tarih/saat
@@ -21,11 +21,14 @@ data class Task(
     val checklist: List<ChecklistItem> = emptyList(), // Alt adımlar listesi
     val isNumerical: Boolean = false, // Sayısal hedefli görev mi?
     val targetValue: Double = 0.0, // Sayısal hedef (örn. 5.0)
-    val currentValue: Double = 0.0, // Mevcut tamamlanan miktar (örn. 2.0)
+    val currentValue: Double = 0.0, // Mevcut tamamlanan miktar (tüm katkıların toplamı)
     val unit: String = "", // Ölçü birimi (örn. "metre", "m²", "adet")
     
+    // Çoklu Atama
+    val assignees: List<TaskAssignee> = emptyList(), // Birden fazla kişiye atama
+    
     // Engeller ve Notlar
-    val note: String = "", // Çalışanın genel ilerleme notu (engel nedeninden AYRI)
+    val note: String = "", // Çalışanın genel ilerleme notu
     val blockedReason: String = "", // YALNIZ "blocked" durumunda: neden yapılamadı
     val evidencePhotoUrl: String = "", // Çalışanın yüklediği kanıt fotoğrafı linki
     
@@ -37,7 +40,18 @@ data class Task(
     // Sorun Çözüm Bilgileri
     val resolvedByName: String = "",
     val resolvedByEmail: String = "",
-    val resolvedAt: String = ""
+    val resolvedAt: String = "",
+
+    // Revize Bilgileri
+    val revisionNote: String = "" // Yetkili kişinin revize açıklaması
+)
+
+data class TaskAssignee(
+    val email: String,
+    val name: String,
+    val contributedValue: Double = 0.0, // Bu kişinin katkısı
+    val note: String = "",
+    val isActive: Boolean = true
 )
 
 data class ChecklistItem(

@@ -153,3 +153,8 @@ private fun normalizeAmount(s: String): Double? {
     }
     return normalized.toDoubleOrNull()
 }
+
+@Composable
+expect fun rememberCameraLauncher(
+    onResult: (String?) -> Unit
+): () -> Unit

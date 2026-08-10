@@ -338,7 +338,14 @@ fun App() {
                             usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
                                 if (ok) {
                                     logActivity("workspace_created", "${currentUser!!.name} ${currentUser!!.surname} yeni bir şantiye grubu kurdu: ${ws.name}", currentUser!!.email)
-                                    currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "approved")
+                                    val newApproved = (currentUser!!.approvedWorkspaceIds.split(",") + ws.id).filter { it.isNotBlank() }.distinct().joinToString(",")
+                                    val newWorkspaceIds = (currentUser!!.workspaceIds.split(",") + ws.id).filter { it.isNotBlank() }.distinct().joinToString(",")
+                                    currentUser = currentUser!!.copy(
+                                        workspaceId = ws.id,
+                                        workspaceStatus = "approved",
+                                        workspaceIds = newWorkspaceIds,
+                                        approvedWorkspaceIds = newApproved
+                                    )
                                 }
                             }
                         }
@@ -558,7 +565,7 @@ fun App() {
                     currentUser = currentUser!!,
                     lang = currentLanguage,
                     workspaces = workspaces,
-                    registeredUsers = registeredUsersFiltered,
+                    registeredUsers = registeredUsers,
                     leaveRequestsFiltered = leaveRequestsFiltered,
                     receiptsFiltered = receiptsFiltered,
                     activityEvents = activityEvents,
@@ -681,6 +688,18 @@ fun App() {
                         workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, _ ->
                             if (ws != null) {
                                 logActivity("workspace_created", "Yönetici yeni bir şantiye grubu kurdu: ${ws.name}", currentUser!!.email)
+                                usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
+                                    if (ok) {
+                                        val NewApproved = (currentUser!!.approvedWorkspaceIds.split(",") + ws.id).filter { it.isNotBlank() }.distinct().joinToString(",")
+                                        val newWorkspaceIds = (currentUser!!.workspaceIds.split(",") + ws.id).filter { it.isNotBlank() }.distinct().joinToString(",")
+                                        currentUser = currentUser!!.copy(
+                                            workspaceId = ws.id,
+                                            workspaceStatus = "approved",
+                                            workspaceIds = newWorkspaceIds,
+                                            approvedWorkspaceIds = NewApproved
+                                        )
+                                    }
+                                }
                             }
                         }
                     },
@@ -696,11 +715,28 @@ fun App() {
                         }
                     },
                     onUpdateWorkspace = { id, name, inviteCode ->
+                        val trimmedName = name.trim()
+                        val newId = trimmedName.replace("/", "-").replace("\\", "-")
                         workspaceRepo.updateWorkspace(id, name, inviteCode) { ok, _ ->
                             if (ok) {
                                 if (currentWorkspace?.id == id) {
-                                    currentWorkspace = currentWorkspace!!.copy(name = name.trim(), inviteCode = inviteCode.trim())
+                                    currentWorkspace = currentWorkspace!!.copy(
+                                        id = newId,
+                                        name = trimmedName,
+                                        inviteCode = inviteCode.trim()
+                                    )
                                 }
+                                currentUser?.let { cu ->
+                                    val uWorkspaceId = if (cu.workspaceId == id) newId else cu.workspaceId
+                                    val uWorkspaceIds = cu.workspaceIds.split(",").map { if (it == id) newId else it }.joinToString(",")
+                                    val uApprovedWorkspaceIds = cu.approvedWorkspaceIds.split(",").map { if (it == id) newId else it }.joinToString(",")
+                                    currentUser = cu.copy(
+                                        workspaceId = uWorkspaceId,
+                                        workspaceIds = uWorkspaceIds,
+                                        approvedWorkspaceIds = uApprovedWorkspaceIds
+                                    )
+                                }
+                                logActivity("workspace_updated", "Yönetici şantiye adını değiştirdi: $trimmedName", currentUser?.email ?: "")
                             }
                         }
                     },

@@ -57,7 +57,7 @@ fun WorkersScreen(
     val scopeWsIds = remember(user, workspaces) {
         when (user.role) {
             "boss", "manager", "hr" -> workspaces.map { it.id }
-            "foreman" -> listOfNotNull(user.workspaceId.ifBlank { null })
+            "engineer", "foreman" -> listOfNotNull(user.workspaceId.ifBlank { null })
             else -> user.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
         }
     }

@@ -66,7 +66,7 @@ private fun roleColor(role: String): Color = when (role) {
 @Composable
 fun rememberWorkspacesViewModel(user: User, workspaces: List<Workspace>): WorkspacesViewModel {
     val viewModel = remember(user) { WorkspacesViewModel(user) }
-    LaunchedEffect(workspaces) {
+    LaunchedEffect(viewModel, workspaces) {
         viewModel.updateWorkspaces(workspaces)
     }
     return viewModel
@@ -110,7 +110,7 @@ fun WorkspacesScreen(
             allUsers = allUsers,
             lang = lang,
             canCreate = isManager, // Şantiye ekle/sil yalnız yönetici
-            viewerIsBoss = user.role == "boss", // Müdür sayıda TÜM üyeleri görür (onaysız dahil)
+            user = user,
             onCreateWorkspace = onCreateWorkspace,
             onDeleteWorkspace = onDeleteWorkspace,
             onSelect = { viewModel.selectWorkspaceForDetail(it) }
@@ -125,7 +125,7 @@ private fun WorkspacesList(
     allUsers: List<User>,
     lang: String,
     canCreate: Boolean, // Şantiye ekle/sil yalnız yönetici
-    viewerIsBoss: Boolean = false, // Müdür: çalışan sayısında onaysızlar da sayılır
+    user: User,
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
     onSelect: (Workspace) -> Unit
@@ -291,24 +291,31 @@ private fun WorkspacesList(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(filtered, key = { it.id }) { ws ->
-                    // Çalışan sayısı: yalnız şantiyeyi KURAN kişi sayılmaz (atanmış Yönetici dahil sayılır).
-                    // Müdür bakıyorsa TÜM üyeler (onaysız dahil); diğerlerinde yalnız onaylılar.
-                    val workerCount = remember(allUsers, ws.id, ws.creatorEmail, viewerIsBoss) {
-                        allUsers.count {
-                            val member = if (viewerIsBoss)
-                                it.workspaceIds.split(",").contains(ws.id)
-                            else
-                                it.approvedWorkspaceIds.split(",").contains(ws.id)
-                            member && !it.email.equals(ws.creatorEmail, ignoreCase = true)
-                        }
-                    }
-                    // Bu şantiyede ONAY BEKLEYEN (üye ama onaylı değil) çalışan sayısı.
-                    val pendingCount = remember(allUsers, ws.id) {
-                        allUsers.count {
+                    val wsUsers = remember(allUsers, ws.id, user.email) {
+                        allUsers.filter {
                             it.workspaceIds.split(",").contains(ws.id) &&
-                                !it.approvedWorkspaceIds.split(",").contains(ws.id)
+                                    !it.email.equals(user.email, ignoreCase = true)
                         }
                     }
+                    
+                    val pendingCount = remember(wsUsers, ws.id) {
+                        wsUsers.count {
+                            val ids = it.workspaceIds.split(",")
+                            val appIds = it.approvedWorkspaceIds.split(",")
+                            ids.contains(ws.id) && !appIds.contains(ws.id)
+                        }
+                    }
+                    
+                    val approvedCount = remember(wsUsers, ws.id, user.role) {
+                        val visibleRoleCats = listOf("manager", "hr", "engineer", "foreman", "worker")
+                            .filter { roleRank(it) < roleRank(user.role) }
+                        wsUsers.count {
+                            it.approvedWorkspaceIds.split(",").contains(ws.id) &&
+                                    it.role in visibleRoleCats
+                        }
+                    }
+                    
+                    val workerCount = pendingCount + approvedCount
                     AppCard(
                         modifier = Modifier
                             .fillMaxWidth()

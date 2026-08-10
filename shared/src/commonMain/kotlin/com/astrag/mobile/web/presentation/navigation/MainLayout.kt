@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +93,12 @@ fun MainLayout(
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var showNotifications by remember { mutableStateOf(false) }
     
+    val registeredUsersFiltered = remember(registeredUsers, currentUser.workspaceId) {
+        val myWs = currentUser.workspaceId
+        if (myWs.isBlank()) emptyList()
+        else registeredUsers.filter { it.workspaceIds.split(",").contains(myWs) }
+    }
+    
     val visibleTabs = remember(currentUser.role) {
         val r = currentUser.role
         ScreenTab.entries.filter { tab ->
@@ -131,7 +138,24 @@ fun MainLayout(
                         modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp)
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    
                     Spacer(modifier = Modifier.height(8.dp))
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Text(
+                            text = "${currentUser.name} ${currentUser.surname}".trim(),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = currentUser.email,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     // Menü öğeleri (yalnız menüler; şantiye/mail paneli üst bardadır)
                     visibleTabs.forEach { tab ->
@@ -328,79 +352,92 @@ fun MainLayout(
                         OfflineBanner(lang)
                     }
                     Box(modifier = Modifier.fillMaxSize().weight(1f)) {
-                        AnimatedContent(
-                            targetState = activeTab,
-                            transitionSpec = {
-                                (fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 12 })
-                                    .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { -it / 12 })
-                            },
-                            label = "tabTransition"
-                        ) { tab ->
-                            when (tab) {
-                                ScreenTab.DASHBOARD -> DashboardScreen(
-                                    user = currentUser,
-                                    lang = lang,
-                                    activityEvents = activityEvents,
-                                    registeredUsers = registeredUsers,
-                                    receipts = receiptsFiltered,
-                                    allWorkspaces = workspaces,
-                                    bossReceiptsByWorkspace = bossReceiptsByWorkspace,
-                                    expenseYear = expenseYear,
-                                    expenseMonth = expenseMonth,
-                                    onExpenseMonthChange = onExpenseMonthChange
-                                )
-                                ScreenTab.LEAVES -> LeavesScreen(
-                                    user = currentUser,
-                                    lang = lang,
-                                    requests = leaveRequestsFiltered,
-                                    onSubmit = onSubmitLeave,
-                                    onApprove = { req -> onDecideLeave(req, "approved", "") },
-                                    onReject = { req, reason -> onDecideLeave(req, "rejected", reason) },
-                                    onUpdate = onUpdateLeave
-                                )
-                                ScreenTab.RECEIPTS -> ReceiptsScreen(
-                                    user = currentUser,
-                                    lang = lang,
-                                    receipts = receiptsFiltered,
-                                    onAddReceipt = onAddReceipt,
-                                    onUpdateReceipt = onUpdateReceipt,
-                                    onDeleteReceipt = onDeleteReceipt,
-                                    onPayReceipt = onPayReceipt,
-                                    year = expenseYear,
-                                    month = expenseMonth,
-                                    onMonthChange = onExpenseMonthChange
-                                )
-                                ScreenTab.WORKSPACES -> WorkspacesScreen(
-                                    user = currentUser,
-                                    lang = lang,
-                                    workspaces = workspaces,
-                                    allUsers = registeredUsers,
-                                    onAddUserToWorkspace = onAddUserToWorkspace,
-                                    onRemoveUserFromWorkspace = onRemoveUserFromWorkspace,
-                                    onApproveUser = onApproveUser,
-                                    onCreateWorkspace = onCreateWorkspace,
-                                    onDeleteWorkspace = onDeleteWorkspace,
-                                    onUpdateWorkspace = onUpdateWorkspace
-                                )
-                                ScreenTab.WORKERS -> WorkersScreen(
-                                    user = currentUser,
-                                    allUsers = registeredUsers,
-                                    workspaces = workspaces,
-                                    lang = lang
-                                )
-                                ScreenTab.TASKS -> TasksScreen(
-                                    user = currentUser,
-                                    lang = lang,
-                                    workspaceUsers = registeredUsers,
-                                    onLogActivity = onLogActivity
-                                )
-                                ScreenTab.SETTINGS -> SettingsScreen(
-                                    user = currentUser,
-                                    currentLanguage = lang,
-                                    onLanguageChange = onLanguageChange,
-                                    onSwitchAccount = onSwitchAccount,
-                                    onDeleteAccount = onDeleteAccount
-                                )
+                        var refreshing by remember { mutableStateOf(false) }
+                        LaunchedEffect(refreshing) {
+                            if (refreshing) {
+                                kotlinx.coroutines.delay(1000)
+                                refreshing = false
+                            }
+                        }
+                        PullToRefreshBox(
+                            isRefreshing = refreshing,
+                            onRefresh = { refreshing = true },
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            AnimatedContent(
+                                targetState = activeTab,
+                                transitionSpec = {
+                                    (fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 12 })
+                                        .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { -it / 12 })
+                                },
+                                label = "tabTransition"
+                            ) { tab ->
+                                when (tab) {
+                                    ScreenTab.DASHBOARD -> DashboardScreen(
+                                        user = currentUser,
+                                        lang = lang,
+                                        activityEvents = activityEvents,
+                                        registeredUsers = registeredUsersFiltered,
+                                        receipts = receiptsFiltered,
+                                        allWorkspaces = workspaces,
+                                        bossReceiptsByWorkspace = bossReceiptsByWorkspace,
+                                        expenseYear = expenseYear,
+                                        expenseMonth = expenseMonth,
+                                        onExpenseMonthChange = onExpenseMonthChange
+                                    )
+                                    ScreenTab.LEAVES -> LeavesScreen(
+                                        user = currentUser,
+                                        lang = lang,
+                                        requests = leaveRequestsFiltered,
+                                        onSubmit = onSubmitLeave,
+                                        onApprove = { req -> onDecideLeave(req, "approved", "") },
+                                        onReject = { req, reason -> onDecideLeave(req, "rejected", reason) },
+                                        onUpdate = onUpdateLeave
+                                    )
+                                    ScreenTab.RECEIPTS -> ReceiptsScreen(
+                                        user = currentUser,
+                                        lang = lang,
+                                        receipts = receiptsFiltered,
+                                        onAddReceipt = onAddReceipt,
+                                        onUpdateReceipt = onUpdateReceipt,
+                                        onDeleteReceipt = onDeleteReceipt,
+                                        onPayReceipt = onPayReceipt,
+                                        year = expenseYear,
+                                        month = expenseMonth,
+                                        onMonthChange = onExpenseMonthChange
+                                    )
+                                    ScreenTab.WORKSPACES -> WorkspacesScreen(
+                                        user = currentUser,
+                                        lang = lang,
+                                        workspaces = workspaces,
+                                        allUsers = registeredUsers,
+                                        onAddUserToWorkspace = onAddUserToWorkspace,
+                                        onRemoveUserFromWorkspace = onRemoveUserFromWorkspace,
+                                        onApproveUser = onApproveUser,
+                                        onCreateWorkspace = onCreateWorkspace,
+                                        onDeleteWorkspace = onDeleteWorkspace,
+                                        onUpdateWorkspace = onUpdateWorkspace
+                                    )
+                                    ScreenTab.WORKERS -> WorkersScreen(
+                                        user = currentUser,
+                                        allUsers = registeredUsers,
+                                        workspaces = workspaces,
+                                        lang = lang
+                                    )
+                                    ScreenTab.TASKS -> TasksScreen(
+                                        user = currentUser,
+                                        lang = lang,
+                                        workspaceUsers = registeredUsersFiltered,
+                                        onLogActivity = onLogActivity
+                                    )
+                                    ScreenTab.SETTINGS -> SettingsScreen(
+                                        user = currentUser,
+                                        currentLanguage = lang,
+                                        onLanguageChange = onLanguageChange,
+                                        onSwitchAccount = onSwitchAccount,
+                                        onDeleteAccount = onDeleteAccount
+                                    )
+                                }
                             }
                         }
                     }

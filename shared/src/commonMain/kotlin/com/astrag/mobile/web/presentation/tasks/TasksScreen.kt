@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,11 +45,16 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.data.TasksRepository
 import com.astrag.mobile.web.data.rememberTasksRepository
 import com.astrag.mobile.web.domain.model.Task
+import com.astrag.mobile.web.domain.model.TaskAssignee
 import com.astrag.mobile.web.domain.model.TaskCategory
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.model.ProgressUpdate
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
+import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
+import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.receipts.rememberReceiptScanner
+import com.astrag.mobile.web.presentation.receipts.rememberCameraLauncher
 
 // ════════════════════════════════════════════════════════════════════════════
 // Yardımcı fonksiyonlar
@@ -86,7 +92,7 @@ internal fun effectiveProgress(t: Task): Int {
     return t.progressPercent.coerceIn(0, 100)
 }
 
-private fun newTaskId(): String = ""
+private fun newTaskId(): String = "${System.currentTimeMillis()}_${(100000..999999).random()}"
 
 // ════════════════════════════════════════════════════════════════════════════
 // TasksScreen — Ana ekran
@@ -201,7 +207,10 @@ fun TasksScreen(
             resolvedTasks
         }
         val base = if (canAssign) source
-        else source.filter { it.assigneeEmail.equals(user.email, ignoreCase = true) }
+        else source.filter { task ->
+            task.assignees.any { it.isActive && it.email.equals(user.email, ignoreCase = true) } ||
+            (task.assignees.none { it.isActive } && task.assigneeEmail.equals(user.email, ignoreCase = true))
+        }
         
         when (activeTab) {
             0    -> base.filter { it.status != "completed" }
@@ -581,6 +590,7 @@ fun TasksScreen(
                                 workspaceId = workspaceId,
                                 categoryId  = task.categoryId,
                                 canAssign   = canAssign,
+                                workspaceUsers = workspaceUsers,
                                 onDelete    = { t ->
                                     repo.deleteTask(workspaceId, t.categoryId, t.id) { _, _ -> }
                                 },
@@ -608,6 +618,7 @@ private fun TaskCard(
     workspaceId : String,
     categoryId  : String,
     canAssign   : Boolean,
+    workspaceUsers: List<User>,
     onDelete    : (Task) -> Unit,
     onSnack     : (String) -> Unit,
     onLogActivity: (String, String, String) -> Unit
@@ -615,12 +626,18 @@ private fun TaskCard(
     val isCompleted = task.status == "completed"
     val isBlocked   = task.status == "blocked"
     val isReview    = task.status == "review"
-    val isAssignee  = task.assigneeEmail.equals(currentUser.email, ignoreCase = true)
-    val canEdit     = !canAssign && isAssignee && !isCompleted && !isBlocked && !isReview
+    val isRevision  = task.status == "revision"
+    // Eski tek atama + yeni çoklu atama kontrolü
+    val isAssignee  = task.assignees.any { it.isActive && it.email.equals(currentUser.email, ignoreCase = true) }
+                   || (task.assignees.none { it.isActive } && task.assigneeEmail.equals(currentUser.email, ignoreCase = true))
+    val canEdit     = !canAssign && isAssignee && !isCompleted && !isBlocked && !isReview && !isRevision
 
-    var showDashboard by remember { mutableStateOf(false) }
-    var showSorun     by remember { mutableStateOf(false) }
-    var showDelete    by remember { mutableStateOf(false) }
+    var showDashboard      by remember { mutableStateOf(false) }
+    var showSorun          by remember { mutableStateOf(false) }
+    var showDelete         by remember { mutableStateOf(false) }
+    var showRevisionDialog by remember { mutableStateOf(false) }
+    var showProgressFeed   by remember { mutableStateOf(false) }
+    var showAddAssigneeDialog by remember { mutableStateOf(false) }
 
     // Inline düzenleme (işçi alanı) - Her seferinde girilen yeni miktar eski miktarın üstüne eklenir
     var editValue by remember(task.id) {
@@ -628,6 +645,29 @@ private fun TaskCard(
     }
     var editNote  by remember(task.id) { mutableStateOf("") }
     var isSaving  by remember { mutableStateOf(false) }
+    var isUploadingCompletion by remember { mutableStateOf(false) }
+
+    // Tamamlama kanıt fotoğrafı yükleme tarayıcısı
+    val completionScanner = rememberCameraLauncher { imagePath ->
+        if (imagePath != null) {
+            isUploadingCompletion = true
+            repo.uploadEvidencePhoto(workspaceId, categoryId, task.id, imagePath, "tamamlanan_görevler") { url, err ->
+                isUploadingCompletion = false
+                if (url != null) {
+                    val updatedWithPhoto = task.copy(
+                        evidencePhotoUrl = url,
+                        resolvedByName   = "",
+                        resolvedByEmail  = "",
+                        resolvedAt       = ""
+                    )
+                    repo.saveTask(workspaceId, categoryId, updatedWithPhoto) { _, _ -> }
+                    onSnack("Tamamlama fotoğrafı yüklendi ✓")
+                } else {
+                    onSnack("Fotoğraf yüklenemedi: $err")
+                }
+            }
+        }
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -728,6 +768,18 @@ private fun TaskCard(
                         )
                     }
                     Text(task.assigneeName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+
+                    if (canAssign && !isCompleted) {
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            text = "➕",
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { showAddAssigneeDialog = true }
+                                .padding(2.dp)
+                        )
+                    }
                 }
             }
 
@@ -752,7 +804,12 @@ private fun TaskCard(
                         value         = editValue,
                         onValueChange = { editValue = it },
                         label         = { Text("Eklenecek Miktar (${task.unit})", fontSize = 11.sp) },
-                        placeholder   = { Text("Mevcut: ${donutFmtCard(task.currentValue)} / Hedef: ${donutFmtCard(task.targetValue)} ${task.unit}") },
+                        placeholder   = {
+                            val myContrib = task.assignees.find {
+                                it.email.equals(currentUser.email, ignoreCase = true)
+                            }?.contributedValue ?: task.currentValue
+                            Text("Katkın: ${donutFmtCard(myContrib)} / Toplam: ${donutFmtCard(task.currentValue)} / Hedef: ${donutFmtCard(task.targetValue)} ${task.unit}")
+                        },
                         singleLine    = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier      = Modifier.fillMaxWidth(),
@@ -771,9 +828,28 @@ private fun TaskCard(
                     Button(
                         onClick = {
                             val addedVal = editValue.replace(',', '.').toDoubleOrNull() ?: 0.0
-                            val newVal = task.currentValue + addedVal
                             val (y, m, d) = currentDate()
                             val today = "$d.$m.$y"
+
+                            // Kendi katkısını güncelle, diğerlerini koru
+                            val updatedAssignees = if (task.assignees.isNotEmpty()) {
+                                val existing = task.assignees.find {
+                                    it.email.equals(currentUser.email, ignoreCase = true)
+                                }
+                                val myNewValue = (existing?.contributedValue ?: 0.0) + addedVal
+                                task.assignees.map { a ->
+                                    if (a.email.equals(currentUser.email, ignoreCase = true))
+                                        a.copy(contributedValue = myNewValue, note = editNote)
+                                    else a
+                                }
+                            } else emptyList()
+
+                            // Toplam = tüm assignee'lerin katkısı (yoksa eski davranış)
+                            val newVal = if (updatedAssignees.isNotEmpty())
+                                updatedAssignees.sumOf { it.contributedValue }
+                            else
+                                task.currentValue + addedVal
+
                             val newStatus = when {
                                 newVal >= task.targetValue -> "review"
                                 newVal > 0.0              -> "in_progress"
@@ -783,6 +859,7 @@ private fun TaskCard(
                                 currentValue = newVal,
                                 status       = newStatus,
                                 note         = editNote,
+                                assignees    = updatedAssignees,
                                 startedAt    = if (task.startedAt.isBlank() && newVal > 0.0) today else task.startedAt
                             )
                             isSaving = true
@@ -805,28 +882,145 @@ private fun TaskCard(
                     }
                 } else {
                     // Yönetici/diğer → sadece okunur ilerleme çubuğu
-                    Row(
-                        modifier              = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text  = "📊 ${donutFmtCard(task.currentValue)} / ${donutFmtCard(task.targetValue)} ${task.unit}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // Toplam ilerleme çubuğu
+                        Row(
+                            modifier              = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text  = "📊 Toplam: ${donutFmtCard(task.currentValue)} / ${donutFmtCard(task.targetValue)} ${task.unit}",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text       = "%${effectiveProgress(task)}",
+                                fontSize   = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color      = if (isCompleted) Color(0xFF4CAF50) else MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress       = effectiveProgress(task) / 100f,
+                            modifier       = Modifier.fillMaxWidth().padding(top = 2.dp).clip(RoundedCornerShape(3.dp)),
+                            color          = if (isCompleted) Color(0xFF4CAF50) else MaterialTheme.colorScheme.primary,
+                            trackColor     = MaterialTheme.colorScheme.surfaceVariant
                         )
-                        Text(
-                            text       = "%${effectiveProgress(task)}",
-                            fontSize   = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color      = if (isCompleted) Color(0xFF4CAF50) else MaterialTheme.colorScheme.primary
-                        )
+                        // Kişi bazlı katkı dökümü (çoklu atama varsa)
+                        if (task.assignees.size > 1) {
+                            Spacer(Modifier.height(4.dp))
+                            val activeCount = task.assignees.count { it.isActive }
+                            task.assignees.forEach { a ->
+                                val myContrib = a.contributedValue
+                                val pct = if (task.targetValue > 0.0)
+                                    (myContrib / task.targetValue * 100).toInt().coerceIn(0, 100)
+                                else 0
+                                val isMe = a.email.equals(currentUser.email, ignoreCase = true)
+                                val isActive = a.isActive
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            if (isMe && isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
+                                            else Color.Transparent,
+                                            RoundedCornerShape(4.dp)
+                                        )
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                                                else Color.LightGray.copy(alpha = 0.5f)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            a.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                                            fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                            color = if (isActive) MaterialTheme.colorScheme.primary else Color.Gray
+                                        )
+                                    }
+                                    val displayName = remember(a.name, isMe, isActive) {
+                                        val first = a.name.split(" ").firstOrNull() ?: a.name
+                                        val suffix = when {
+                                            isMe && isActive -> " (Sen)"
+                                            isMe && !isActive -> " (Sen/Ayrıldı)"
+                                            !isActive -> " (Ayrıldı)"
+                                            else -> ""
+                                        }
+                                        "$first$suffix"
+                                    }
+                                    Text(
+                                        text = displayName,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isMe && isActive) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isActive) MaterialTheme.colorScheme.onSurface else Color.Gray,
+                                        style = if (isActive) androidx.compose.ui.text.TextStyle.Default else androidx.compose.ui.text.TextStyle(
+                                            textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = "${donutFmtCard(myContrib)} ${task.unit}",
+                                        fontSize = 11.sp,
+                                        color = if (isActive) MaterialTheme.colorScheme.onSurfaceVariant else Color.Gray
+                                    )
+                                    Text(
+                                        text = "%$pct",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isActive) MaterialTheme.colorScheme.primary else Color.Gray
+                                    )
+                                    
+                                    // Yetkili kişi aktif çalışanı görevden çıkarabilir (en az 1 aktif çalışan kalmak şartıyla)
+                                    if (canAssign && isActive && activeCount > 1) {
+                                        IconButton(
+                                            onClick = {
+                                                val updatedAssignees = task.assignees.map {
+                                                    if (it.email.equals(a.email, ignoreCase = true)) {
+                                                        it.copy(isActive = false)
+                                                    } else it
+                                                }
+                                                val firstAssignee = updatedAssignees.firstOrNull { it.isActive } ?: return@IconButton
+                                                val updatedAssigneeName = if (updatedAssignees.count { it.isActive } > 1) {
+                                                    val firstName = firstAssignee.name.split(" ").firstOrNull() ?: firstAssignee.name
+                                                    "$firstName + ${updatedAssignees.count { it.isActive } - 1} kişi"
+                                                } else {
+                                                    firstAssignee.name
+                                                }
+                                                val updatedTask = task.copy(
+                                                    assignees = updatedAssignees,
+                                                    assigneeEmail = firstAssignee.email,
+                                                    assigneeName = updatedAssigneeName
+                                                )
+                                                repo.saveTask(workspaceId, categoryId, updatedTask) { success, msg ->
+                                                    if (success) {
+                                                        onLogActivity("task_assignee_removed", "${currentUser.name} '${task.title}' görevinden ${a.name} çalışanını çıkardı", currentUser.email)
+                                                        onSnack("Çalışan görevden çıkarıldı.")
+                                                    } else {
+                                                        onSnack(msg ?: "Hata oluştu.")
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Görevden Çıkar",
+                                                tint = Color(0xFFD32F2F),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    LinearProgressIndicator(
-                        progress       = effectiveProgress(task) / 100f,
-                        modifier       = Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(3.dp)),
-                        color          = if (isCompleted) Color(0xFF4CAF50) else MaterialTheme.colorScheme.primary,
-                        trackColor     = MaterialTheme.colorScheme.surfaceVariant
-                    )
                 }
             } else if (canEdit) {
                 // Sayısal olmayan görevde işçi not girebilir
@@ -875,10 +1069,75 @@ private fun TaskCard(
                 Text("💬 ${task.note}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
+            // ── Revize durumu: işçi yetkili notunu görür ve düzeltme gönderir ────────
+            if (isRevision && isAssignee) {
+                Spacer(Modifier.height(8.dp))
+                RevisionFixPanel(
+                    task        = task,
+                    repo        = repo,
+                    workspaceId = workspaceId,
+                    categoryId  = categoryId,
+                    onSnack     = onSnack
+                )
+            }
+
+            // ── Onay beklerken işçi tamamlama fotoğrafı yükleyebilsin ────────
+            if (task.status == "review" && isAssignee) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (task.evidencePhotoUrl.isNotBlank()) {
+                        Text(
+                            text = "✅ Tamamlama fotoğrafı eklendi",
+                            fontSize = 12.sp,
+                            color = Color(0xFF2E7D32),
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Text(
+                            text = "📷 Tamamlama kanıtı ekleyebilirsiniz",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Button(
+                        onClick = { completionScanner() },
+                        enabled = !isUploadingCompletion,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565C0)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        if (isUploadingCompletion) {
+                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                        } else {
+                            Text(
+                                text = if (task.evidencePhotoUrl.isNotBlank()) "📸 Değiştir" else "📸 Fotoğraf Ekle",
+                                fontSize = 12.sp,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+                // Fotoğraf önizlemesi (assignee)
+                if (task.evidencePhotoUrl.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    EvidencePhotoPreview(url = task.evidencePhotoUrl, label = "Tamamlama Fotoğrafı")
+                }
+            }
+
             val isCreator = currentUser.email.equals(task.creatorEmail, ignoreCase = true)
             val canApprove = isCreator || currentUser.role == "boss" || currentUser.role == "manager" || currentUser.role == "engineer"
             if (task.status == "review" && canApprove) {
                 Spacer(Modifier.height(10.dp))
+                // Fotoğraf varsa onaylayıcıya göster
+                if (task.evidencePhotoUrl.isNotBlank()) {
+                    EvidencePhotoPreview(url = task.evidencePhotoUrl, label = "📸 İşçinin Tamamlama Fotoğrafı")
+                    Spacer(Modifier.height(8.dp))
+                }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors   = CardDefaults.cardColors(
@@ -916,10 +1175,7 @@ private fun TaskCard(
                                 Text(Localization.t("Onayla", lang), fontSize = 12.sp, color = Color.White)
                             }
                             OutlinedButton(
-                                onClick = {
-                                     val updated = task.copy(status = "in_progress")
-                                     repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
-                                },
+                                onClick = { showRevisionDialog = true },
                                 modifier       = Modifier.weight(1f),
                                 colors         = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFC62828)),
                                 border         = BorderStroke(1.dp, Color(0xFFC62828)),
@@ -999,10 +1255,10 @@ private fun TaskCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // ── İki buton: Dashboard + Sorun ──────────────────────────────
+            // ── Üç buton: Dashboard + Günlük + Sorun ──────────────────────────────
             Row(
                 modifier              = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedButton(
                     onClick        = { showDashboard = true },
@@ -1010,7 +1266,16 @@ private fun TaskCard(
                     shape          = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(vertical = 6.dp)
                 ) {
-                    Text("📊 Dashboard", fontSize = 12.sp)
+                    Text("📊", fontSize = 14.sp)
+                }
+                Button(
+                    onClick        = { showProgressFeed = true },
+                    modifier       = Modifier.weight(2.5f),
+                    shape          = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(vertical = 6.dp),
+                    colors         = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Text("💬 Konuşma", fontSize = 12.sp, color = Color.White)
                 }
                 Button(
                     onClick  = { showSorun = true },
@@ -1025,7 +1290,7 @@ private fun TaskCard(
                     )
                 ) {
                     Text(
-                        text  = if (task.status == "blocked" || task.blockedReason.isNotBlank()) "⚠️ Sorun Var" else "⚠️ Sorun",
+                        text  = if (task.status == "blocked" || task.blockedReason.isNotBlank()) "⚠️ Sorun" else "⚠️",
                         fontSize = 12.sp,
                         color = Color.White
                     )
@@ -1037,6 +1302,18 @@ private fun TaskCard(
     // ── Dialoglar ──────────────────────────────────────────────────────────
     if (showDashboard) {
         TaskDashboardDialog(task = task, lang = lang, onDismiss = { showDashboard = false })
+    }
+
+    if (showProgressFeed) {
+        ProgressFeedDialog(
+            task        = task,
+            currentUser = currentUser,
+            repo        = repo,
+            workspaceId = workspaceId,
+            categoryId  = categoryId,
+            workspaceUsers = workspaceUsers,
+            onDismiss   = { showProgressFeed = false }
+        )
     }
 
     if (showSorun) {
@@ -1069,6 +1346,198 @@ private fun TaskCard(
             }
         )
     }
+
+    if (showRevisionDialog) {
+        RevisionNoteDialog(
+            taskTitle   = task.title,
+            onConfirm   = { note ->
+                val updated = task.copy(
+                    status       = "revision",
+                    revisionNote = note,
+                    evidencePhotoUrl = "" // Eski tamamlama fotoğrafını temizle
+                )
+                // Eski tamamlana fotoğrafı Storage'dan sil
+                if (task.evidencePhotoUrl.isNotBlank()) {
+                    repo.deleteEvidencePhoto(workspaceId, categoryId, task.id, "tamamlanan_görevler") { _, _ -> }
+                }
+                repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                showRevisionDialog = false
+            },
+            onDismiss = { showRevisionDialog = false }
+        )
+    }
+
+    if (showAddAssigneeDialog) {
+        AddAssigneeDialog(
+            task = task,
+            workspaceUsers = workspaceUsers,
+            workspaceId = workspaceId,
+            onAdd = { u ->
+                val firstAssignee = if (task.assignees.isNotEmpty()) {
+                    task.assignees.first()
+                } else {
+                    TaskAssignee(
+                        email = task.assigneeEmail,
+                        name = task.assigneeName,
+                        contributedValue = task.currentValue,
+                        note = task.note
+                    )
+                }
+
+                val updatedAssignees = if (task.assignees.isNotEmpty()) {
+                    task.assignees.toMutableList().apply {
+                        add(TaskAssignee(email = u.email, name = "${u.name} ${u.surname}"))
+                    }
+                } else {
+                    listOf(
+                        firstAssignee,
+                        TaskAssignee(email = u.email, name = "${u.name} ${u.surname}")
+                    )
+                }
+
+                val updatedAssigneeName = if (updatedAssignees.size > 1) {
+                    val firstName = firstAssignee.name.split(" ").firstOrNull() ?: firstAssignee.name
+                    "$firstName + ${updatedAssignees.size - 1} kişi"
+                } else {
+                    firstAssignee.name
+                }
+
+                val updatedTask = task.copy(
+                    assignees = updatedAssignees,
+                    assigneeName = updatedAssigneeName,
+                    assigneeEmail = firstAssignee.email
+                )
+
+                repo.saveTask(workspaceId, categoryId, updatedTask) { ok, err ->
+                    if (ok) {
+                        onLogActivity("task_assignee_added", "${currentUser.name} '${task.title}' görevine ${u.name} ${u.surname} çalışanını ekledi", currentUser.email)
+                        showAddAssigneeDialog = false
+                    } else {
+                        onSnack("Hata: $err")
+                    }
+                }
+            },
+            onDismiss = { showAddAssigneeDialog = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddAssigneeDialog(
+    task: Task,
+    workspaceUsers: List<User>,
+    workspaceId: String,
+    onAdd: (User) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    
+    val assignedEmails = remember(task.assignees, task.assigneeEmail) {
+        if (task.assignees.isNotEmpty()) {
+            task.assignees.map { it.email.lowercase() }.toSet()
+        } else {
+            setOf(task.assigneeEmail.lowercase())
+        }
+    }
+    
+    val eligibleUsers = remember(workspaceUsers, assignedEmails, searchQuery, workspaceId) {
+        workspaceUsers.filter { user ->
+            user.email.lowercase() !in assignedEmails &&
+            user.approvedWorkspaceIds.split(",").contains(workspaceId) &&
+            (user.role == "worker" || user.role == "foreman" || user.role == "engineer") &&
+            ("${user.name} ${user.surname}".contains(searchQuery, ignoreCase = true) ||
+             user.email.contains(searchQuery, ignoreCase = true))
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Göreve Çalışan Ekle", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("İsim veya E-posta ara...", fontSize = 13.sp) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = Color.LightGray
+                    )
+                )
+                
+                if (eligibleUsers.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Eklenebilecek çalışan bulunamadı.", fontSize = 12.sp, color = Color.Gray)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(eligibleUsers) { u ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onAdd(u) }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = u.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${u.name} ${u.surname}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(u.email, fontSize = 11.sp, color = Color.Gray)
+                                }
+                                Text(
+                                    text = when(u.role) {
+                                        "worker" -> "İşçi"
+                                        "foreman" -> "Formen"
+                                        "engineer" -> "Müh."
+                                        else -> u.role
+                                    },
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Kapat", fontWeight = FontWeight.Bold)
+            }
+        },
+        containerColor = Color.White
+    )
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1159,11 +1628,11 @@ private fun TaskSorunDialog(
     var isUploading   by remember { mutableStateOf(false) }
     var zoomUrl       by remember { mutableStateOf<String?>(null) }
 
-    // Kamera / galeri tarayıcısı (fiş tarafındaki hazır altyapı)
-    val scanner = rememberReceiptScanner { result ->
-        if (result?.imagePath != null) {
+    // Kamera / galeri tarayıcısı (fotoğraf kaydetmek için)
+    val scanner = rememberCameraLauncher { imagePath ->
+        if (imagePath != null) {
             isUploading = true
-            repo.uploadEvidencePhoto(workspaceId, categoryId, task.id, result.imagePath!!, "sorunlar") { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, categoryId, task.id, imagePath, "sorunlar") { url, err ->
                 isUploading = false
                 if (url != null) {
                     photoUrl = url
@@ -1438,21 +1907,21 @@ private fun CreateTaskDialog(
     onDismiss          : () -> Unit,
     onSave             : (Task, String) -> Unit
 ) {
-    var title       by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var catId       by remember { mutableStateOf(selectedCategoryId) }
-    var assignee    by remember { mutableStateOf<User?>(null) }
-    var priority    by remember { mutableStateOf("medium") }
-    var deadline    by remember { mutableStateOf("") }
-    var isNumerical by remember { mutableStateOf(false) }
-    var targetStr   by remember { mutableStateOf("") }
-    var unit        by remember { mutableStateOf("") }
+    var title          by remember { mutableStateOf("") }
+    var description    by remember { mutableStateOf("") }
+    var catId          by remember { mutableStateOf(selectedCategoryId) }
+    var selectedUsers  by remember { mutableStateOf(setOf<User>()) }  // Çoklu seçim
+    var priority       by remember { mutableStateOf("medium") }
+    var deadline       by remember { mutableStateOf("") }
+    var isNumerical    by remember { mutableStateOf(false) }
+    var targetStr      by remember { mutableStateOf("") }
+    var unit           by remember { mutableStateOf("") }
     var assigneeSearch by remember { mutableStateOf("") }
 
     val assignableUsers = remember(workspaceUsers, currentUser) {
         workspaceUsers.filter {
             it.role != "boss" &&
-                    it.workspaceStatus == "approved" &&
+                    it.approvedWorkspaceIds.split(",").contains(currentUser.workspaceId) &&
                     !it.email.equals(currentUser.email, ignoreCase = true)
         }
     }
@@ -1559,8 +2028,29 @@ private fun CreateTaskDialog(
                     }
                 }
 
-                // Çalışan seçimi
+                // Çalışan seçimi (checkbox + arama)
                 Text(Localization.t("Görevi Ver", lang), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+
+                // Seçilen kişileri chip olarak göster
+                if (selectedUsers.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(selectedUsers.toList(), key = { it.email }) { u ->
+                            InputChip(
+                                selected = true,
+                                onClick  = { selectedUsers = selectedUsers - u },
+                                label    = { Text("${u.name} ${u.surname}", fontSize = 11.sp) },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Çıkar",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                },
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value         = assigneeSearch,
                     onValueChange = { assigneeSearch = it },
@@ -1576,18 +2066,21 @@ private fun CreateTaskDialog(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     filteredUsers.forEach { u ->
-                        val isSelected = assignee?.email == u.email
+                        val isSelected = selectedUsers.any { it.email == u.email }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else Color.Transparent)
-                                .clickable { assignee = if (isSelected) null else u }
+                                .clickable {
+                                    selectedUsers = if (isSelected) selectedUsers.filter { it.email != u.email }.toSet()
+                                    else selectedUsers + u
+                                }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     "${u.name} ${u.surname}",
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
@@ -1595,9 +2088,13 @@ private fun CreateTaskDialog(
                                 )
                                 Text(u.email, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (isSelected) {
-                                Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            }
+                            Checkbox(
+                                checked        = isSelected,
+                                onCheckedChange = {
+                                    selectedUsers = if (isSelected) selectedUsers.filter { it.email != u.email }.toSet()
+                                    else selectedUsers + u
+                                }
+                            )
                         }
                     }
                 }
@@ -1608,16 +2105,25 @@ private fun CreateTaskDialog(
                 TextButton(onClick = onDismiss) { Text(Localization.t("İptal", lang)) }
                 Button(
                     onClick  = {
-                        val a = assignee ?: return@Button
-                        if (title.isBlank() || catId.isBlank()) return@Button
+                        if (title.isBlank() || catId.isBlank() || selectedUsers.isEmpty()) return@Button
+                        val firstUser = selectedUsers.first()
+                        val assigneeList = selectedUsers.map { u ->
+                            TaskAssignee(
+                                email = u.email,
+                                name  = "${u.name} ${u.surname}".trim(),
+                                contributedValue = 0.0,
+                                note  = ""
+                            )
+                        }
                         val task = Task(
                             id            = newTaskId(),
                             title         = title.trim(),
                             categoryId    = catId,
                             category      = categories.firstOrNull { it.id == catId }?.name ?: "",
                             description   = description.trim(),
-                            assigneeEmail = a.email,
-                            assigneeName  = "${a.name} ${a.surname}".trim(),
+                            assigneeEmail = firstUser.email,
+                            assigneeName  = "${firstUser.name} ${firstUser.surname}".trim(),
+                            assignees     = assigneeList,
                             priority      = priority,
                             status        = "pending",
                             deadline      = deadline.trim(),
@@ -1629,7 +2135,7 @@ private fun CreateTaskDialog(
                         )
                         onSave(task, catId)
                     },
-                    enabled = title.isNotBlank() && catId.isNotBlank() && assignee != null
+                    enabled = title.isNotBlank() && catId.isNotBlank() && selectedUsers.isNotEmpty()
                 ) { Text(Localization.t("Kaydet", lang)) }
             }
         }
@@ -1740,3 +2246,543 @@ fun ZoomableImageDialog(
         }
     }
 }
+
+@Composable
+private fun EvidencePhotoPreview(url: String, label: String) {
+    var showZoom by remember { mutableStateOf(false) }
+
+    Column {
+        Text(
+            text     = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color    = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(160.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable { showZoom = true },
+            contentAlignment = Alignment.Center
+        ) {
+            TaskNetworkImage(
+                url      = url,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+            // Büyüt ikonu
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
+            ) {
+                Text("🔍 Büyüt", fontSize = 10.sp, color = Color.White)
+            }
+        }
+    }
+
+    if (showZoom) {
+        ZoomableImageDialog(url = url, onDismiss = { showZoom = false })
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// RevisionNoteDialog — Yetkili revize nedeni girer
+// ════════════════════════════════════════════════════════════════════════════
+@Composable
+private fun RevisionNoteDialog(
+    taskTitle : String,
+    onConfirm : (String) -> Unit,
+    onDismiss : () -> Unit
+) {
+    var note by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("↩ Revize İste", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text     = "\"$taskTitle\" görevi için revize açıklaması girin:",
+                    fontSize = 13.sp,
+                    color    = MaterialTheme.colorScheme.onSurface
+                )
+                OutlinedTextField(
+                    value         = note,
+                    onValueChange = { note = it },
+                    label         = { Text("Ne düzeltilmeli?", fontSize = 12.sp) },
+                    placeholder   = { Text("Örn: Ölçüler yanlış, lütfen tekrar kontrol edin.", fontSize = 12.sp) },
+                    minLines      = 3,
+                    maxLines      = 5,
+                    modifier      = Modifier.fillMaxWidth(),
+                    textStyle     = androidx.compose.ui.text.TextStyle(fontSize = 13.sp)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick  = { if (note.isNotBlank()) onConfirm(note) },
+                enabled  = note.isNotBlank(),
+                colors   = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))
+            ) {
+                Text("Revize Gönder", color = Color.White, fontSize = 13.sp)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("İptal") }
+        }
+    )
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// RevisionFixPanel — İşçi revize notunu görür ve düzeltme gönderir
+// ════════════════════════════════════════════════════════════════════════════
+@Composable
+private fun RevisionFixPanel(
+    task        : Task,
+    repo        : TasksRepository,
+    workspaceId : String,
+    categoryId  : String,
+    onSnack     : (String) -> Unit
+) {
+    var fixNote      by remember(task.id) { mutableStateOf("") }
+    var isUploading  by remember { mutableStateOf(false) }
+    var isSending    by remember { mutableStateOf(false) }
+
+    val revisionScanner = rememberCameraLauncher { imagePath ->
+        if (imagePath != null) {
+            isUploading = true
+            // Eski tamamlanan fotoğrafı sil (varsa)
+            if (task.evidencePhotoUrl.isNotBlank()) {
+                repo.deleteEvidencePhoto(workspaceId, categoryId, task.id, "tamamlanan_görevler") { _, _ -> }
+            }
+            // Yeni fotoğrafı yükle
+            repo.uploadEvidencePhoto(workspaceId, categoryId, task.id, imagePath, "tamamlanan_görevler") { url, err ->
+                isUploading = false
+                if (url != null) {
+                    val updated = task.copy(
+                        evidencePhotoUrl = url,
+                        status           = "review",
+                        revisionNote     = "",
+                        note             = fixNote
+                    )
+                    repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                    onSnack("Revize düzeltmesi gönderildi ✓")
+                } else {
+                    onSnack("Fotoğraf yüklenemedi: $err")
+                }
+            }
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors   = CardDefaults.cardColors(
+            containerColor = Color(0xFFFFF8E1)
+        ),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Yetkili notu
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("↩", fontSize = 16.sp)
+                Column {
+                    Text(
+                        text       = "Revize İstendi",
+                        fontSize   = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color      = Color(0xFFC62828)
+                    )
+                    if (task.revisionNote.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text     = task.revisionNote,
+                            fontSize = 12.sp,
+                            color    = Color(0xFF5D4037)
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = Color(0xFFFFCC02).copy(alpha = 0.5f))
+
+            // Düzeltme notu
+            OutlinedTextField(
+                value         = fixNote,
+                onValueChange = { fixNote = it },
+                label         = { Text("Düzeltme Açıklaması", fontSize = 11.sp) },
+                placeholder   = { Text("Ne yaptığınızı açıklayın...", fontSize = 11.sp) },
+                singleLine    = true,
+                modifier      = Modifier.fillMaxWidth(),
+                textStyle     = androidx.compose.ui.text.TextStyle(fontSize = 13.sp)
+            )
+
+            // Fotoğraf + Gönder butonları
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Fotoğraflı gönder
+                OutlinedButton(
+                    onClick  = { revisionScanner() },
+                    enabled  = !isUploading && !isSending,
+                    modifier = Modifier.weight(1f),
+                    shape    = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(vertical = 6.dp)
+                ) {
+                    if (isUploading) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("📸 Fotoğrafla Gönder", fontSize = 12.sp)
+                    }
+                }
+                // Sadece notla gönder
+                Button(
+                    onClick = {
+                        isSending = true
+                        val updated = task.copy(
+                            status       = "review",
+                            revisionNote = "",
+                            note         = fixNote
+                        )
+                        repo.saveTask(workspaceId, categoryId, updated) { ok, _ ->
+                            isSending = false
+                            if (ok) onSnack("Düzeltme gönderildi ✓")
+                        }
+                    },
+                    enabled  = !isUploading && !isSending,
+                    modifier = Modifier.weight(1f),
+                    colors   = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565C0)),
+                    shape    = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(vertical = 6.dp)
+                ) {
+                    if (isSending) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                    } else {
+                        Text("✓ Gönder", fontSize = 12.sp, color = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// ProgressFeedDialog — İlerleme günlüğü (WhatsApp tarzı mesajlaşma hattı)
+// ════════════════════════════════════════════════════════════════════════════
+@Composable
+private fun ProgressFeedDialog(
+    task: Task,
+    currentUser: User,
+    repo: TasksRepository,
+    workspaceId: String,
+    categoryId: String,
+    workspaceUsers: List<User>,
+    onDismiss: () -> Unit
+) {
+    var messageText by remember { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
+    var isUploadingPhoto by remember { mutableStateOf(false) }
+
+    var updates by remember { mutableStateOf<List<ProgressUpdate>>(emptyList()) }
+    var isZoomedUrl by remember { mutableStateOf<String?>(null) }
+
+    // Gerçek zamanlı güncellemeleri dinle
+    LaunchedEffect(task.id) {
+        repo.observeProgressUpdates(workspaceId, categoryId, task.id) { list ->
+            updates = list
+        }
+    }
+
+    val progressScanner = rememberCameraLauncher { imagePath ->
+        if (imagePath != null) {
+            isSending = true
+            isUploadingPhoto = true
+            repo.uploadProgressPhoto(workspaceId, categoryId, task.id, imagePath) { url, err ->
+                isUploadingPhoto = false
+                if (url != null) {
+                    val newMsg = ProgressUpdate(
+                        id = newTaskId(),
+                        authorEmail = currentUser.email,
+                        authorName = "${currentUser.name} ${currentUser.surname}".trim(),
+                        text = "",
+                        photoUrl = url,
+                        timestamp = nowMillis()
+                    )
+                    repo.addProgressUpdate(workspaceId, categoryId, task.id, newMsg) { ok, _ ->
+                        isSending = false
+                    }
+                } else {
+                    isSending = false
+                }
+            }
+        }
+    }
+
+    val listState = rememberLazyListState()
+
+    // Yeni mesaj geldiğinde en alta kaydır
+    LaunchedEffect(updates.size) {
+        if (updates.isNotEmpty()) {
+            listState.animateScrollToItem(updates.size - 1)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = Color(0xFFECE5DD) // WhatsApp benzeri yumuşak arka plan
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Üst Başlık (Header)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = task.title,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Görev Konuşması (Fotoğraf & Mesajlar)",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Kapat",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+
+                // Mesaj Akışı (Chat Feed)
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (updates.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.7f)),
+                                    shape = RoundedCornerShape(20.dp)
+                                ) {
+                                    Text(
+                                        text = "Henüz bir mesaj veya fotoğraf gönderilmedi.",
+                                        fontSize = 12.sp,
+                                        color = Color.DarkGray,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        items(updates, key = { it.id }) { msg ->
+                            val isMe = msg.authorEmail.equals(currentUser.email, ignoreCase = true)
+                            val bubbleColor = if (isMe) Color(0xFFE2F9C3) else Color.White
+                            val alignment = if (isMe) Alignment.End else Alignment.Start
+
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = alignment
+                            ) {
+                                Card(
+                                    shape = RoundedCornerShape(
+                                        topStart = 8.dp,
+                                        topEnd = 8.dp,
+                                        bottomStart = if (isMe) 8.dp else 0.dp,
+                                        bottomEnd = if (isMe) 0.dp else 8.dp
+                                    ),
+                                    colors = CardDefaults.cardColors(containerColor = bubbleColor),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                    modifier = Modifier.widthIn(max = 280.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(8.dp)) {
+                                        val senderUser = workspaceUsers.find { it.email.equals(msg.authorEmail, ignoreCase = true) }
+                                        val roleLabel = when (senderUser?.role) {
+                                            "boss" -> "Müdür"
+                                            "manager" -> "Yönetici"
+                                            "hr" -> "İK"
+                                            "engineer" -> "Mühendis"
+                                            "foreman" -> "Formen"
+                                            "worker" -> "İşçi"
+                                            else -> ""
+                                        }
+                                        val authorText = if (isMe) "Sen" else msg.authorName
+                                        val authorWithRole = if (roleLabel.isNotBlank()) "$authorText ($roleLabel)" else authorText
+
+                                        Text(
+                                            text = authorWithRole,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isMe) Color(0xFF388E3C) else Color(0xFF0288D1)
+                                        )
+
+                                        if (msg.photoUrl.isNotBlank()) {
+                                            Spacer(Modifier.height(4.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(160.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable { isZoomedUrl = msg.photoUrl }
+                                            ) {
+                                                TaskNetworkImage(
+                                                    url = msg.photoUrl,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .padding(4.dp)
+                                                        .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text("🔍 Büyüt", fontSize = 8.sp, color = Color.White)
+                                                }
+                                            }
+                                        }
+
+                                        if (msg.text.isNotBlank()) {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = msg.text,
+                                                fontSize = 13.sp,
+                                                color = Color.Black
+                                            )
+                                        }
+
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = formatTimestamp(msg.timestamp),
+                                            fontSize = 9.sp,
+                                            color = Color.Gray,
+                                            modifier = Modifier.align(Alignment.End)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Fotoğraf Ekleme Önizlemesi kaldırıldı (otomatik anında gönderiliyor)
+
+                // Mesaj/Fotoğraf Yazma Alanı (Input Bar)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.White)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (isUploadingPhoto) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp).padding(horizontal = 4.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        IconButton(
+                            onClick = { progressScanner() },
+                            enabled = !isSending
+                        ) {
+                            Text(
+                                text = "📷",
+                                fontSize = 20.sp
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = messageText,
+                        onValueChange = { messageText = it },
+                        placeholder = { Text("Mesaj yazın...", fontSize = 13.sp) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = false,
+                        maxLines = 3,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = Color.LightGray
+                        )
+                    )
+
+                    TextButton(
+                        onClick = {
+                            val txt = messageText.trim()
+                            if (txt.isBlank()) return@TextButton
+
+                            isSending = true
+                            val newMsg = ProgressUpdate(
+                                id = newTaskId(),
+                                authorEmail = currentUser.email,
+                                authorName = "${currentUser.name} ${currentUser.surname}".trim(),
+                                text = txt,
+                                photoUrl = "",
+                                timestamp = nowMillis()
+                            )
+                            repo.addProgressUpdate(workspaceId, categoryId, task.id, newMsg) { ok, _ ->
+                                isSending = false
+                                if (ok) {
+                                    messageText = ""
+                                }
+                            }
+                        },
+                        enabled = messageText.isNotBlank() && !isSending && !isUploadingPhoto
+                    ) {
+                        if (isSending) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(
+                                text = "Gönder",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (isZoomedUrl != null) {
+        ZoomableImageDialog(url = isZoomedUrl!!, onDismiss = { isZoomedUrl = null })
+    }
+}
+
