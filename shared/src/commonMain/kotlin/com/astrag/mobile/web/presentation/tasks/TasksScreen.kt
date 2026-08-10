@@ -130,6 +130,10 @@ fun TasksScreen(
     LaunchedEffect(workspaceId) {
         repo.observeCategories(workspaceId) { cats: List<TaskCategory> ->
             categories = cats
+            // İlk yüklemede seçili kategori yoksa ilkini otomatik seç
+            if (selectedCategoryId == "all" && cats.isNotEmpty()) {
+                selectedCategoryId = cats.first().id
+            }
         }
     }
 
@@ -325,7 +329,7 @@ fun TasksScreen(
 
                     if (canAssign) {
                         OutlinedButton(
-                            onClick        = { showAddCategory = true },
+                            onClick        = { showCategoryDropdown = false; showAddCategory = true },
                             shape          = RoundedCornerShape(8.dp),
                             modifier       = Modifier.height(38.dp).width(130.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
@@ -340,7 +344,7 @@ fun TasksScreen(
                 // Right group: Görev Ver
                 if (canAssign) {
                     Button(
-                        onClick        = { showCreateTask = true },
+                        onClick        = { showCategoryDropdown = false; showCreateTask = true },
                         shape          = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier       = Modifier.height(38.dp).width(110.dp)
