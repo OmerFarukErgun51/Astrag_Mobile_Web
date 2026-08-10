@@ -964,6 +964,7 @@ private fun TaskCard(
                                     if (!ok) onSnack("Hata: $err")
                                     else {
                                         onLogActivity("task_resolved", "${currentUser.name} '${task.title}' görevindeki sorunu çözdü", currentUser.email)
+                                        repo.deleteEvidencePhoto(workspaceId, categoryId, task.id, "sorunlar") { _, _ -> }
                                     }
                                 }
                             },
@@ -1156,7 +1157,7 @@ private fun TaskSorunDialog(
     val scanner = rememberReceiptScanner { result ->
         if (result?.imagePath != null) {
             isUploading = true
-            repo.uploadEvidencePhoto(workspaceId, categoryId, task.id, result.imagePath!!) { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, categoryId, task.id, result.imagePath!!, "sorunlar") { url, err ->
                 isUploading = false
                 if (url != null) {
                     photoUrl = url

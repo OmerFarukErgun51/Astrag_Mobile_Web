@@ -33,7 +33,15 @@ class TasksRepository(
         categoryId: String,
         taskId: String,
         localPath: String,
+        subfolder: String, // "sorunlar" veya "tamamlanan_görevler"
         onDone: (url: String?, error: String?) -> Unit
+    ) -> Unit,
+    val deleteEvidencePhoto: (
+        workspaceId: String,
+        categoryId: String,
+        taskId: String,
+        subfolder: String, // "sorunlar" veya "tamamlanan_görevler"
+        onDone: (Boolean, String?) -> Unit
     ) -> Unit
 )
 

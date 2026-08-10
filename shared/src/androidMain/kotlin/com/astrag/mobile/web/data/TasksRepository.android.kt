@@ -301,7 +301,7 @@ actual fun rememberTasksRepository(): TasksRepository {
             },
 
             // ── Kanıt fotoğrafı yükle ───────────────────────────────────────
-            uploadEvidencePhoto = { workspaceId, categoryId, taskId, localPath, onDone ->
+            uploadEvidencePhoto = { workspaceId, categoryId, taskId, localPath, subfolder, onDone ->
                 val file = File(localPath)
                 if (!file.exists()) {
                     onDone(null, "Fotoğraf dosyası bulunamadı: $localPath")
@@ -311,7 +311,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                 // Fotoğraf boyutunu sıkıştır (200-300 kb aralığına çekmek için)
                 val compressedBytes = compressImageToBytes(localPath) ?: file.readBytes()
                 val storageRef = FirebaseStorage.getInstance().reference
-                    .child("$SANTIYELER/$workspaceId/$GOREV_KANITI/$categoryId/$taskId.jpg")
+                    .child("$SANTIYELER/$workspaceId/$GOREV_KANITI/$subfolder/$categoryId/$taskId.jpg")
 
                 storageRef.putBytes(compressedBytes)
                     .addOnSuccessListener {
@@ -320,6 +320,15 @@ actual fun rememberTasksRepository(): TasksRepository {
                             .addOnFailureListener { e -> onDone(null, e.message) }
                     }
                     .addOnFailureListener { e -> onDone(null, e.message) }
+            },
+
+            // ── Kanıt fotoğrafı sil ──────────────────────────────────────────
+            deleteEvidencePhoto = { workspaceId, categoryId, taskId, subfolder, onDone ->
+                val storageRef = FirebaseStorage.getInstance().reference
+                    .child("$SANTIYELER/$workspaceId/$GOREV_KANITI/$subfolder/$categoryId/$taskId.jpg")
+                storageRef.delete()
+                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnFailureListener { e -> onDone(false, e.message) }
             }
         )
     }
