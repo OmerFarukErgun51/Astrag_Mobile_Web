@@ -20,6 +20,16 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -1073,6 +1083,7 @@ private fun TaskSorunDialog(
     var blockedReason by remember { mutableStateOf(task.blockedReason) }
     var photoUrl      by remember { mutableStateOf(task.evidencePhotoUrl) }
     var isUploading   by remember { mutableStateOf(false) }
+    var zoomUrl       by remember { mutableStateOf<String?>(null) }
 
     // Kamera / galeri tarayıcısı (fiş tarafındaki hazır altyapı)
     val scanner = rememberReceiptScanner { result ->
@@ -1118,16 +1129,21 @@ private fun TaskSorunDialog(
                     }
                     if (task.evidencePhotoUrl.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        Text("Kanıt Fotoğrafı:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Kanıt Fotoğrafı (Büyütmek için dokunun):", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Spacer(Modifier.height(4.dp))
-                        TaskNetworkImage(
-                            url = task.evidencePhotoUrl,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(180.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                        )
+                                .clickable { zoomUrl = task.evidencePhotoUrl }
+                        ) {
+                            TaskNetworkImage(
+                                url = task.evidencePhotoUrl,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 } else {
                     // İşçi görünümü: sorun girişi + fotoğraf
@@ -1157,14 +1173,21 @@ private fun TaskSorunDialog(
                     }
                     if (photoUrl.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        TaskNetworkImage(
-                            url = photoUrl,
+                        Text("Yüklenen Fotoğraf (Büyütmek için dokunun):", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(180.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                        )
+                                .clickable { zoomUrl = photoUrl }
+                        ) {
+                            TaskNetworkImage(
+                                url = photoUrl,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
             }
@@ -1197,6 +1220,11 @@ private fun TaskSorunDialog(
             }
         }
     )
+
+    // Zoom Dialog
+    zoomUrl?.let { url ->
+        ZoomableImageDialog(url = url, onDismiss = { zoomUrl = null })
+    }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1535,3 +1563,97 @@ private fun donutFmtCard(v: Double): String =
 
 @Composable
 expect fun TaskNetworkImage(url: String, modifier: Modifier = Modifier)
+
+@Composable
+fun ZoomableImageDialog(
+    url: String,
+    onDismiss: () -> Unit
+) {
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var rotation by remember { mutableStateOf(0f) }
+
+    val state = rememberTransformableState { zoomChange, offsetChange, _ ->
+        scale = (scale * zoomChange).coerceIn(1f, 5f)
+        offset += offsetChange
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.9f))
+        ) {
+            // Görsel kapsayıcı
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 3f
+                                }
+                            }
+                        )
+                    }
+                    .transformable(state = state)
+            ) {
+                TaskNetworkImage(
+                    url = url,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer(
+                            scaleX       = scale,
+                            scaleY       = scale,
+                            translationX = offset.x,
+                            translationY = offset.y,
+                            rotationZ    = rotation
+                        )
+                )
+            }
+
+            // Kontrol Butonları (Döndür, Kapat)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .align(Alignment.TopEnd),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment     = Alignment.CenterVertically
+            ) {
+                // Döndür Butonu
+                IconButton(
+                    onClick  = { rotation = (rotation + 90f) % 360f },
+                    modifier = Modifier
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector        = Icons.Default.Refresh,
+                        contentDescription = "Döndür",
+                        tint               = Color.White
+                    )
+                }
+
+                // Kapat Butonu
+                IconButton(
+                    onClick  = onDismiss,
+                    modifier = Modifier
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector        = Icons.Default.Close,
+                        contentDescription = "Kapat",
+                        tint               = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
