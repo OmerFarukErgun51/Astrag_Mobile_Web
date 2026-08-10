@@ -205,130 +205,97 @@ private fun migrateSubcollections(
 ) {
     val collections = listOf("GörevKategorileri", "ilerlemeler", "CanlıAkış", "İzinler")
     var pendingCollections = collections.size
-    
+
     fun checkDone() {
         pendingCollections--
         if (pendingCollections <= 0) {
-            migrateReceipts(db, oldId, newId, urlMap) {
-                onComplete()
-            }
+            migrateReceipts(db, oldId, newId, urlMap) { onComplete() }
         }
     }
-    
-    fun updateUrlsInMap(data: HashMap<String, Any>): HashMap<String, Any> {
-        val updated = HashMap(data)
-        
-        fun getNewValue(oldVal: Any?): Any? {
-            if (oldVal is String) {
-                urlMap[oldVal]?.let { return it }
-                val oldIdEncoded = android.net.Uri.encode(oldId)
-                val newIdEncoded = android.net.Uri.encode(newId)
-                if (oldVal.contains(oldIdEncoded)) {
-                    return oldVal.replace(oldIdEncoded, newIdEncoded)
-                }
-                if (oldVal.contains(oldId)) {
-                    return oldVal.replace(oldId, newId)
-                }
-            }
-            return oldVal
-        }
 
-        if (updated.containsKey("photoPath")) {
-            updated["photoPath"] = getNewValue(updated["photoPath"]) ?: ""
+    fun updateUrl(data: HashMap<String, Any>): HashMap<String, Any> {
+        val updated = HashMap(data)
+        fun fix(v: Any?): Any? {
+            if (v !is String) return v
+            urlMap[v]?.let { return it }
+            val enc = android.net.Uri.encode(oldId)
+            val encN = android.net.Uri.encode(newId)
+            return when {
+                v.contains(enc)   -> v.replace(enc, encN)
+                v.contains(oldId) -> v.replace(oldId, newId)
+                else              -> v
+            }
         }
-        if (updated.containsKey("photoUrl")) {
-            updated["photoUrl"] = getNewValue(updated["photoUrl"]) ?: ""
+        listOf("photoPath", "photoUrl").forEach { key ->
+            if (updated.containsKey(key)) updated[key] = fix(updated[key]) ?: ""
         }
         return updated
     }
-    
+
     for (colName in collections) {
         val oldCol = db.collection("Şantiyeler").document(oldId).collection(colName)
         val newCol = db.collection("Şantiyeler").document(newId).collection(colName)
-        
+
         oldCol.get()
             .addOnSuccessListener { colSnap ->
-                if (colSnap.isEmpty) {
-                    checkDone()
-                    return@addOnSuccessListener
+                if (colSnap.isEmpty) { checkDone(); return@addOnSuccessListener }
+
+                // 1) Tüm dokümanları yeni koleksiyona yaz
+                val wb = db.batch()
+                colSnap.documents.forEach { doc ->
+                    wb.set(newCol.document(doc.id), updateUrl(HashMap(doc.data ?: hashMapOf())))
                 }
-                
-                val batch = db.batch()
-                var docCount = colSnap.documents.size
-                
-                fun checkBatchDone() {
-                    docCount--
-                    if (docCount <= 0) {
-                        batch.commit()
-                            .addOnSuccessListener {
-                                val deleteBatch = db.batch()
-                                for (doc in colSnap.documents) {
-                                    deleteBatch.delete(doc.reference)
+
+                wb.commit()
+                    .addOnFailureListener { checkDone() }
+                    .addOnSuccessListener {
+                        if (colName == "GörevKategorileri") {
+                            // GörevKategorileri: Aktif + Tamamlanan alt koleksiyonlarını taşı
+                            val subNames = listOf("Aktif", "Tamamlanan")
+                            val totalJobs = colSnap.documents.size * subNames.size
+                            val doneJobs = java.util.concurrent.atomic.AtomicInteger(0)
+
+                            fun subDone() {
+                                if (doneJobs.incrementAndGet() >= totalJobs) {
+                                    val del = db.batch()
+                                    colSnap.documents.forEach { del.delete(it.reference) }
+                                    del.commit().addOnCompleteListener { checkDone() }
                                 }
-                                deleteBatch.commit()
-                                    .addOnSuccessListener { checkDone() }
-                                    .addOnFailureListener { checkDone() }
                             }
-                            .addOnFailureListener { checkDone() }
-                    }
-                }
-                
-                for (doc in colSnap.documents) {
-                    val docData = doc.data ?: hashMapOf()
-                    val updatedData = updateUrlsInMap(HashMap(docData))
-                    val newDocRef = newCol.document(doc.id)
-                    batch.set(newDocRef, updatedData)
-                    
-                    if (colName == "GörevKategorileri") {
-                        val subTasks = listOf("Görevler", "Aktif", "Tamamlanan")
-                        var pendingSubTasks = subTasks.size
-                        
-                        fun checkSubTasksDone() {
-                            pendingSubTasks--
-                            if (pendingSubTasks <= 0) {
-                                checkBatchDone()
-                            }
-                        }
-                        
-                        for (subTaskName in subTasks) {
-                            val oldSubCol = doc.reference.collection(subTaskName)
-                            val newSubCol = newDocRef.collection(subTaskName)
-                            
-                            oldSubCol.get()
-                                .addOnSuccessListener { subSnap ->
-                                    if (subSnap.isEmpty) {
-                                        checkSubTasksDone()
-                                        return@addOnSuccessListener
-                                    }
-                                    
-                                    val subBatch = db.batch()
-                                    for (subDoc in subSnap.documents) {
-                                        val subDocData = subDoc.data ?: hashMapOf()
-                                        val updatedSubData = updateUrlsInMap(HashMap(subDocData))
-                                        subBatch.set(newSubCol.document(subDoc.id), updatedSubData)
-                                    }
-                                    subBatch.commit()
-                                        .addOnSuccessListener {
-                                            val deleteSubBatch = db.batch()
-                                            for (subDoc in subSnap.documents) {
-                                                deleteSubBatch.delete(subDoc.reference)
+
+                            for (catDoc in colSnap.documents) {
+                                val newCatRef = newCol.document(catDoc.id)
+                                for (sub in subNames) {
+                                    catDoc.reference.collection(sub).get()
+                                        .addOnSuccessListener { ss ->
+                                            if (ss.isEmpty) { subDone(); return@addOnSuccessListener }
+                                            val sb = db.batch()
+                                            ss.documents.forEach { sd ->
+                                                sb.set(
+                                                    newCatRef.collection(sub).document(sd.id),
+                                                    updateUrl(HashMap(sd.data ?: hashMapOf()))
+                                                )
                                             }
-                                            deleteSubBatch.commit()
-                                                .addOnSuccessListener { checkSubTasksDone() }
-                                                .addOnFailureListener { checkSubTasksDone() }
+                                            sb.commit()
+                                                .addOnSuccessListener {
+                                                    val db2 = db.batch()
+                                                    ss.documents.forEach { db2.delete(it.reference) }
+                                                    db2.commit().addOnCompleteListener { subDone() }
+                                                }
+                                                .addOnFailureListener { subDone() }
                                         }
-                                        .addOnFailureListener { checkSubTasksDone() }
+                                        .addOnFailureListener { subDone() }
                                 }
-                                .addOnFailureListener { checkSubTasksDone() }
+                            }
+                        } else {
+                            // Düz koleksiyon: eski dokümanları direkt sil
+                            val del = db.batch()
+                            colSnap.documents.forEach { del.delete(it.reference) }
+                            del.commit().addOnCompleteListener { checkDone() }
                         }
-                    } else {
-                        checkBatchDone()
                     }
-                }
             }
-            .addOnFailureListener {
-                checkDone()
-            }
+            .addOnFailureListener { checkDone() }
     }
 }
 
