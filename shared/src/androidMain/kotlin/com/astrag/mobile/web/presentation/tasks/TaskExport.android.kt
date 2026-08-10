@@ -43,16 +43,17 @@ actual fun rememberTaskExporter(
     return remember {
         object : TaskExporter {
             override fun open(tasks: List<Task>) {
-                if (tasks.isEmpty()) {
-                    onResult(false, "Dışa aktarılacak görev bulunmuyor.")
+                val completedTasks = tasks.filter { it.status == "completed" }
+                if (completedTasks.isEmpty()) {
+                    onResult(false, "Dışa aktarılacak tamamlanmış görev bulunmuyor.")
                     return
                 }
                 try {
                     val dir = File(context.cacheDir, "export").apply { mkdirs() }
                     val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                    val categoryName = tasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
+                    val categoryName = completedTasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
                     val file = File(dir, "${today}_$categoryName.xlsx")
-                    writeTasksXlsx(file, tasks)
+                    writeTasksXlsx(file, completedTasks)
 
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                     context.startActivity(Intent(Intent.ACTION_VIEW).apply {
@@ -68,17 +69,18 @@ actual fun rememberTaskExporter(
             }
 
             override fun download(tasks: List<Task>) {
-                if (tasks.isEmpty()) {
-                    onResult(false, "Dışa aktarılacak görev bulunmuyor.")
+                val completedTasks = tasks.filter { it.status == "completed" }
+                if (completedTasks.isEmpty()) {
+                    onResult(false, "Dışa aktarılacak tamamlanmış görev bulunmuyor.")
                     return
                 }
                 try {
                     val dir = File(context.cacheDir, "export").apply { mkdirs() }
                     val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                    val categoryName = tasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
+                    val categoryName = completedTasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
                     val displayName = "${today}_$categoryName.xlsx"
                     val tmp = File(dir, displayName)
-                    writeTasksXlsx(tmp, tasks)
+                    writeTasksXlsx(tmp, completedTasks)
 
                     val saved = saveToDownloads(context, tmp, displayName)
                     tmp.delete()
