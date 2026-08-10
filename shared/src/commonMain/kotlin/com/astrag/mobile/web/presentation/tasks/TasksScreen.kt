@@ -136,6 +136,15 @@ fun TasksScreen(
     LaunchedEffect(workspaceId) {
         repo.observeCategories(workspaceId) { cats: List<TaskCategory> ->
             categories = cats
+            
+            // Otomatik Uyuşmazlık Düzeltme: ID'si ismiyle eşleşmeyen kategorileri arka planda otomatik olarak yeni ID'ye göç ettir
+            cats.forEach { cat ->
+                val expectedId = cat.name.trim().replace("/", "-")
+                if (cat.id != expectedId && expectedId.isNotBlank()) {
+                    repo.renameCategory(workspaceId, cat.id, cat.name) { _, _ -> }
+                }
+            }
+
             // İlk yüklemede seçili kategori yoksa ilkini otomatik seç
             if (selectedCategoryId == "all" && cats.isNotEmpty()) {
                 selectedCategoryId = cats.first().id
