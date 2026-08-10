@@ -11,6 +11,11 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.storage.FirebaseStorage
 import android.net.Uri
 import java.io.File
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import androidx.exifinterface.media.ExifInterface
+import java.io.ByteArrayOutputStream
 
 // Firestore koleksiyon sabitleri
 private const val SANTIYELER        = "Şantiyeler"
@@ -150,11 +155,57 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── Kategori yeniden adlandır ──────────────────────────────────────────
             renameCategory = { workspaceId, categoryId, newName, onDone ->
-                db.collection(SANTIYELER).document(workspaceId)
+                val newCategoryId = newName.trim().replace("/", "-")
+                val oldCatRef = db.collection(SANTIYELER).document(workspaceId)
                     .collection(GOREV_KATEGORILERI).document(categoryId)
-                    .update("name", newName.trim())
-                    .addOnSuccessListener { onDone(true, null) }
-                    .addOnFailureListener { e -> onDone(false, e.message) }
+                val newCatRef = db.collection(SANTIYELER).document(workspaceId)
+                    .collection(GOREV_KATEGORILERI).document(newCategoryId)
+
+                if (newCategoryId == categoryId) {
+                    // Sadece isim düzeltme (harf büyüklüğü vb.)
+                    oldCatRef.update("name", newName.trim())
+                        .addOnSuccessListener { onDone(true, null) }
+                        .addOnFailureListener { e -> onDone(false, e.message) }
+                } else {
+                    // Kategori ID'si (ismi) değişti. Eski dokümanı ve tüm alt görevlerini yeni ID ile oluşturup eskilerini sileceğiz.
+                    oldCatRef.get().addOnSuccessListener { catSnap ->
+                        if (!catSnap.exists()) {
+                            onDone(false, "Eski kategori bulunamadı")
+                            return@addOnSuccessListener
+                        }
+                        
+                        val catData = catSnap.data?.toMutableMap() ?: mutableMapOf()
+                        catData["id"] = newCategoryId
+                        catData["name"] = newName.trim()
+
+                        // Eski kategorinin görevlerini oku
+                        oldCatRef.collection(GOREVLER).get().addOnSuccessListener { tasksSnap ->
+                            val batch = db.batch()
+
+                            // 1. Yeni kategoriyi oluştur
+                            batch.set(newCatRef, catData)
+
+                            // 2. Altındaki tüm görevleri yeni kategori altına kopyala ve eski görevleri sil
+                            tasksSnap.documents.forEach { taskDoc ->
+                                val taskData = taskDoc.data?.toMutableMap() ?: mutableMapOf()
+                                taskData["categoryId"] = newCategoryId
+                                taskData["category"] = newName.trim()
+
+                                val newTaskRef = newCatRef.collection(GOREVLER).document(taskDoc.id)
+                                batch.set(newTaskRef, taskData)
+                                batch.delete(taskDoc.reference)
+                            }
+
+                            // 3. Eski kategori dökümanını sil
+                            batch.delete(oldCatRef)
+
+                            // İşlemi atomically çalıştır
+                            batch.commit()
+                                .addOnSuccessListener { onDone(true, null) }
+                                .addOnFailureListener { e -> onDone(false, e.message) }
+                        }.addOnFailureListener { e -> onDone(false, e.message) }
+                    }.addOnFailureListener { e -> onDone(false, e.message) }
+                }
             },
 
             // ── Seçili kategorinin görevlerini dinle ────────────────────────
@@ -244,17 +295,19 @@ actual fun rememberTasksRepository(): TasksRepository {
             },
 
             // ── Kanıt fotoğrafı yükle ───────────────────────────────────────
-            // Gerçek dosya yolu beklenir (kamera/galeri'den gelen). Mock dosya OLUŞTURMAZ.
             uploadEvidencePhoto = { workspaceId, categoryId, taskId, localPath, onDone ->
                 val file = File(localPath)
                 if (!file.exists()) {
                     onDone(null, "Fotoğraf dosyası bulunamadı: $localPath")
                     return@TasksRepository
                 }
+
+                // Fotoğraf boyutunu sıkıştır (200-300 kb aralığına çekmek için)
+                val compressedBytes = compressImageToBytes(localPath) ?: file.readBytes()
                 val storageRef = FirebaseStorage.getInstance().reference
                     .child("$SANTIYELER/$workspaceId/$GOREV_KANITI/$categoryId/$taskId.jpg")
 
-                storageRef.putFile(Uri.fromFile(file))
+                storageRef.putBytes(compressedBytes)
                     .addOnSuccessListener {
                         storageRef.downloadUrl
                             .addOnSuccessListener { uri -> onDone(uri.toString(), null) }
@@ -263,5 +316,61 @@ actual fun rememberTasksRepository(): TasksRepository {
                     .addOnFailureListener { e -> onDone(null, e.message) }
             }
         )
+    }
+}
+
+// ── Yardımcı: Görev Kanıtı Resmini Sıkıştır ──────────────────────────────────
+private fun compressImageToBytes(filePath: String): ByteArray? {
+    return try {
+        val file = File(filePath)
+        if (!file.exists()) return null
+
+        // 1. Orijinal boyutları öğren
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(filePath, options)
+
+        val maxDim = 1200 // Maksimum genişlik veya yükseklik (görev kanıtı için oldukça yeterli)
+        var sampleSize = 1
+        if (options.outHeight > maxDim || options.outWidth > maxDim) {
+            val halfHeight = options.outHeight / 2
+            val halfWidth = options.outWidth / 2
+            while ((halfHeight / sampleSize) >= maxDim && (halfWidth / sampleSize) >= maxDim) {
+                sampleSize *= 2
+            }
+        }
+
+        // 2. Örneklenmiş boyutta deşifre et
+        val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bitmap = BitmapFactory.decodeFile(filePath, decodeOptions) ?: return null
+
+        // 3. EXIF yönünü düzelt
+        val rotatedBitmap = try {
+            val exif = ExifInterface(filePath)
+            val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            val matrix = Matrix()
+            var rotated = false
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> { matrix.postRotate(90f); rotated = true }
+                ExifInterface.ORIENTATION_ROTATE_180 -> { matrix.postRotate(180f); rotated = true }
+                ExifInterface.ORIENTATION_ROTATE_270 -> { matrix.postRotate(270f); rotated = true }
+            }
+            if (rotated) {
+                val rBmp = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                bitmap.recycle()
+                rBmp
+            } else {
+                bitmap
+            }
+        } catch (e: Exception) {
+            bitmap
+        }
+
+        // 4. JPEG formatında %70 kalitede sıkıştır
+        val out = ByteArrayOutputStream()
+        rotatedBitmap.compress(Bitmap.CompressFormat.JPEG, 70, out)
+        rotatedBitmap.recycle()
+        out.toByteArray()
+    } catch (e: Exception) {
+        null
     }
 }
