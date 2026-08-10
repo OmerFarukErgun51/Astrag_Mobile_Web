@@ -1117,8 +1117,17 @@ private fun TaskSorunDialog(
                         Text(Localization.t("Henüz sorun bildirilmemiş.", lang), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (task.evidencePhotoUrl.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Kanıt Fotoğrafı:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Spacer(Modifier.height(4.dp))
-                        Text("Fotoğraf: ✅ Mevcut", fontSize = 12.sp, color = Color(0xFF2E7D32))
+                        TaskNetworkImage(
+                            url = task.evidencePhotoUrl,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
                     }
                 } else {
                     // İşçi görünümü: sorun girişi + fotoğraf
@@ -1147,7 +1156,15 @@ private fun TaskSorunDialog(
                         }
                     }
                     if (photoUrl.isNotBlank()) {
-                        Text("✅ ${Localization.t("Fotoğraf yüklendi", lang)}", fontSize = 12.sp, color = Color(0xFF2E7D32))
+                        Spacer(Modifier.height(8.dp))
+                        TaskNetworkImage(
+                            url = photoUrl,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
                     }
                 }
             }
@@ -1515,3 +1532,6 @@ private fun donutFmtCard(v: Double): String =
     else {
         val i = v.toInt(); val d = ((v - i) * 10).toInt(); "$i.$d"
     }
+
+@Composable
+expect fun TaskNetworkImage(url: String, modifier: Modifier = Modifier)

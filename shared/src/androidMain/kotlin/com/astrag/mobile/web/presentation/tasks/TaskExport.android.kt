@@ -10,8 +10,18 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import com.astrag.mobile.web.domain.model.Task
 import java.io.File
 import java.io.FileOutputStream
@@ -257,3 +267,51 @@ private fun xmlEscape(s: String): String = s
     .replace("<", "&lt;")
     .replace(">", "&gt;")
     .replace("\"", "&quot;")
+
+@Composable
+actual fun TaskNetworkImage(url: String, modifier: androidx.compose.ui.Modifier) {
+    var imageBitmap by remember(url) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var isLoading by remember(url) { mutableStateOf(true) }
+
+    LaunchedEffect(url) {
+        if (url.isBlank()) {
+            isLoading = false
+            return@LaunchedEffect
+        }
+        isLoading = true
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val conn = java.net.URL(url).openConnection()
+                conn.connectTimeout = 10000
+                conn.readTimeout = 10000
+                val bytes = conn.getInputStream().use { it.readBytes() }
+                val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    imageBitmap = bmp?.asImageBitmap()
+                    isLoading = false
+                }
+            } catch (e: Exception) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    isLoading = false
+                }
+                e.printStackTrace()
+            }
+        }
+    }
+
+    Box(modifier = modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
+        val bitmap = imageBitmap
+        if (bitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = androidx.compose.ui.Modifier.fillMaxSize()
+            )
+        } else if (isLoading) {
+            androidx.compose.material3.CircularProgressIndicator(modifier = androidx.compose.ui.Modifier.size(24.dp))
+        } else {
+            androidx.compose.material3.Text("Resim yüklenemedi", fontSize = 11.sp, color = androidx.compose.ui.graphics.Color.Gray)
+        }
+    }
+}
