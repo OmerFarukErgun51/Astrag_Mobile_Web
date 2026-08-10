@@ -618,7 +618,7 @@ private fun TaskCard(
     var editValue by remember(task.id) {
         mutableStateOf("")
     }
-    var editNote  by remember(task.id, task.note) { mutableStateOf(task.note) }
+    var editNote  by remember(task.id) { mutableStateOf("") }
     var isSaving  by remember { mutableStateOf(false) }
 
     Card(
@@ -782,7 +782,8 @@ private fun TaskCard(
                                 isSaving = false
                                 if (!ok) onSnack("Hata: $err")
                                 else {
-                                    editValue = "" // Başarılı kayıttan sonra giriş alanını sıfırla
+                                    editValue = "" // Sıfırla
+                                    editNote = ""  // Sıfırla
                                 }
                             }
                         },
@@ -837,7 +838,9 @@ private fun TaskCard(
                     Button(
                         onClick = {
                             val updated = task.copy(note = editNote, status = "in_progress")
-                            repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                            repo.saveTask(workspaceId, categoryId, updated) { ok, _ ->
+                                if (ok) editNote = ""
+                            }
                         },
                         modifier       = Modifier.weight(1f),
                         shape          = RoundedCornerShape(8.dp),
@@ -848,7 +851,9 @@ private fun TaskCard(
                     Button(
                         onClick = {
                             val updated = task.copy(note = editNote, status = "review")
-                            repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                            repo.saveTask(workspaceId, categoryId, updated) { ok, _ ->
+                                if (ok) editNote = ""
+                            }
                         },
                         modifier       = Modifier.weight(1f),
                         shape          = RoundedCornerShape(8.dp),
@@ -910,6 +915,44 @@ private fun TaskCard(
                             ) {
                                 Text(Localization.t("Revize İste", lang), fontSize = 12.sp)
                             }
+                        }
+                    }
+                }
+            }
+
+            if (task.status == "blocked" && isCreator) {
+                Spacer(Modifier.height(10.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors   = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text       = "⚠️ Görevde sorun bildirildi. Sorun çözüldü mü?",
+                            fontSize   = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color      = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                val updated = task.copy(
+                                    status           = if (task.currentValue > 0.0) "in_progress" else "pending",
+                                    blockedReason    = "",
+                                    evidencePhotoUrl = ""
+                                )
+                                repo.saveTask(workspaceId, categoryId, updated) { ok, err ->
+                                    if (!ok) onSnack("Hata: $err")
+                                }
+                            },
+                            modifier       = Modifier.fillMaxWidth(),
+                            colors         = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                            shape          = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp)
+                        ) {
+                            Text("Sorun Çözüldü", fontSize = 12.sp, color = Color.White)
                         }
                     }
                 }
