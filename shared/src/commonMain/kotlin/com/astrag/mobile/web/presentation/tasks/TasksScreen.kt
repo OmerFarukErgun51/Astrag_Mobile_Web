@@ -129,6 +129,7 @@ fun TasksScreen(
     var catContextMenuId    by remember { mutableStateOf<String?>(null) } // hangi kat için ⋮ menüsü açık
 
     val canAssign = user.role == "manager" || user.role == "engineer" || user.role == "foreman"
+    val canExport = user.role == "manager" || user.role == "engineer"
 
     // ── Eksporter ─────────────────────────────────────────────────────────────
     val exporter = rememberTaskExporter { ok, msg ->
@@ -338,16 +339,18 @@ fun TasksScreen(
                     fontWeight = FontWeight.ExtraBold,
                     color      = MaterialTheme.colorScheme.primary
                 )
-                OutlinedButton(
-                    onClick          = { showExportDialog = true },
-                    shape            = RoundedCornerShape(8.dp),
-                    contentPadding   = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier         = Modifier.height(34.dp),
-                    border           = BorderStroke(1.dp, Color(0xFF2E7D32))
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF2E7D32))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Excel", fontSize = 11.sp, color = Color(0xFF2E7D32))
+                if (canExport) {
+                    OutlinedButton(
+                        onClick          = { showExportDialog = true },
+                        shape            = RoundedCornerShape(8.dp),
+                        contentPadding   = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier         = Modifier.height(34.dp),
+                        border           = BorderStroke(1.dp, Color(0xFF2E7D32))
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF2E7D32))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Excel", fontSize = 11.sp, color = Color(0xFF2E7D32))
+                    }
                 }
             }
 
