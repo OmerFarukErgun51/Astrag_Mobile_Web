@@ -18,6 +18,7 @@ class TasksRepository(
     val observeCategories: (workspaceId: String, onUpdate: (List<TaskCategory>) -> Unit) -> Unit,
     val addCategory: (workspaceId: String, name: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     val deleteCategory: (workspaceId: String, categoryId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val renameCategory: (workspaceId: String, categoryId: String, newName: String, onDone: (Boolean, String?) -> Unit) -> Unit,
 
     // Görev işlemleri — kategori kapsamlı
     val observeTasks: (workspaceId: String, categoryId: String, onUpdate: (List<Task>) -> Unit) -> Unit,

@@ -139,11 +139,20 @@ actual fun rememberTasksRepository(): TasksRepository {
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
 
-            // ── Kategori sil ────────────────────────────────────────────────
+            // ── Kategori sil ──────────────────────────────────────────────────
             deleteCategory = { workspaceId, categoryId, onDone ->
                 db.collection(SANTIYELER).document(workspaceId)
                     .collection(GOREV_KATEGORILERI).document(categoryId)
                     .delete()
+                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+
+            // ── Kategori yeniden adlandır ──────────────────────────────────────────
+            renameCategory = { workspaceId, categoryId, newName, onDone ->
+                db.collection(SANTIYELER).document(workspaceId)
+                    .collection(GOREV_KATEGORILERI).document(categoryId)
+                    .update("name", newName.trim())
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
@@ -207,13 +216,19 @@ actual fun rememberTasksRepository(): TasksRepository {
                     }
             },
 
-            // ── Görev kaydet (kategori kapsamlı) ───────────────────────────
+            // ── Görev kaydet (kategori kapsamlı) ──────────────────────────────────
             saveTask = { workspaceId, categoryId, task, onDone ->
                 val createdAtVal = if (task.createdAt == 0L) System.currentTimeMillis() else task.createdAt
-                val data = taskToMap(task, createdAtVal)
+                // Yeni görev için kategori adı ile başlayan okunabilir doküman ID’si üret
+                val docId = if (task.id.isBlank() || task.id.startsWith("task_")) {
+                    val safeCatId = categoryId.replace("/", "-").replace(" ", "_").take(20)
+                    "${safeCatId}_görev_${System.currentTimeMillis()}"
+                } else task.id
+                val finalTask = if (docId != task.id) task.copy(id = docId) else task
+                val data = taskToMap(finalTask, createdAtVal)
                 db.collection(SANTIYELER).document(workspaceId)
                     .collection(GOREV_KATEGORILERI).document(categoryId)
-                    .collection(GOREVLER).document(task.id)
+                    .collection(GOREVLER).document(docId)
                     .set(data)
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }

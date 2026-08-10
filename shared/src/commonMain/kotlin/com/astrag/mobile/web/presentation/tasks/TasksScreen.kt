@@ -15,6 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -111,6 +113,10 @@ fun TasksScreen(
     var exportGeneral       by remember { mutableStateOf(false) }
     var snackMessage        by remember { mutableStateOf<String?>(null) }
     val snackState          = remember { SnackbarHostState() }
+    // Kategori yönetimi
+    var categoryToDelete    by remember { mutableStateOf<TaskCategory?>(null) }
+    var categoryToRename    by remember { mutableStateOf<TaskCategory?>(null) }
+    var catContextMenuId    by remember { mutableStateOf<String?>(null) } // hangi kat için ⋮ menüsü açık
 
     val canAssign = user.role == "manager" || user.role == "engineer" || user.role == "foreman"
 
@@ -220,6 +226,61 @@ fun TasksScreen(
         )
     }
 
+    // ── Kategori Sil onay dialogu ──────────────────────────────────────────────
+    categoryToDelete?.let { cat ->
+        AlertDialog(
+            onDismissRequest = { categoryToDelete = null },
+            title   = { Text("Kategoriyi Sil") },
+            text    = { Text("\"${cat.name}\" kategorisini silmek istediğinize emin misiniz?\nKategorideki görevler Firestore'da kalır.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    repo.deleteCategory(workspaceId, cat.id) { ok, err ->
+                        snackMessage = if (ok) "\"${cat.name}\" silindi." else "Hata: $err"
+                        if (ok && selectedCategoryId == cat.id) {
+                            selectedCategoryId = categories.firstOrNull { it.id != cat.id }?.id ?: "all"
+                        }
+                    }
+                    categoryToDelete = null
+                }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { categoryToDelete = null }) { Text("İptal") }
+            }
+        )
+    }
+
+    // ── Kategori Yeniden Adlandır dialogu ─────────────────────────────────────
+    categoryToRename?.let { cat ->
+        var newCatName by remember(cat.id) { mutableStateOf(cat.name) }
+        AlertDialog(
+            onDismissRequest = { categoryToRename = null },
+            title   = { Text("Kategoriyi Adlandır") },
+            text    = {
+                OutlinedTextField(
+                    value         = newCatName,
+                    onValueChange = { newCatName = it },
+                    label         = { Text("Yeni İsim") },
+                    singleLine    = true,
+                    modifier      = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newCatName.isNotBlank() && newCatName != cat.name,
+                    onClick = {
+                        repo.renameCategory(workspaceId, cat.id, newCatName) { ok, err ->
+                            snackMessage = if (ok) "\"${cat.name}\" → \"$newCatName\" olarak güncellendi." else "Hata: $err"
+                        }
+                        categoryToRename = null
+                    }
+                ) { Text("Kaydet") }
+            },
+            dismissButton = {
+                TextButton(onClick = { categoryToRename = null }) { Text("İptal") }
+            }
+        )
+    }
+
     // ── Ana düzen ─────────────────────────────────────────────────────────────
     Scaffold(snackbarHost = { SnackbarHost(snackState) }) { _ ->
         Column(
@@ -303,23 +364,73 @@ fun TasksScreen(
                         ) {
                             displayCategories.forEach { cat ->
                                 val isSelected = cat.id == selectedCategoryId
+                                val isReal     = cat.id != "all"
                                 DropdownMenuItem(
                                     text = {
                                         Row(
+                                            modifier              = Modifier.fillMaxWidth(),
                                             verticalAlignment     = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector        = Icons.Default.Check,
-                                                    contentDescription = null,
-                                                    modifier           = Modifier.size(16.dp),
-                                                    tint               = MaterialTheme.colorScheme.primary
-                                                )
-                                            } else {
-                                                Spacer(Modifier.width(16.dp))
+                                            Row(
+                                                verticalAlignment     = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector        = Icons.Default.Check,
+                                                        contentDescription = null,
+                                                        modifier           = Modifier.size(16.dp),
+                                                        tint               = MaterialTheme.colorScheme.primary
+                                                    )
+                                                } else {
+                                                    Spacer(Modifier.width(16.dp))
+                                                }
+                                                Text(cat.name, fontSize = 14.sp, modifier = Modifier.weight(1f))
                                             }
-                                            Text(cat.name, fontSize = 14.sp)
+                                            // Gerçek kategori → ⋮ menüsü
+                                            if (isReal && canAssign) {
+                                                Box {
+                                                    IconButton(
+                                                        onClick  = { catContextMenuId = cat.id },
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.MoreVert,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                    DropdownMenu(
+                                                        expanded         = catContextMenuId == cat.id,
+                                                        onDismissRequest = { catContextMenuId = null }
+                                                    ) {
+                                                        DropdownMenuItem(
+                                                            text    = { Text("Yeniden Adlandır", fontSize = 13.sp) },
+                                                            onClick = {
+                                                                catContextMenuId     = null
+                                                                showCategoryDropdown = false
+                                                                categoryToRename     = cat
+                                                            },
+                                                            leadingIcon = {
+                                                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                            }
+                                                        )
+                                                        DropdownMenuItem(
+                                                            text    = { Text("Sil", fontSize = 13.sp, color = MaterialTheme.colorScheme.error) },
+                                                            onClick = {
+                                                                catContextMenuId     = null
+                                                                showCategoryDropdown = false
+                                                                categoryToDelete     = cat
+                                                            },
+                                                            leadingIcon = {
+                                                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     },
                                     onClick = {
