@@ -295,7 +295,12 @@ actual fun rememberUsersRepository(): UsersRepository {
                             return@addOnSuccessListener
                         }
                         val cleared = com.astrag.mobile.web.domain.removeWorkspaceReference(user, workspaceId)
-                        val newStatus = if (cleared.workspaceId.isBlank()) "" else "approved"
+                        val wasActive = user.workspaceId == workspaceId
+                        val newStatus = when {
+                            !wasActive -> user.workspaceStatus   // aktif şantiye değilse durum korunur (ilgisiz şantiyeyi etkileme)
+                            cleared.workspaceId.isBlank() -> ""  // hiç şantiye kalmadı → atanmadı
+                            else -> "approved"                    // başka onaylı şantiyeye geçildi
+                        }
                         val updates = mutableMapOf<String, Any>(
                             "workspaceId" to cleared.workspaceId,
                             "status" to newStatus,
