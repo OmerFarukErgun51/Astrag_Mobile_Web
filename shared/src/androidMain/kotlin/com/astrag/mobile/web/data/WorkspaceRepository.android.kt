@@ -25,7 +25,8 @@ private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
         name = doc.getString("name") ?: "",
         inviteCode = doc.getString("inviteCode") ?: "",
         creatorEmail = doc.getString("creatorEmail") ?: "",
-        createdAt = createdAtMillis
+        createdAt = createdAtMillis,
+        isMigrating = doc.getBoolean("isMigrating") ?: false
     )
 }
 
@@ -111,24 +112,29 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
             },
             updateWorkspace = { id, name, inviteCode, onDone ->
                 val newName = name.trim()
-                // Sadece alan güncelle — doküman path'i hiç değişmez.
-                db.collection(WORKSPACES).document(id).get()
+                val wsRef = db.collection(WORKSPACES).document(id)
+                wsRef.get()
                     .addOnSuccessListener { doc ->
                         val oldStorageName = doc.getString("name")?.trim() ?: id
-                        // Storage klasörünü eski isimden yeni isme taşı (name bazı).
                         val migrateStorage = oldStorageName != newName
                         val updateFields = mapOf("name" to newName, "inviteCode" to inviteCode.trim())
 
                         if (migrateStorage) {
-                            migrateStorageFolder(oldStorageName, newName) {
-                                db.collection(WORKSPACES).document(id)
-                                    .update(updateFields)
-                                    .addOnSuccessListener { onDone(true, null) }
-                                    .addOnFailureListener { e -> onDone(false, e.message) }
+                            wsRef.update("isMigrating", true).addOnCompleteListener {
+                                migrateStorageFolder(oldStorageName, newName) {
+                                    wsRef.update(updateFields)
+                                        .addOnSuccessListener {
+                                            wsRef.update("isMigrating", false)
+                                            onDone(true, null)
+                                        }
+                                        .addOnFailureListener { e ->
+                                            wsRef.update("isMigrating", false)
+                                            onDone(false, e.message)
+                                        }
+                                }
                             }
                         } else {
-                            db.collection(WORKSPACES).document(id)
-                                .update(updateFields)
+                            wsRef.update(updateFields)
                                 .addOnSuccessListener { onDone(true, null) }
                                 .addOnFailureListener { e -> onDone(false, e.message) }
                         }
