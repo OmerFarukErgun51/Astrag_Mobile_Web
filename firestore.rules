@@ -62,14 +62,11 @@ service cloud.firestore {
         && request.resource.data.get('role', '') in ['', 'boss'];
 
       // Güncelleme:
-      //  - KENDİ dokümanın: rol SABİT kalmalı, approvedWorkspaceIds SABİT kalmalı (yalnız yetkili
-      //    onaylayabilir — kendi kendini onaylayamazsın). workspaceId/workspaceIds/status serbest
-      //    (katılım isteği göndermek için gerekli).
+      //  - KENDİ dokümanın: rol SABİT kalmalı (profil/şantiye alanları serbest).
       //  - BAŞKASI: yalnız kendinden DÜŞÜK rütbeliyi ve yalnız kendi rütbenin ALTINDAKİ role.
       allow update: if signedIn() && (
         (email == myEmail()
-          && request.resource.data.get('role', '') == resource.data.get('role', '')
-          && request.resource.data.get('approvedWorkspaceIds', '') == resource.data.get('approvedWorkspaceIds', ''))
+          && request.resource.data.get('role', '') == resource.data.get('role', ''))
         ||
         (rank(myRole()) > rank(resource.data.get('role', ''))
           && rank(request.resource.data.get('role', '')) < rank(myRole()))
