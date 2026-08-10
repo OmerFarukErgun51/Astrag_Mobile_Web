@@ -64,6 +64,7 @@ import com.astrag.mobile.web.presentation.theme.AstragLightColors
 import com.astrag.mobile.web.presentation.login.LoginScreen
 import com.astrag.mobile.web.presentation.dashboard.DashboardScreen
 import com.astrag.mobile.web.presentation.workspace.WorkspaceSetupScreen
+import com.astrag.mobile.web.presentation.workspace.applyWorkspaceRename
 import com.astrag.mobile.web.presentation.standby.StandbyScreen
 import com.astrag.mobile.web.presentation.leaves.LeavesScreen
 import com.astrag.mobile.web.presentation.notifications.NotificationsPanel
@@ -717,18 +718,9 @@ fun App() {
                     onUpdateWorkspace = { id, name, inviteCode ->
                         workspaceRepo.updateWorkspace(id, name, inviteCode) { ok, _ ->
                             if (ok) {
-                                val newId = name.trim()
-                                // Belge yeni path'e taşındı; in-memory state'i hemen güncelle.
-                                if (currentUser?.workspaceId == id) {
-                                    currentUser = currentUser!!.copy(workspaceId = newId)
-                                }
-                                if (currentWorkspace?.id == id) {
-                                    currentWorkspace = currentWorkspace!!.copy(
-                                        id = newId,
-                                        name = name.trim(),
-                                        inviteCode = inviteCode.trim()
-                                    )
-                                }
+                                // Firestore doküman ID'si asla değişmez; currentUser.workspaceId'ye
+                                // dokunulmaz. Yalnız görünen ad/davet kodu güncellenir.
+                                currentWorkspace = currentWorkspace?.let { applyWorkspaceRename(it, id, name, inviteCode) }
                                 logActivity("workspace_updated", "Yönetici şantiye adını değiştirdi: ${name.trim()}", currentUser?.email ?: "")
                             }
                         }
