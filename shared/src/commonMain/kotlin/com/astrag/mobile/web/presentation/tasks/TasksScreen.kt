@@ -965,7 +965,11 @@ private fun TaskCard(
                                     if (!ok) onSnack("Hata: $err")
                                     else {
                                         onLogActivity("task_resolved", "${currentUser.name} '${task.title}' görevindeki sorunu çözdü", currentUser.email)
-                                        repo.deleteEvidencePhoto(workspaceId, categoryId, task.id, "sorunlar") { _, _ -> }
+                                        repo.deleteEvidencePhoto(workspaceId, categoryId, task.id, "sorunlar") { success, deleteErr ->
+                                            if (!success && deleteErr != null) {
+                                                onSnack("Fotoğraf silinemedi: $deleteErr")
+                                            }
+                                        }
                                     }
                                 }
                             },
