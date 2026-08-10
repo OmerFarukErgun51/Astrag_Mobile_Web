@@ -270,10 +270,16 @@ private fun clearWorkspaceReferencesFromAllUsers(db: FirebaseFirestore, workspac
                         username = "", email = doc.getString("email") ?: "", name = "", role = "", hireDate = "",
                         workspaceId = doc.getString("workspaceId") ?: "",
                         workspaceIds = doc.getString("workspaceIds") ?: "",
-                        approvedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: ""
+                        approvedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: "",
+                        workspaceStatus = doc.getString("status") ?: ""
                     )
                     val cleared = com.astrag.mobile.web.domain.removeWorkspaceReference(user, workspaceId)
-                    val newStatus = if (cleared.workspaceId.isBlank()) "" else "approved"
+                    val wasActive = user.workspaceId == workspaceId
+                    val newStatus = when {
+                        !wasActive -> user.workspaceStatus   // silinen şantiye aktif değilse durum korunur (ilgisiz şantiyeyi etkileme)
+                        cleared.workspaceId.isBlank() -> ""  // hiç şantiye kalmadı → atanmadı
+                        else -> "approved"                    // başka onaylı şantiyeye geçildi
+                    }
                     batch.update(doc.reference, mapOf(
                         "workspaceId" to cleared.workspaceId,
                         "workspaceIds" to cleared.workspaceIds,
