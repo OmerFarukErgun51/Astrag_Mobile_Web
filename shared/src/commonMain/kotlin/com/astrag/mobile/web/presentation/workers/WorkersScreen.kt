@@ -62,12 +62,13 @@ fun WorkersScreen(
         }
     }
     val viewerRank = rank(user.role)
+    val isManagerOrHr = user.role == "boss" || user.role == "manager" || user.role == "hr"
 
-    val visible = remember(allUsers, scopeWsIds, viewerRank, user.email, query) {
+    val visible = remember(allUsers, scopeWsIds, viewerRank, user.email, query, isManagerOrHr) {
         allUsers.filter { p ->
             val r = rank(p.role)
             val belowMe = r in 1 until viewerRank
-            val shares = p.workspaceIds.split(",").any { it.isNotBlank() && scopeWsIds.contains(it) }
+            val shares = isManagerOrHr || p.workspaceIds.split(",").any { it.isNotBlank() && scopeWsIds.contains(it) }
             val notMe = !p.email.equals(user.email, ignoreCase = true)
             val matches = query.isBlank() ||
                 "${p.name} ${p.surname}".contains(query, ignoreCase = true) ||
@@ -113,8 +114,11 @@ fun WorkersScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(visible, key = { it.email }) { p ->
-                    val sharedWs = p.workspaceIds.split(",").filter { scopeWsIds.contains(it) }
-                        .mapNotNull { wsName[it] }
+                    val sharedWs = if (isManagerOrHr) {
+                        p.workspaceIds.split(",").filter { it.isNotBlank() }.mapNotNull { wsName[it] }
+                    } else {
+                        p.workspaceIds.split(",").filter { scopeWsIds.contains(it) }.mapNotNull { wsName[it] }
+                    }
                     AppCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
