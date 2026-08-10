@@ -277,8 +277,8 @@ actual fun rememberTasksRepository(): TasksRepository {
                 val createdAtVal = if (task.createdAt == 0L) System.currentTimeMillis() else task.createdAt
                 // Yeni görev için (ID'si boş gelmişse) kategori adı ile başlayan okunabilir doküman ID’si üret
                 val docId = if (task.id.isBlank()) {
-                    val safeCatId = categoryId.replace("/", "-").replace(" ", "_").take(20)
-                    "${safeCatId}_görev_${System.currentTimeMillis()}"
+                    val cleanedTitle = task.title.trim().replace("/", "-")
+                    if (cleanedTitle.isBlank()) "görev_${System.currentTimeMillis()}" else cleanedTitle
                 } else task.id
                 val finalTask = if (docId != task.id) task.copy(id = docId) else task
                 val data = taskToMap(finalTask, createdAtVal)
