@@ -22,6 +22,8 @@ private const val SANTIYELER        = "Şantiyeler"
 private const val GOREV_KATEGORILERI = "GörevKategorileri"
 private const val GOREVLER           = "Görevler"
 private const val GOREV_KANITI       = "GörevKanıtı"
+private const val AKTIF_GOVERLER     = "Aktif"
+private const val TAMAMLANAN_GOVERLER = "Tamamlanan"
 
 // ---------------------------------------------------------------------------
 // Yardımcı: Firestore doküman → Task
@@ -112,6 +114,35 @@ actual fun rememberTasksRepository(): TasksRepository {
     val db = remember { FirebaseFirestore.getInstance() }
 
     return remember(db) {
+        // ── Geriye Dönük Otomatik Veri Göçü (Görevler -> Aktif / Tamamlanan) ──
+        db.collection(SANTIYELER).get().addOnSuccessListener { workspacesSnap ->
+            workspacesSnap.documents.forEach { wsDoc ->
+                val wsId = wsDoc.id
+                db.collection(SANTIYELER).document(wsId).collection(GOREV_KATEGORILERI).get().addOnSuccessListener { catsSnap ->
+                    catsSnap.documents.forEach { catDoc ->
+                        val catId = catDoc.id
+                        val oldCollRef = db.collection(SANTIYELER).document(wsId)
+                            .collection(GOREV_KATEGORILERI).document(catId)
+                            .collection(GOREVLER)
+                        oldCollRef.get().addOnSuccessListener { tasksSnap ->
+                            if (!tasksSnap.isEmpty) {
+                                val batch = db.batch()
+                                tasksSnap.documents.forEach { taskDoc ->
+                                    val status = taskDoc.getString("status") ?: ""
+                                    val targetColl = if (status == "completed") TAMAMLANAN_GOVERLER else AKTIF_GOVERLER
+                                    val newDocRef = db.collection(SANTIYELER).document(wsId)
+                                        .collection(GOREV_KATEGORILERI).document(catId)
+                                        .collection(targetColl).document(taskDoc.id)
+                                    batch.set(newDocRef, taskDoc.data ?: emptyMap<String, Any>())
+                                    batch.delete(taskDoc.reference)
+                                }
+                                batch.commit()
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         TasksRepository(
 
@@ -184,49 +215,81 @@ actual fun rememberTasksRepository(): TasksRepository {
                         catData["id"] = newCategoryId
                         catData["name"] = newName.trim()
 
-                        // Eski kategorinin görevlerini oku
-                        oldCatRef.collection(GOREVLER).get().addOnSuccessListener { tasksSnap ->
-                            val batch = db.batch()
+                        // 1. Eski kategorinin Aktif görevlerini oku
+                        oldCatRef.collection(AKTIF_GOVERLER).get().addOnSuccessListener { activeSnap ->
+                            // 2. Eski kategorinin Tamamlanan görevlerini oku
+                            oldCatRef.collection(TAMAMLANAN_GOVERLER).get().addOnSuccessListener { completedSnap ->
+                                val batch = db.batch()
 
-                            // 1. Yeni kategoriyi oluştur
-                            batch.set(newCatRef, catData)
+                                // Yeni kategoriyi oluştur
+                                batch.set(newCatRef, catData)
 
-                            // 2. Altındaki tüm görevleri yeni kategori altına kopyala ve eski görevleri sil
-                            tasksSnap.documents.forEach { taskDoc ->
-                                val taskData = taskDoc.data?.toMutableMap() ?: mutableMapOf()
-                                taskData["categoryId"] = newCategoryId
-                                taskData["category"] = newName.trim()
+                                // Aktif görevleri yeni kategori altına taşı
+                                activeSnap.documents.forEach { doc ->
+                                    val taskData = doc.data?.toMutableMap() ?: mutableMapOf()
+                                    taskData["categoryId"] = newCategoryId
+                                    taskData["category"] = newName.trim()
 
-                                val newTaskRef = newCatRef.collection(GOREVLER).document(taskDoc.id)
-                                batch.set(newTaskRef, taskData)
-                                batch.delete(taskDoc.reference)
-                            }
+                                    val newTaskRef = newCatRef.collection(AKTIF_GOVERLER).document(doc.id)
+                                    batch.set(newTaskRef, taskData)
+                                    batch.delete(doc.reference)
+                                }
 
-                            // 3. Eski kategori dökümanını sil
-                            batch.delete(oldCatRef)
+                                // Tamamlanan görevleri yeni kategori altına taşı
+                                completedSnap.documents.forEach { doc ->
+                                    val taskData = doc.data?.toMutableMap() ?: mutableMapOf()
+                                    taskData["categoryId"] = newCategoryId
+                                    taskData["category"] = newName.trim()
 
-                            // İşlemi atomically çalıştır
-                            batch.commit()
-                                .addOnSuccessListener { onDone(true, null) }
-                                .addOnFailureListener { e -> onDone(false, e.message) }
+                                    val newTaskRef = newCatRef.collection(TAMAMLANAN_GOVERLER).document(doc.id)
+                                    batch.set(newTaskRef, taskData)
+                                    batch.delete(doc.reference)
+                                }
+
+                                // 3. Eski kategori dökümanını sil
+                                batch.delete(oldCatRef)
+
+                                // İşlemi atomically çalıştır
+                                batch.commit()
+                                    .addOnSuccessListener { onDone(true, null) }
+                                    .addOnFailureListener { e -> onDone(false, e.message) }
+                            }.addOnFailureListener { e -> onDone(false, e.message) }
                         }.addOnFailureListener { e -> onDone(false, e.message) }
                     }.addOnFailureListener { e -> onDone(false, e.message) }
                 }
             },
 
-            // ── Seçili kategorinin görevlerini dinle ────────────────────────
+            // ── Seçili kategorinin görevlerini dinle (Aktif + Tamamlanan) ───────
             observeTasks = { workspaceId, categoryId, onUpdate ->
-                db.collection(SANTIYELER).document(workspaceId)
+                val refCat = db.collection(SANTIYELER).document(workspaceId)
                     .collection(GOREV_KATEGORILERI).document(categoryId)
-                    .collection(GOREVLER)
+
+                var activeList = emptyList<Task>()
+                var completedList = emptyList<Task>()
+
+                fun triggerCombinedUpdate() {
+                    val combined = (activeList + completedList).sortedByDescending { it.createdAt }
+                    onUpdate(combined)
+                }
+
+                refCat.collection(AKTIF_GOVERLER)
                     .addSnapshotListener { snap, err ->
-                        if (err != null || snap == null) { onUpdate(emptyList()); return@addSnapshotListener }
-                        val list = snap.documents.mapNotNull { docToTask(it) }
-                        onUpdate(list.sortedByDescending { it.createdAt })
+                        if (err == null && snap != null) {
+                            activeList = snap.documents.mapNotNull { docToTask(it) }
+                        }
+                        triggerCombinedUpdate()
+                    }
+
+                refCat.collection(TAMAMLANAN_GOVERLER)
+                    .addSnapshotListener { snap, err ->
+                        if (err == null && snap != null) {
+                            completedList = snap.documents.mapNotNull { docToTask(it) }
+                        }
+                        triggerCombinedUpdate()
                     }
             },
 
-            // ── Tüm kategorilerin görevlerini birleşik dinle (bildirimler) ─
+            // ── Tüm kategorilerin görevlerini birleşik dinle (Aktif + Tamamlanan) ──
             observeAllTasks = { workspaceId, onUpdate ->
                 val tasksByCategory = HashMap<String, List<Task>>()
                 val taskListeners   = HashMap<String, ListenerRegistration>()
@@ -239,11 +302,14 @@ actual fun rememberTasksRepository(): TasksRepository {
                         val currentCatIds = catSnap.documents
                             .mapNotNull { it.getString("id") }.toSet()
 
-                        // Silinen kategorilerin dinleyicilerini kaldır
-                        val removed = taskListeners.keys - currentCatIds
-                        removed.forEach { id ->
-                            taskListeners.remove(id)?.remove()
-                            tasksByCategory.remove(id)
+                        // Silinen kategorilerin aktif/tamamlanan dinleyicilerini kaldır
+                        val removedKeys = taskListeners.keys.filter { key ->
+                            val catId = key.substringBefore("_aktif").substringBefore("_completed")
+                            catId !in currentCatIds
+                        }
+                        removedKeys.forEach { key ->
+                            taskListeners.remove(key)?.remove()
+                            tasksByCategory.remove(key)
                         }
 
                         if (currentCatIds.isEmpty()) {
@@ -251,14 +317,17 @@ actual fun rememberTasksRepository(): TasksRepository {
                             return@addSnapshotListener
                         }
 
-                        // Yeni kategoriler için dinleyici ekle
+                        // Yeni kategoriler için aktif ve tamamlanan dinleyicileri ekle
                         currentCatIds.forEach { catId ->
-                            if (!taskListeners.containsKey(catId)) {
+                            val aktifKey = "${catId}_aktif"
+                            val compKey  = "${catId}_completed"
+
+                            if (!taskListeners.containsKey(aktifKey)) {
                                 val reg = db.collection(SANTIYELER).document(workspaceId)
                                     .collection(GOREV_KATEGORILERI).document(catId)
-                                    .collection(GOREVLER)
+                                    .collection(AKTIF_GOVERLER)
                                     .addSnapshotListener { snap, err ->
-                                        tasksByCategory[catId] =
+                                        tasksByCategory[aktifKey] =
                                             if (err == null && snap != null)
                                                 snap.documents.mapNotNull { docToTask(it) }
                                             else emptyList()
@@ -267,35 +336,65 @@ actual fun rememberTasksRepository(): TasksRepository {
                                                 .sortedByDescending { it.createdAt }
                                         )
                                     }
-                                taskListeners[catId] = reg
+                                taskListeners[aktifKey] = reg
+                            }
+
+                            if (!taskListeners.containsKey(compKey)) {
+                                val reg = db.collection(SANTIYELER).document(workspaceId)
+                                    .collection(GOREV_KATEGORILERI).document(catId)
+                                    .collection(TAMAMLANAN_GOVERLER)
+                                    .addSnapshotListener { snap, err ->
+                                        tasksByCategory[compKey] =
+                                            if (err == null && snap != null)
+                                                snap.documents.mapNotNull { docToTask(it) }
+                                            else emptyList()
+                                        onUpdate(
+                                            tasksByCategory.values.flatten()
+                                                .sortedByDescending { it.createdAt }
+                                        )
+                                    }
+                                taskListeners[compKey] = reg
                             }
                         }
                     }
             },
 
+            // ── Görev kaydet (Duruma göre Aktif veya Tamamlanan koleksiyonuna yazar) ──
             saveTask = { workspaceId, categoryId, task, onDone ->
                 val createdAtVal = if (task.createdAt == 0L) System.currentTimeMillis() else task.createdAt
-                // Yeni görev için (ID'si boş gelmişse) kategori adı ile başlayan okunabilir doküman ID’si üret
                 val docId = if (task.id.isBlank()) {
                     val cleanedTitle = task.title.trim().replace("/", "-")
                     if (cleanedTitle.isBlank()) "görev_${System.currentTimeMillis()}" else cleanedTitle
                 } else task.id
                 val finalTask = if (docId != task.id) task.copy(id = docId) else task
                 val data = taskToMap(finalTask, createdAtVal)
-                db.collection(SANTIYELER).document(workspaceId)
+
+                val refCat = db.collection(SANTIYELER).document(workspaceId)
                     .collection(GOREV_KATEGORILERI).document(categoryId)
-                    .collection(GOREVLER).document(docId)
-                    .set(data)
+
+                val targetColl = if (finalTask.status == "completed") TAMAMLANAN_GOVERLER else AKTIF_GOVERLER
+                val sourceColl = if (finalTask.status == "completed") AKTIF_GOVERLER else TAMAMLANAN_GOVERLER
+
+                val batch = db.batch()
+                val targetRef = refCat.collection(targetColl).document(docId)
+                val sourceRef = refCat.collection(sourceColl).document(docId)
+
+                batch.set(targetRef, data)
+                batch.delete(sourceRef)
+
+                batch.commit()
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
 
-            // ── Görev sil (kategori kapsamlı) ──────────────────────────────
+            // ── Görev sil (Hem Aktif hem Tamamlanan koleksiyonundan siler) ────────
             deleteTask = { workspaceId, categoryId, taskId, onDone ->
-                db.collection(SANTIYELER).document(workspaceId)
+                val refCat = db.collection(SANTIYELER).document(workspaceId)
                     .collection(GOREV_KATEGORILERI).document(categoryId)
-                    .collection(GOREVLER).document(taskId)
-                    .delete()
+                val batch = db.batch()
+                batch.delete(refCat.collection(AKTIF_GOVERLER).document(taskId))
+                batch.delete(refCat.collection(TAMAMLANAN_GOVERLER).document(taskId))
+                batch.commit()
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
@@ -322,13 +421,20 @@ actual fun rememberTasksRepository(): TasksRepository {
                     .addOnFailureListener { e -> onDone(null, e.message) }
             },
 
-            // ── Kanıt fotoğrafı sil ──────────────────────────────────────────
             deleteEvidencePhoto = { workspaceId, categoryId, taskId, subfolder, onDone ->
-                val storageRef = FirebaseStorage.getInstance().reference
+                val storage = FirebaseStorage.getInstance()
+                val newRef = storage.reference
                     .child("$SANTIYELER/$workspaceId/$GOREV_KANITI/$subfolder/$categoryId/$taskId.jpg")
-                storageRef.delete()
-                    .addOnSuccessListener { onDone(true, null) }
-                    .addOnFailureListener { e -> onDone(false, e.message) }
+                val oldRef = storage.reference
+                    .child("$SANTIYELER/$workspaceId/$GOREV_KANITI/$categoryId/$taskId.jpg")
+
+                newRef.delete().addOnCompleteListener { task1 ->
+                    oldRef.delete().addOnCompleteListener { task2 ->
+                        val success = task1.isSuccessful || task2.isSuccessful
+                        val errorMsg = if (success) null else (task1.exception?.message ?: task2.exception?.message)
+                        onDone(success, errorMsg)
+                    }
+                }
             }
         )
     }
