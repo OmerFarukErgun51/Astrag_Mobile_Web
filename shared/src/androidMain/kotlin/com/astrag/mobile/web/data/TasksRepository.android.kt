@@ -216,11 +216,10 @@ actual fun rememberTasksRepository(): TasksRepository {
                     }
             },
 
-            // ── Görev kaydet (kategori kapsamlı) ──────────────────────────────────
             saveTask = { workspaceId, categoryId, task, onDone ->
                 val createdAtVal = if (task.createdAt == 0L) System.currentTimeMillis() else task.createdAt
-                // Yeni görev için kategori adı ile başlayan okunabilir doküman ID’si üret
-                val docId = if (task.id.isBlank() || task.id.startsWith("task_")) {
+                // Yeni görev için (ID'si boş gelmişse) kategori adı ile başlayan okunabilir doküman ID’si üret
+                val docId = if (task.id.isBlank()) {
                     val safeCatId = categoryId.replace("/", "-").replace(" ", "_").take(20)
                     "${safeCatId}_görev_${System.currentTimeMillis()}"
                 } else task.id

@@ -76,7 +76,7 @@ internal fun effectiveProgress(t: Task): Int {
     return t.progressPercent.coerceIn(0, 100)
 }
 
-private fun newTaskId(): String = "task_${System.currentTimeMillis()}"
+private fun newTaskId(): String = ""
 
 // ════════════════════════════════════════════════════════════════════════════
 // TasksScreen — Ana ekran
