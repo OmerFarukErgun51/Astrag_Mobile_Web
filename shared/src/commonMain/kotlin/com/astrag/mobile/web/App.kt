@@ -715,31 +715,20 @@ fun App() {
                         }
                     },
                     onUpdateWorkspace = { id, name, inviteCode ->
-                        val trimmedName = name.trim()
-                        val newId = trimmedName.replace("/", "-").replace("\\", "-")
                         workspaceRepo.updateWorkspace(id, name, inviteCode) { ok, _ ->
                             if (ok) {
+                                // Doküman ID değişmez; sadece görünen ad ve davet kodu güncellenir.
                                 if (currentWorkspace?.id == id) {
                                     currentWorkspace = currentWorkspace!!.copy(
-                                        id = newId,
-                                        name = trimmedName,
+                                        name = name.trim(),
                                         inviteCode = inviteCode.trim()
                                     )
                                 }
-                                currentUser?.let { cu ->
-                                    val uWorkspaceId = if (cu.workspaceId == id) newId else cu.workspaceId
-                                    val uWorkspaceIds = cu.workspaceIds.split(",").map { if (it == id) newId else it }.joinToString(",")
-                                    val uApprovedWorkspaceIds = cu.approvedWorkspaceIds.split(",").map { if (it == id) newId else it }.joinToString(",")
-                                    currentUser = cu.copy(
-                                        workspaceId = uWorkspaceId,
-                                        workspaceIds = uWorkspaceIds,
-                                        approvedWorkspaceIds = uApprovedWorkspaceIds
-                                    )
-                                }
-                                logActivity("workspace_updated", "Yönetici şantiye adını değiştirdi: $trimmedName", currentUser?.email ?: "")
+                                logActivity("workspace_updated", "Yönetici şantiye adını değiştirdi: ${name.trim()}", currentUser?.email ?: "")
                             }
                         }
                     },
+
                     onSwitchAccount = { newEmail, newUid, onResult ->
                         val cu = currentUser
                         when {
