@@ -6,6 +6,9 @@ import com.astrag.mobile.web.domain.model.Workspace
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageReference
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val WORKSPACES = "Şantiyeler"
 
@@ -94,14 +97,16 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     }
             },
             deleteWorkspace = { id, onDone ->
-                db.collection(WORKSPACES).document(id)
-                    .delete()
-                    .addOnSuccessListener {
-                        onDone(true, "")
+                // Önce Storage'daki tüm dosyaları sil, sonra Firestore alt koleksiyonlarını,
+                // en son ana dokümanı sil.
+                deleteWorkspaceStorage(id) {
+                    deleteWorkspaceFirestore(db, id) {
+                        db.collection(WORKSPACES).document(id)
+                            .delete()
+                            .addOnSuccessListener { onDone(true, "") }
+                            .addOnFailureListener { e -> onDone(false, e.message ?: "Bilinmeyen hata") }
                     }
-                    .addOnFailureListener { e ->
-                        onDone(false, e.message ?: "Unknown error")
-                    }
+                }
             },
             updateWorkspace = { id, name, inviteCode, onDone ->
                 // Doküman ID'si (workspaceId) hiç değişmez.
@@ -113,5 +118,172 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     .addOnFailureListener { e -> onDone(false, e.message) }
             }
         )
+    }
+}
+
+// ─── Firebase Storage: şantiyeye ait tüm dosyaları sil ───────────────────────
+
+private fun deleteWorkspaceStorage(workspaceId: String, onComplete: () -> Unit) {
+    val ref = FirebaseStorage.getInstance().reference.child("Şantiyeler/$workspaceId")
+    deleteStorageRef(ref) { onComplete() }
+}
+
+private fun deleteStorageRef(ref: StorageReference, onComplete: () -> Unit) {
+    ref.listAll()
+        .addOnSuccessListener { result ->
+            val total = result.items.size + result.prefixes.size
+            if (total == 0) { onComplete(); return@addOnSuccessListener }
+
+            val counter = AtomicInteger(0)
+            fun checkDone() { if (counter.incrementAndGet() >= total) onComplete() }
+
+            // Dosyaları sil
+            result.items.forEach { item ->
+                item.delete()
+                    .addOnCompleteListener { checkDone() }
+            }
+            // Alt klasörleri özyinelemeli sil
+            result.prefixes.forEach { prefix ->
+                deleteStorageRef(prefix) { checkDone() }
+            }
+        }
+        .addOnFailureListener { onComplete() } // Storage başarısız olsa bile devam et
+}
+
+// ─── Firestore: şantiyeye ait tüm alt koleksiyonları sil ─────────────────────
+
+private fun deleteWorkspaceFirestore(
+    db: FirebaseFirestore,
+    workspaceId: String,
+    onComplete: () -> Unit
+) {
+    // 1) Düz koleksiyonlar
+    val flatCollections = listOf("ilerlemeler", "CanlıAkış", "İzinler")
+    // 2) GörevKategorileri (alt koleksiyonlu: Aktif, Tamamlanan)
+    // 3) Fişler (alt koleksiyonlu: fuel/meal/transport/material > ay klasörleri)
+
+    var pending = flatCollections.size + 2 // +2 → GörevKategorileri, Fişler
+    fun checkDone() { if (--pending <= 0) onComplete() }
+
+    // Düz koleksiyonları sil
+    for (colName in flatCollections) {
+        deleteFlatCollection(db, workspaceId, colName) { checkDone() }
+    }
+
+    // GörevKategorileri (her kategorinin Aktif + Tamamlanan alt koleksiyonlarını sil)
+    deleteGorevKategorileri(db, workspaceId) { checkDone() }
+
+    // Fişler (kategori > ay > doküman hiyerarşisi)
+    deleteFisler(db, workspaceId) { checkDone() }
+}
+
+/** Düz koleksiyon: doğrudan altındaki tüm dokümanları batch ile sil */
+private fun deleteFlatCollection(
+    db: FirebaseFirestore,
+    workspaceId: String,
+    collectionName: String,
+    onComplete: () -> Unit
+) {
+    db.collection(WORKSPACES).document(workspaceId).collection(collectionName)
+        .get()
+        .addOnSuccessListener { snap ->
+            if (snap.isEmpty) { onComplete(); return@addOnSuccessListener }
+            val batch = db.batch()
+            snap.documents.forEach { batch.delete(it.reference) }
+            batch.commit().addOnCompleteListener { onComplete() }
+        }
+        .addOnFailureListener { onComplete() }
+}
+
+/** GörevKategorileri: her kategori dokümanının Aktif + Tamamlanan alt koleksiyonlarını sil,
+ *  sonra kategori dokümanlarını sil. */
+private fun deleteGorevKategorileri(
+    db: FirebaseFirestore,
+    workspaceId: String,
+    onComplete: () -> Unit
+) {
+    val catCol = db.collection(WORKSPACES).document(workspaceId).collection("GörevKategorileri")
+    catCol.get()
+        .addOnSuccessListener { catSnap ->
+            if (catSnap.isEmpty) { onComplete(); return@addOnSuccessListener }
+
+            val subNames = listOf("Aktif", "Tamamlanan")
+            val totalJobs = catSnap.documents.size * subNames.size
+            val done = AtomicInteger(0)
+
+            fun subDone() {
+                if (done.incrementAndGet() >= totalJobs) {
+                    // Alt koleksiyonlar silindi; şimdi kategori dokümanlarını sil
+                    val batch = db.batch()
+                    catSnap.documents.forEach { batch.delete(it.reference) }
+                    batch.commit().addOnCompleteListener { onComplete() }
+                }
+            }
+
+            for (catDoc in catSnap.documents) {
+                for (sub in subNames) {
+                    catDoc.reference.collection(sub).get()
+                        .addOnSuccessListener { subSnap ->
+                            if (subSnap.isEmpty) { subDone(); return@addOnSuccessListener }
+                            val batch = db.batch()
+                            subSnap.documents.forEach { batch.delete(it.reference) }
+                            batch.commit().addOnCompleteListener { subDone() }
+                        }
+                        .addOnFailureListener { subDone() }
+                }
+            }
+        }
+        .addOnFailureListener { onComplete() }
+}
+
+/** Fişler: fuel/meal/transport/material > ay klasörleri > dokümanlar hiyerarşisini sil */
+private fun deleteFisler(
+    db: FirebaseFirestore,
+    workspaceId: String,
+    onComplete: () -> Unit
+) {
+    val categories = listOf("fuel", "meal", "transport", "material")
+
+    // Son 3 yıl + gelecek 1 yıl ay listesi
+    val months = mutableListOf<String>()
+    val cal = java.util.Calendar.getInstance()
+    cal.add(java.util.Calendar.MONTH, -36)
+    for (i in 0..48) {
+        val y = cal.get(java.util.Calendar.YEAR)
+        val m = cal.get(java.util.Calendar.MONTH) + 1
+        months.add("$y-${if (m < 10) "0$m" else "$m"}")
+        cal.add(java.util.Calendar.MONTH, 1)
+    }
+
+    val totalJobs = categories.size * months.size
+    val done = AtomicInteger(0)
+
+    fun jobDone() {
+        if (done.incrementAndGet() >= totalJobs) {
+            // Ay dokümanları silindi; kategori dokümanlarını sil
+            val batch = db.batch()
+            for (cat in categories) {
+                batch.delete(
+                    db.collection(WORKSPACES).document(workspaceId)
+                        .collection("Fişler").document(cat)
+                )
+            }
+            batch.commit().addOnCompleteListener { onComplete() }
+        }
+    }
+
+    for (cat in categories) {
+        for (month in months) {
+            db.collection(WORKSPACES).document(workspaceId)
+                .collection("Fişler").document(cat).collection(month)
+                .get()
+                .addOnSuccessListener { snap ->
+                    if (snap.isEmpty) { jobDone(); return@addOnSuccessListener }
+                    val batch = db.batch()
+                    snap.documents.forEach { batch.delete(it.reference) }
+                    batch.commit().addOnCompleteListener { jobDone() }
+                }
+                .addOnFailureListener { jobDone() }
+        }
     }
 }
