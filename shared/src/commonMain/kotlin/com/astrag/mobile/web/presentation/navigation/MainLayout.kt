@@ -65,7 +65,7 @@ fun MainLayout(
     onDeleteReceipt: (Receipt) -> Unit,
     onPayReceipt: (Receipt) -> Unit,
     onAddUserToWorkspace: (User, String, String) -> Unit,
-    onRemoveUserFromWorkspace: (User, String) -> Unit,
+    onRemoveUserFromWorkspace: (User, String, String) -> Unit,
     onApproveUser: (User, String) -> Unit,
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,

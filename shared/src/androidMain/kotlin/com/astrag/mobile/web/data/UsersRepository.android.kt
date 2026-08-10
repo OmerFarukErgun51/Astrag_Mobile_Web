@@ -67,7 +67,8 @@ private fun docToUser(doc: DocumentSnapshot): User? {
         uid = doc.getString("uid") ?: "",
         shortId = doc.getString("shortId") ?: "",
         createdAt = createdStr,
-        approvedAt = approvedStr
+        approvedAt = approvedStr,
+        bannedWorkspaces = @Suppress("UNCHECKED_CAST") (doc.get("bannedWorkspaces") as? Map<String, Any>)?.mapValues { it.value.toString() } ?: emptyMap()
     )
 }
 
@@ -86,7 +87,8 @@ private fun userToData(user: User, createdAt: Any): HashMap<String, Any> = hashM
     "workspaceId" to user.workspaceId,
     "workspaceIds" to user.workspaceIds,
     "approvedWorkspaceIds" to user.approvedWorkspaceIds,
-    "createdAt" to createdAt
+    "createdAt" to createdAt,
+    "bannedWorkspaces" to user.bannedWorkspaces
 )
 
 @Composable
@@ -283,34 +285,29 @@ actual fun rememberUsersRepository(): UsersRepository {
                     onDone(false, e.message)
                 }
             },
-            removeUserFromWorkspace = { email, workspaceId, onDone ->
+            removeUserFromWorkspace = { email, workspaceId, reason, onDone ->
                 val docRef = db.collection(KULLANICILAR).document(email.lowercase())
                 docRef.get().addOnSuccessListener { doc ->
                     if (doc.exists()) {
-                        val currentWorkspaceIds = doc.getString("workspaceIds") ?: ""
-                        val currentApprovedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: ""
-
-                        val newWorkspaceIds = currentWorkspaceIds.split(",").filter { it.isNotBlank() && it != workspaceId }.joinToString(",")
-                        val newApprovedWorkspaceIds = currentApprovedWorkspaceIds.split(",").filter { it.isNotBlank() && it != workspaceId }.joinToString(",")
-
-                        val activeWorkspaceId = doc.getString("workspaceId") ?: ""
-                        val updates = hashMapOf<String, Any>(
-                            "workspaceIds" to newWorkspaceIds,
-                            "approvedWorkspaceIds" to newApprovedWorkspaceIds
+                        val user = docToUser(doc)
+                        if (user == null) {
+                            onDone(false, "Kullanıcı okunamadı")
+                            return@addOnSuccessListener
+                        }
+                        val cleared = com.astrag.mobile.web.domain.removeWorkspaceReference(user, workspaceId)
+                        val newStatus = if (cleared.workspaceId.isBlank()) "" else "approved"
+                        val updates = mutableMapOf<String, Any>(
+                            "workspaceId" to cleared.workspaceId,
+                            "status" to newStatus,
+                            "workspaceIds" to cleared.workspaceIds,
+                            "approvedWorkspaceIds" to cleared.approvedWorkspaceIds
                         )
-                        if (activeWorkspaceId == workspaceId) {
-                            val approvedList = newApprovedWorkspaceIds.split(",").filter { it.isNotBlank() }
-                            if (approvedList.isNotEmpty()) {
-                                updates["workspaceId"] = approvedList.first()
-                                updates["status"] = "approved"
-                            } else {
-                                updates["workspaceId"] = ""
-                                updates["status"] = "pending"
-                            }
+                        if (reason.isNotBlank()) {
+                            // Nokta-yollu alan güncellemesi: haritanın geri kalanını ezmeden tek anahtar yazar.
+                            updates["bannedWorkspaces.$workspaceId"] = reason
                         }
                         docRef.update(updates)
                             .addOnSuccessListener {
-                                // Şantiye üyeliğini sil: /Şantiyeler/{workspaceId}/Kullanıcılar/{email}
                                 db.collection(SANTIYELER).document(workspaceId)
                                     .collection(KULLANICILAR).document(email.lowercase())
                                     .delete()

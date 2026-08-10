@@ -667,10 +667,14 @@ fun App() {
                             }
                         }
                     },
-                    onRemoveUserFromWorkspace = { person, workspaceId ->
-                        usersRepo.removeUserFromWorkspace(person.email, workspaceId) { ok, _ ->
+                    onRemoveUserFromWorkspace = { person, workspaceId, reason ->
+                        usersRepo.removeUserFromWorkspace(person.email, workspaceId, reason) { ok, _ ->
                             if (ok) {
-                                logActivity("worker_removed", "${person.name} ${person.surname} şantiyeden çıkarıldı", currentUser!!.email)
+                                val msg = if (reason.isNotBlank())
+                                    "${person.name} ${person.surname} şantiyeden çıkarıldı (Sebep: $reason)"
+                                else
+                                    "${person.name} ${person.surname} şantiyeden çıkarıldı"
+                                logActivity("worker_removed", msg, currentUser!!.email)
                             }
                         }
                     },

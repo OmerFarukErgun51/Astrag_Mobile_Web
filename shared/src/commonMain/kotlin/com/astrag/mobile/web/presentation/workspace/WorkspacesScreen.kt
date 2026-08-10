@@ -81,7 +81,7 @@ fun WorkspacesScreen(
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
     onAddUserToWorkspace: (User, String, String) -> Unit, // (user, workspaceId, role)
-    onRemoveUserFromWorkspace: (User, String) -> Unit, // (user, workspaceId)
+    onRemoveUserFromWorkspace: (User, String, String) -> Unit, // (user, workspaceId, reason)
     onApproveUser: (User, String) -> Unit, // (user, role)
     onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> } // (id, name, inviteCode)
 ) {
@@ -403,7 +403,7 @@ private fun WorkspaceDetailCatalog(
     isManager: Boolean,
     onBack: () -> Unit,
     onAddUserToWorkspace: (User, String, String) -> Unit,
-    onRemoveUserFromWorkspace: (User, String) -> Unit,
+    onRemoveUserFromWorkspace: (User, String, String) -> Unit,
     onApproveUser: (User, String) -> Unit,
     onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
@@ -649,9 +649,10 @@ private fun WorkspaceDetailCatalog(
                     PersonCard(
                         person = person,
                         currentUser = user,
+                        workspaceId = workspace.id,
                         lang = lang,
                         onApprove = onApproveUser,
-                        onRemove = { u -> onRemoveUserFromWorkspace(u, workspace.id) }
+                        onRemove = { u, reason -> onRemoveUserFromWorkspace(u, workspace.id, reason) }
                     )
                 }
             }
@@ -683,13 +684,15 @@ private fun CategoryChip(label: String, count: Int, color: Color, selected: Bool
 private fun PersonCard(
     person: User,
     currentUser: User,
+    workspaceId: String,
     lang: String,
     onApprove: (User, String) -> Unit,
-    onRemove: (User) -> Unit
+    onRemove: (User, String) -> Unit
 ) {
     val isPending = person.workspaceStatus == "pending"
     var showConfirm by remember { mutableStateOf(false) }
     var selectedRole by remember { mutableStateOf<String?>(null) }
+    var removeReason by remember { mutableStateOf("") }
 
     val assignable = remember(currentUser.role) {
         // "manager" yalnız Müdür (rütbe 6) için < filtresini geçer → Yönetici atamasını yalnız Müdür yapar.
@@ -700,22 +703,35 @@ private fun PersonCard(
 
     if (showConfirm) {
         AlertDialog(
-            onDismissRequest = { showConfirm = false },
+            onDismissRequest = { showConfirm = false; removeReason = "" },
             title = { Text(Localization.t("Şantiyeden Çıkar", lang), fontWeight = FontWeight.Bold) },
-            text = { Text("${fullName(person)} ${Localization.t("isimli çalışanı şantiyeden çıkarmak istediğinize emin misiniz?", lang)}") },
+            text = {
+                Column {
+                    Text("${fullName(person)} ${Localization.t("isimli çalışanı şantiyeden çıkarmak istediğinize emin misiniz?", lang)}")
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = removeReason,
+                        onValueChange = { removeReason = it },
+                        label = { Text(Localization.t("Atılma Nedeni (opsiyonel)", lang)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+                }
+            },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     onClick = {
                         showConfirm = false
-                        onRemove(person)
+                        onRemove(person, removeReason.trim())
+                        removeReason = ""
                     }
                 ) {
                     Text(Localization.t("Kaldır", lang))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirm = false }) {
+                TextButton(onClick = { showConfirm = false; removeReason = "" }) {
                     Text(Localization.t("İptal", lang))
                 }
             }
@@ -792,6 +808,35 @@ private fun PersonCard(
             if (person.shortId.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 InfoRow(label = Localization.t("ID", lang), value = person.shortId)
+            }
+
+            val banReason = remember(person, workspaceId) {
+                com.astrag.mobile.web.domain.banReasonFor(person, workspaceId)
+            }
+            if (isPending && banReason != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFFFEBEE), RoundedCornerShape(8.dp))
+                        .border(1.dp, Color(0xFFEF5350), RoundedCornerShape(8.dp))
+                        .padding(10.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "⚠️ ${Localization.t("Bu kişi bu şantiyeden daha önce çıkarıldı", lang)}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFC62828)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "${Localization.t("Sebep", lang)}: $banReason",
+                            fontSize = 12.sp,
+                            color = Color(0xFFC62828)
+                        )
+                    }
+                }
             }
 
             if (isPending && assignable.isNotEmpty()) {
