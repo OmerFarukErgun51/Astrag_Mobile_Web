@@ -285,6 +285,9 @@ fun TasksScreen(
                     onClick = {
                         repo.renameCategory(workspaceId, cat.id, newCatName) { ok, err ->
                             snackMessage = if (ok) "\"${cat.name}\" → \"$newCatName\" olarak güncellendi." else "Hata: $err"
+                            if (ok && selectedCategoryId == cat.id) {
+                                selectedCategoryId = newCatName.trim().replace("/", "-")
+                            }
                         }
                         categoryToRename = null
                     }
