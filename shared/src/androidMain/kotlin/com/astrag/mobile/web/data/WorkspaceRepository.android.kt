@@ -247,7 +247,19 @@ private fun commitChunkedDeletes(
     }
 }
 
-/** Silinen şantiyenin ID'sini TÜM kullanıcıların workspaceId/workspaceIds/approvedWorkspaceIds alanlarından temizler. */
+/**
+ * Silinen şantiyenin ID'sini TÜM kullanıcıların workspaceId/workspaceIds/approvedWorkspaceIds
+ * alanlarından temizler. Her kullanıcı BAĞIMSIZ .update() ile yazılır — batch DEĞİL.
+ * KÖK NEDEN (2026-08-11 tespit edildi): Kullanıcılar/{email} güvenlik kuralı hedef kullanıcının
+ * rütbesine göre değişir (rank(silen) > rank(hedef) gerekir); aynı şantiyede rütbe eşit/yüksek
+ * başka biri (ör. bir Müdür veya başka Yönetici) de referanslıysa o TEK yazı kuralca reddedilir.
+ * Firestore'da bir batch içindeki TEK bir yazı reddedilirse TÜM batch reddedilir — hiçbir kullanıcı
+ * temizlenmez (silen kullanıcının kendi referansı bile). Uygulama bunu sessizce "tamam" sayıp
+ * şantiye dokümanını yine de siliyordu; sonuç: silinen şantiyenin ID'si (isim bazlı, sabit)
+ * kullanıcıların workspaceIds/approvedWorkspaceIds'inde kalıyor, aynı isimle yeniden şantiye
+ * kurulunca eski çalışanlar "içindeymiş gibi" görünüyordu. Bağımsız yazılarda tek bir kullanıcının
+ * reddi diğerlerini etkilemez.
+ */
 private fun clearWorkspaceReferencesFromAllUsers(db: FirebaseFirestore, workspaceId: String, onComplete: () -> Unit) {
     db.collection("Kullanıcılar").get()
         .addOnSuccessListener { snap ->
@@ -261,35 +273,30 @@ private fun clearWorkspaceReferencesFromAllUsers(db: FirebaseFirestore, workspac
             }
             if (affected.isEmpty()) { onComplete(); return@addOnSuccessListener }
 
-            val chunks = affected.chunked(500)
-            val remaining = AtomicInteger(chunks.size)
-            for (chunk in chunks) {
-                val batch = db.batch()
-                chunk.forEach { doc ->
-                    val user = com.astrag.mobile.web.domain.model.User(
-                        username = "", email = doc.getString("email") ?: "", name = "", role = "", hireDate = "",
-                        workspaceId = doc.getString("workspaceId") ?: "",
-                        workspaceIds = doc.getString("workspaceIds") ?: "",
-                        approvedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: "",
-                        workspaceStatus = doc.getString("status") ?: ""
-                    )
-                    val cleared = com.astrag.mobile.web.domain.removeWorkspaceReference(user, workspaceId)
-                    val wasActive = user.workspaceId == workspaceId
-                    val newStatus = when {
-                        !wasActive -> user.workspaceStatus   // silinen şantiye aktif değilse durum korunur (ilgisiz şantiyeyi etkileme)
-                        cleared.workspaceId.isBlank() -> ""  // hiç şantiye kalmadı → atanmadı
-                        else -> "approved"                    // başka onaylı şantiyeye geçildi
-                    }
-                    batch.update(doc.reference, mapOf(
-                        "workspaceId" to cleared.workspaceId,
-                        "workspaceIds" to cleared.workspaceIds,
-                        "approvedWorkspaceIds" to cleared.approvedWorkspaceIds,
-                        "status" to newStatus
-                    ))
+            val remaining = AtomicInteger(affected.size)
+            fun docDone() { if (remaining.decrementAndGet() <= 0) onComplete() }
+
+            affected.forEach { doc ->
+                val user = com.astrag.mobile.web.domain.model.User(
+                    username = "", email = doc.getString("email") ?: "", name = "", role = "", hireDate = "",
+                    workspaceId = doc.getString("workspaceId") ?: "",
+                    workspaceIds = doc.getString("workspaceIds") ?: "",
+                    approvedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: "",
+                    workspaceStatus = doc.getString("status") ?: ""
+                )
+                val cleared = com.astrag.mobile.web.domain.removeWorkspaceReference(user, workspaceId)
+                val wasActive = user.workspaceId == workspaceId
+                val newStatus = when {
+                    !wasActive -> user.workspaceStatus   // silinen şantiye aktif değilse durum korunur (ilgisiz şantiyeyi etkileme)
+                    cleared.workspaceId.isBlank() -> ""  // hiç şantiye kalmadı → atanmadı
+                    else -> "approved"                    // başka onaylı şantiyeye geçildi
                 }
-                batch.commit().addOnCompleteListener {
-                    if (remaining.decrementAndGet() <= 0) onComplete()
-                }
+                doc.reference.update(mapOf(
+                    "workspaceId" to cleared.workspaceId,
+                    "workspaceIds" to cleared.workspaceIds,
+                    "approvedWorkspaceIds" to cleared.approvedWorkspaceIds,
+                    "status" to newStatus
+                )).addOnCompleteListener { docDone() }
             }
         }
         .addOnFailureListener { onComplete() }
