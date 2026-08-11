@@ -117,17 +117,28 @@ service cloud.firestore {
       //    blockedReason, completedAt.
       match /GörevKategorileri/{catId}/{status}/{taskId} {
         allow read: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
-        allow create, delete: if signedIn() && memberOf(wsId) && canAssignRole(myRole())
+        allow create: if signedIn() && memberOf(wsId) && canAssignRole(myRole())
           && (status == 'Aktif' || status == 'Tamamlanan');
+        // Silme: gerçek bir doküman varsa yalnız canAssignRole. saveTask() her kaydında
+        // hedef olmayan koleksiyona da eşlik eden bir delete gönderir (atomik batch); o
+        // doküman orada hiç var olmamışsa (resource == null) bu zararsız bir no-op'tur ve
+        // canAssignRole olmayan bir atanan (worker) için de engellenmemelidir.
+        allow delete: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
+          && (canAssignRole(myRole()) || resource == null);
         allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan') && (
           canAssignRole(myRole())
           ||
-          (resource.data.get('assigneeEmail', '') == myEmail()
+          (
+            (myEmail() in resource.data.get('activeAssigneeEmails', []))
+            ||
+            (resource.data.get('activeAssigneeEmails', []).size() == 0
+              && resource.data.get('assigneeEmail', '') == myEmail())
+          )
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                  'status', 'note', 'currentValue', 'assignees', 'startedAt',
                  'evidencePhotoUrl', 'resolvedByName', 'resolvedByEmail', 'resolvedAt',
                  'blockedReason', 'completedAt', 'revisionNote'
-               ]))
+               ])
         );
       }
 
