@@ -66,6 +66,7 @@ fun MainLayout(
     onPayReceipt: (Receipt) -> Unit,
     onAddUserToWorkspace: (User, String, String) -> Unit,
     onRemoveUserFromWorkspace: (User, String, String) -> Unit,
+    onRemoveUserFromAllWorkspaces: (User) -> Unit,
     onApproveUser: (User, String) -> Unit,
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
@@ -429,7 +430,8 @@ fun MainLayout(
                                         user = currentUser,
                                         allUsers = registeredUsers,
                                         workspaces = workspaces,
-                                        lang = lang
+                                        lang = lang,
+                                        onRemoveUserFromAllWorkspaces = onRemoveUserFromAllWorkspaces
                                     )
                                     ScreenTab.TASKS -> TasksScreen(
                                         user = currentUser,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,7 +49,8 @@ fun WorkersScreen(
     user: User,
     allUsers: List<User>,
     workspaces: List<Workspace>,
-    lang: String
+    lang: String,
+    onRemoveUserFromAllWorkspaces: (User) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
 
@@ -119,6 +121,37 @@ fun WorkersScreen(
                     } else {
                         p.workspaceIds.split(",").filter { scopeWsIds.contains(it) }.mapNotNull { wsName[it] }
                     }
+                    var showDeleteConfirm by remember { mutableStateOf(false) }
+                    val canDelete = rank(p.role) < viewerRank
+
+                    if (showDeleteConfirm) {
+                        AlertDialog(
+                            onDismissRequest = { showDeleteConfirm = false },
+                            title = { Text(Localization.t("Kullanıcıyı Sil", lang), fontWeight = FontWeight.Bold) },
+                            text = {
+                                Text(
+                                    "${p.name} ${p.surname} ${Localization.t("adlı kullanıcının kaydı TÜM ŞANTİYELERDEN ve sistemden tamamen silinecek. Bu işlem geri alınamaz. Emin misiniz?", lang)}"
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                    onClick = {
+                                        showDeleteConfirm = false
+                                        onRemoveUserFromAllWorkspaces(p)
+                                    }
+                                ) {
+                                    Text(Localization.t("Sil", lang))
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showDeleteConfirm = false }) {
+                                    Text(Localization.t("İptal", lang))
+                                }
+                            }
+                        )
+                    }
+
                     AppCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -166,6 +199,16 @@ fun WorkersScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = roleColor(p.role)
                                 )
+                            }
+                            // Sil: yalnız kendinden düşük rütbeliyi TÜM şantiyelerden + sistemden silebilir.
+                            if (canDelete) {
+                                IconButton(onClick = { showDeleteConfirm = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Sil",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }

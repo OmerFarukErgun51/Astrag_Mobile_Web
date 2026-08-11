@@ -204,8 +204,11 @@ fun App() {
 
     // Canlı akışa olay yazar: zaman = İŞLEM ANI (saat/dakika/tarih), gün anahtarı = bugün.
     // targetEmail BOŞ → akışı gören herkese; DOLU → yalnız o kişiye özel (ör. Müdür'ün yönetici ataması).
-    fun logActivity(kind: String, message: String, actorEmail: String, targetEmail: String = "") {
-        val wsId = currentUser?.workspaceId ?: ""
+    // workspaceIdOverride: olay currentUser'ın AKTİF şantiyesine değil, BAŞKA (ör. yönetilen ama
+    // aktif olmayan) bir şantiyeye ait olduğunda kullanılır — örn. Şantiyeler ekranından, aktif
+    // şantiyesi A olan bir yönetici B şantiyesini yeniden adlandırırsa olay B'nin akışına yazılmalı.
+    fun logActivity(kind: String, message: String, actorEmail: String, targetEmail: String = "", workspaceIdOverride: String = "") {
+        val wsId = workspaceIdOverride.ifBlank { currentUser?.workspaceId ?: "" }
         if (wsId.isNotBlank()) {
             activityCounter += 1
             val ts = nowMillis()
@@ -338,7 +341,6 @@ fun App() {
                         if (ws != null) {
                             usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
                                 if (ok) {
-                                    logActivity("workspace_created", "${currentUser!!.name} ${currentUser!!.surname} yeni bir şantiye grubu kurdu: ${ws.name}", currentUser!!.email)
                                     val newApproved = (currentUser!!.approvedWorkspaceIds.split(",") + ws.id).filter { it.isNotBlank() }.distinct().joinToString(",")
                                     val newWorkspaceIds = (currentUser!!.workspaceIds.split(",") + ws.id).filter { it.isNotBlank() }.distinct().joinToString(",")
                                     currentUser = currentUser!!.copy(
@@ -347,6 +349,9 @@ fun App() {
                                         workspaceIds = newWorkspaceIds,
                                         approvedWorkspaceIds = newApproved
                                     )
+                                    // currentUser.workspaceId artık YENİ şantiyeye işaret ediyor; logActivity
+                                    // bunu okuduğu için olay doğru (yeni) şantiyenin akışına yazılır.
+                                    logActivity("workspace_created", "${currentUser!!.name} ${currentUser!!.surname} yeni bir şantiye grubu kurdu: ${ws.name}", currentUser!!.email)
                                 }
                             }
                         }
@@ -678,6 +683,13 @@ fun App() {
                             }
                         }
                     },
+                    onRemoveUserFromAllWorkspaces = { person ->
+                        usersRepo.removeUserFromAllWorkspaces(person.email) { ok, _ ->
+                            if (ok) {
+                                logActivity("worker_removed", "${person.name} ${person.surname} sistemden tamamen silindi", currentUser!!.email)
+                            }
+                        }
+                    },
                     onApproveUser = { person, role ->
                         usersRepo.approveUser(person.email, role) { ok, _ ->
                             if (ok) {
@@ -692,7 +704,6 @@ fun App() {
                     onCreateWorkspace = { name ->
                         workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, _ ->
                             if (ws != null) {
-                                logActivity("workspace_created", "Yönetici yeni bir şantiye grubu kurdu: ${ws.name}", currentUser!!.email)
                                 usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
                                     if (ok) {
                                         val NewApproved = (currentUser!!.approvedWorkspaceIds.split(",") + ws.id).filter { it.isNotBlank() }.distinct().joinToString(",")
@@ -703,16 +714,22 @@ fun App() {
                                             workspaceIds = newWorkspaceIds,
                                             approvedWorkspaceIds = NewApproved
                                         )
+                                        // currentUser.workspaceId artık YENİ şantiyeye işaret ediyor; logActivity
+                                        // bunu okuduğu için olay yanlışlıkla eski (önceki aktif) şantiyenin
+                                        // akışına değil, doğru (yeni) şantiyenin akışına yazılır.
+                                        logActivity("workspace_created", "Yönetici yeni bir şantiye grubu kurdu: ${ws.name}", currentUser!!.email)
                                     }
                                 }
                             }
                         }
                     },
                     onDeleteWorkspace = { id ->
-                        val wsName = workspaces.firstOrNull { it.id == id }?.name ?: id
-                        workspaceRepo.deleteWorkspace(id, wsName) { ok, _ ->
+                        workspaceRepo.deleteWorkspace(id, workspaces.firstOrNull { it.id == id }?.name ?: id) { ok, _ ->
                             if (ok) {
-                                logActivity("workspace_deleted", "Yönetici şantiyeyi sildi: $wsName", currentUser!!.email)
+                                // Şantiye tamamen siliniyor; olayı YAZACAK geçerli bir akış (kendi akışı
+                                // artık yok) kalmıyor. Aktif şantiyenin akışına yazmak yanlış olurdu
+                                // (o şantiyenin üyelerini ilgilendirmeyen, alakasız bir bildirim) —
+                                // bu yüzden silme olayı hiçbir Canlı Akış'a yazılmaz.
                                 if (currentUser?.workspaceId == id) {
                                     currentUser = currentUser!!.copy(workspaceId = "", workspaceStatus = "")
                                 }
@@ -725,7 +742,16 @@ fun App() {
                                 // Firestore doküman ID'si asla değişmez; currentUser.workspaceId'ye
                                 // dokunulmaz. Yalnız görünen ad/davet kodu güncellenir.
                                 currentWorkspace = currentWorkspace?.let { applyWorkspaceRename(it, id, name, inviteCode) }
-                                logActivity("workspace_updated", "Yönetici şantiye adını değiştirdi: ${name.trim()}", currentUser?.email ?: "")
+                                // workspaceIdOverride = id: yeniden adlandırılan şantiye, yöneticinin
+                                // O ANDA aktif olduğu şantiye olmayabilir (Şantiyeler ekranından başka
+                                // bir şantiyeyi düzenliyor olabilir) — olay HER ZAMAN düzenlenen şantiyenin
+                                // kendi akışına yazılmalı, currentUser'ın aktif şantiyesine değil.
+                                logActivity(
+                                    "workspace_updated",
+                                    "Yönetici şantiye adını değiştirdi: ${name.trim()}",
+                                    currentUser?.email ?: "",
+                                    workspaceIdOverride = id
+                                )
                             }
                         }
                     },

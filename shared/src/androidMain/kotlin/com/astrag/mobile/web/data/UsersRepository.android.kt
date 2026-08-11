@@ -9,6 +9,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 // Hiyerarşik yapı:
 //  - Global kullanıcılar: /Kullanıcılar/{email}
@@ -307,6 +308,41 @@ actual fun rememberUsersRepository(): UsersRepository {
                 }.addOnFailureListener { e ->
                     onDone(false, e.message)
                 }
+            },
+            removeUserFromAllWorkspaces = { email, onDone ->
+                val docRef = db.collection(KULLANICILAR).document(email.lowercase())
+                docRef.get().addOnSuccessListener { doc ->
+                    if (!doc.exists()) {
+                        onDone(false, "Kullanıcı bulunamadı")
+                        return@addOnSuccessListener
+                    }
+                    val workspaceIds = (doc.getString("workspaceIds") ?: "")
+                        .split(",").filter { it.isNotBlank() }
+
+                    fun deleteGlobalRecord() {
+                        docRef.delete()
+                            .addOnSuccessListener { onDone(true, null) }
+                            .addOnFailureListener { e -> onDone(false, e.message) }
+                    }
+
+                    if (workspaceIds.isEmpty()) {
+                        deleteGlobalRecord()
+                        return@addOnSuccessListener
+                    }
+
+                    // Her şantiyenin üye alt-koleksiyon kaydı BAĞIMSIZ silinir (bir tanesi
+                    // başarısız olsa bile diğerleri etkilenmez); hepsi bitince global kayıt silinir.
+                    val remaining = AtomicInteger(workspaceIds.size)
+                    fun subDone() {
+                        if (remaining.decrementAndGet() <= 0) deleteGlobalRecord()
+                    }
+                    workspaceIds.forEach { wsId ->
+                        db.collection(SANTIYELER).document(wsId)
+                            .collection(KULLANICILAR).document(email.lowercase())
+                            .delete()
+                            .addOnCompleteListener { subDone() }
+                    }
+                }.addOnFailureListener { e -> onDone(false, e.message) }
             },
             bossExists = { onResult ->
                 // Buluttan anlık: en az bir "boss" (Müdür) var mı? (limit 1 → ucuz)
