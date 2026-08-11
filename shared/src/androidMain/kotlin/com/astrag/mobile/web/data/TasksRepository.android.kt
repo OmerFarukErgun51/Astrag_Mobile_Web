@@ -26,8 +26,23 @@ private const val GOREVLER           = "Görevler"
 private const val GOREV_KANITI       = "GörevKanıtı"
 private const val AKTIF_GOVERLER     = "Aktif"
 private const val TAMAMLANAN_GOVERLER = "Tamamlanan"
-private const val GOREV_KONUSMALARI  = "GörevKonuşmaları"
 private const val MESAJLAR           = "Mesajlar"
+
+/** Görevin durumuna göre doğru koleksiyonu (Aktif/Tamamlanan) seçip o görevin altındaki
+ *  Mesajlar alt-koleksiyonuna referans verir: {kategori}/{Aktif|Tamamlanan}/{taskId}/Mesajlar. */
+private fun taskMessagesRef(
+    db: FirebaseFirestore,
+    workspaceId: String,
+    categoryId: String,
+    taskId: String,
+    taskStatus: String
+): com.google.firebase.firestore.CollectionReference {
+    val coll = if (taskStatus == "completed") TAMAMLANAN_GOVERLER else AKTIF_GOVERLER
+    return db.collection(SANTIYELER).document(workspaceId)
+        .collection(GOREV_KATEGORILERI).document(categoryId)
+        .collection(coll).document(taskId)
+        .collection(MESAJLAR)
+}
 
 // ---------------------------------------------------------------------------
 // Yardımcı: Firestore doküman → Task
@@ -407,7 +422,13 @@ actual fun rememberTasksRepository(): TasksRepository {
                 batch.delete(refCat.collection(sourceColl).document(docId))
 
                 batch.commit()
-                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnSuccessListener {
+                        // Görev Aktif↔Tamamlanan arası taşındıysa, konuşma mesajlarını da yeni yere taşı.
+                        // (Firestore üst dokümanı taşımak alt-koleksiyonu taşımaz; elle kopyalanır.)
+                        // Kaynak boşsa (durum aynı koleksiyonda kaldıysa) no-op olur.
+                        migrateTaskMessages(db, refCat, sourceColl, targetColl, docId)
+                        onDone(true, null)
+                    }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
 
@@ -420,19 +441,11 @@ actual fun rememberTasksRepository(): TasksRepository {
                 batch.delete(refCat.collection(TAMAMLANAN_GOVERLER).document(taskId))
                 batch.commit()
                     .addOnSuccessListener {
-                        // Görev silinince kendi iç içe konuşma klasörü otomatik silinmez (Firestore
-                        // üst dokümanı silmek alt-koleksiyonu silmez) — burada elle temizlenir.
-                        val taskConvoRef = refCat.collection(GOREV_KONUSMALARI).document(taskId)
-                        taskConvoRef.collection(MESAJLAR).get()
-                            .addOnSuccessListener { msgSnap ->
-                                if (msgSnap.isEmpty) {
-                                    taskConvoRef.delete()
-                                } else {
-                                    val msgBatch = db.batch()
-                                    msgSnap.documents.forEach { msgBatch.delete(it.reference) }
-                                    msgBatch.commit().addOnCompleteListener { taskConvoRef.delete() }
-                                }
-                            }
+                        // Görev silinince altındaki Mesajlar alt-koleksiyonu otomatik silinmez
+                        // (Firestore üst dokümanı silmek alt-koleksiyonu silmez) — her iki olası
+                        // konumdan (Aktif ve Tamamlanan) elle temizlenir.
+                        deleteTaskMessages(db, refCat, AKTIF_GOVERLER, taskId)
+                        deleteTaskMessages(db, refCat, TAMAMLANAN_GOVERLER, taskId)
                         onDone(true, null)
                     }
                     .addOnFailureListener { e -> onDone(false, e.message) }
@@ -478,15 +491,12 @@ actual fun rememberTasksRepository(): TasksRepository {
             },
 
             // ── İlerleme Günlüğü: gerçek zamanlı dinle ─────────────────────────────────
-            // Her görevin kendi konuşması, o görevin başlığı (taskId) adıyla ayrı bir "klasörde"
-            // tutulur: GörevKategorileri/{categoryId}/GörevKonuşmaları/{taskId}/Mesajlar/{msgId}.
-            // Aktif/Tamamlanan durumundan bağımsızdır (taskId sabit kaldığı için görev durum
-            // değiştirse de konuşma taşınmaya gerek kalmadan aynı yerde kalır).
-            observeProgressUpdates = { workspaceId, categoryId, taskId, onUpdate ->
-                db.collection(SANTIYELER).document(workspaceId)
-                    .collection(GOREV_KATEGORILERI).document(categoryId)
-                    .collection(GOREV_KONUSMALARI).document(taskId)
-                    .collection(MESAJLAR)
+            // Konuşma, görevin BULUNDUĞU yerin içinde tutulur:
+            //   Aktif/{taskId}/Mesajlar/{msgId}       (görev aktifken)
+            //   Tamamlanan/{taskId}/Mesajlar/{msgId}  (görev tamamlanınca)
+            // Görev tamamlanıp taşındığında saveTask, mesajları da yeni yere taşır.
+            observeProgressUpdates = { workspaceId, categoryId, taskId, taskStatus, onUpdate ->
+                taskMessagesRef(db, workspaceId, categoryId, taskId, taskStatus)
                     .addSnapshotListener { snap, err ->
                         if (err != null || snap == null) {
                             onUpdate(emptyList())
@@ -508,13 +518,7 @@ actual fun rememberTasksRepository(): TasksRepository {
             },
 
             // ── İlerleme Günlüğü: mesaj ekle ─────────────────────────────────────
-            addProgressUpdate = { workspaceId, categoryId, taskId, update, onDone ->
-                val taskConvoRef = db.collection(SANTIYELER).document(workspaceId)
-                    .collection(GOREV_KATEGORILERI).document(categoryId)
-                    .collection(GOREV_KONUSMALARI).document(taskId)
-                // taskId belgesine görev başlığını yazar — Console'da klasörün hangi göreve ait
-                // olduğu, içine girmeden de okunsun diye (mesajı etkilemez, sessiz best-effort).
-                taskConvoRef.set(mapOf("görevBaşlığı" to taskId), com.google.firebase.firestore.SetOptions.merge())
+            addProgressUpdate = { workspaceId, categoryId, taskId, taskStatus, update, onDone ->
                 val data = mapOf(
                     "authorEmail" to update.authorEmail,
                     "authorName"  to update.authorName,
@@ -523,9 +527,28 @@ actual fun rememberTasksRepository(): TasksRepository {
                     "timestamp"   to update.timestamp,
                     "stamp"       to update.stamp
                 )
-                taskConvoRef.collection(MESAJLAR).document(update.id)
+                taskMessagesRef(db, workspaceId, categoryId, taskId, taskStatus).document(update.id)
                     .set(data)
-                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnSuccessListener {
+                        onDone(true, null)
+                    }
+                    .addOnFailureListener { e ->
+                        onDone(false, e.message)
+                    }
+            },
+
+            // ── İlerleme Günlüğü: tüm konuşmayı sil (yalnız yetkili — UI kontrol eder) ──
+            clearTaskConversation = { workspaceId, categoryId, taskId, taskStatus, onDone ->
+                val msgsRef = taskMessagesRef(db, workspaceId, categoryId, taskId, taskStatus)
+                msgsRef.get()
+                    .addOnSuccessListener { snap ->
+                        if (snap.isEmpty) { onDone(true, null); return@addOnSuccessListener }
+                        val batch = db.batch()
+                        snap.documents.forEach { batch.delete(it.reference) }
+                        batch.commit()
+                            .addOnSuccessListener { onDone(true, null) }
+                            .addOnFailureListener { e -> onDone(false, e.message) }
+                    }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
 
@@ -610,6 +633,47 @@ actual fun rememberTasksRepository(): TasksRepository {
             }
         )
     }
+}
+
+// ── Yardımcı: Görev Aktif↔Tamamlanan taşınınca konuşma mesajlarını da taşı ──
+// Kaynaktaki mesajları hedefe kopyalar, sonra kaynaktakileri siler. Kaynak boşsa no-op.
+// (Görev başına mesaj sayısı 500'ün çok altında olduğundan tek batch yeterli.)
+private fun migrateTaskMessages(
+    db: FirebaseFirestore,
+    catRef: com.google.firebase.firestore.DocumentReference,
+    sourceColl: String,
+    targetColl: String,
+    taskId: String
+) {
+    if (sourceColl == targetColl) return
+    val sourceMsgs = catRef.collection(sourceColl).document(taskId).collection(MESAJLAR)
+    val targetTaskDoc = catRef.collection(targetColl).document(taskId)
+    sourceMsgs.get().addOnSuccessListener { snap ->
+        if (snap.isEmpty) return@addOnSuccessListener
+        val batch = db.batch()
+        snap.documents.forEach { d ->
+            batch.set(targetTaskDoc.collection(MESAJLAR).document(d.id), d.data ?: emptyMap<String, Any>())
+            batch.delete(d.reference)
+        }
+        batch.commit()
+    }
+}
+
+// ── Yardımcı: Bir görevin belirli koleksiyondaki (Aktif/Tamamlanan) Mesajlar'ını sil ──
+private fun deleteTaskMessages(
+    db: FirebaseFirestore,
+    catRef: com.google.firebase.firestore.DocumentReference,
+    coll: String,
+    taskId: String
+) {
+    val msgsRef = catRef.collection(coll).document(taskId).collection(MESAJLAR)
+    msgsRef.get()
+        .addOnSuccessListener { snap ->
+            if (snap.isEmpty) return@addOnSuccessListener
+            val batch = db.batch()
+            snap.documents.forEach { batch.delete(it.reference) }
+            batch.commit()
+        }
 }
 
 // ── Yardımcı: Görev Kanıtı Resmini Sıkıştır ──────────────────────────────────

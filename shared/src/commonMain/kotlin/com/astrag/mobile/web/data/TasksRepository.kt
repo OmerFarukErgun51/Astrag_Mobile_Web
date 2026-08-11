@@ -47,17 +47,30 @@ class TasksRepository(
     ) -> Unit,
 
     // İlerleme Günlüğü (progress feed / chat)
+    // taskStatus: konuşma, görevin BULUNDUĞU yerin (Aktif ya da Tamamlanan) altında tutulur;
+    // "completed" ise Tamamlanan/{taskId}/Mesajlar, aksi halde Aktif/{taskId}/Mesajlar okunur/yazılır.
     val observeProgressUpdates: (
         workspaceId: String,
         categoryId: String,
         taskId: String,
+        taskStatus: String,
         onUpdate: (List<ProgressUpdate>) -> Unit
     ) -> Unit,
     val addProgressUpdate: (
         workspaceId: String,
         categoryId: String,
         taskId: String,
+        taskStatus: String,
         update: ProgressUpdate,
+        onDone: (Boolean, String?) -> Unit
+    ) -> Unit,
+    /** Tamamlanan (ya da aktif) bir görevin TÜM konuşma mesajlarını siler — yalnız yetkili
+     *  (yönetici/mühendis) çağırır; UI o yetkiyi kontrol eder. */
+    val clearTaskConversation: (
+        workspaceId: String,
+        categoryId: String,
+        taskId: String,
+        taskStatus: String,
         onDone: (Boolean, String?) -> Unit
     ) -> Unit,
     val uploadProgressPhoto: (

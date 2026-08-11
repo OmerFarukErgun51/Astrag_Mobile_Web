@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -670,6 +671,7 @@ private fun TaskCard(
     var showRevisionDialog by remember { mutableStateOf(false) }
     var showProgressFeed   by remember { mutableStateOf(false) }
     var showAddAssigneeDialog by remember { mutableStateOf(false) }
+    var showAssigneesInfo by remember { mutableStateOf(false) }
 
     // Inline düzenleme (işçi alanı) - Her seferinde girilen yeni miktar eski miktarın üstüne eklenir
     var editValue by remember(task.id) {
@@ -785,21 +787,48 @@ private fun TaskCard(
                     Text(dateDisplay, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(
-                        modifier         = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text       = task.assigneeName.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                            fontSize   = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color      = MaterialTheme.colorScheme.primary
-                        )
+                    val activeAssignees = task.assignees.filter { it.isActive }
+                    if (activeAssignees.size > 1) {
+                        // Birden fazla çalışan: minik "N Çalışan" butonu — katkı dökümünü popup'ta gösterir.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .clickable { showAssigneesInfo = true }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "${activeAssignees.size} Çalışan",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier         = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text       = task.assigneeName.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                                fontSize   = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color      = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Text(task.assigneeName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                     }
-                    Text(task.assigneeName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
 
                     if (canAssign && !isCompleted) {
                         Spacer(Modifier.width(2.dp))
@@ -1402,6 +1431,50 @@ private fun TaskCard(
         )
     }
 
+    if (showAssigneesInfo) {
+        AlertDialog(
+            onDismissRequest = { showAssigneesInfo = false },
+            title = { Text("Çalışanlar ve Katkıları", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    task.assignees.filter { it.isActive }.forEach { a ->
+                        Column {
+                            Text(a.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            if (task.isNumerical) {
+                                val pct = if (task.targetValue > 0.0)
+                                    (a.contributedValue / task.targetValue * 100).toInt().coerceIn(0, 100)
+                                else 0
+                                Text(
+                                    "${donutFmtCard(a.contributedValue)} / ${donutFmtCard(task.targetValue)} ${task.unit} (%$pct)",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (a.note.isNotBlank()) {
+                                Text(a.note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    // Toplam
+                    if (task.isNumerical) {
+                        Spacer(Modifier.height(2.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(2.dp))
+                        val total = task.assignees.filter { it.isActive }.sumOf { it.contributedValue }
+                        Text(
+                            "Toplam: ${donutFmtCard(total)} / ${donutFmtCard(task.targetValue)} ${task.unit}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAssigneesInfo = false }) { Text("Kapat") }
+            }
+        )
+    }
+
     if (showAddAssigneeDialog) {
         AddAssigneeDialog(
             task = task,
@@ -1614,7 +1687,11 @@ private fun TaskDashboardDialog(task: Task, lang: String, onDismiss: () -> Unit)
                     // Sayısal olmayan: durum + ilerleme özeti
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         InfoRow("Durum", statusLabel(task.status))
-                        InfoRow("Atanan", task.assigneeName)
+                        InfoRow(
+                            "Atanan",
+                            task.assignees.filter { it.isActive }.map { it.name }
+                                .takeIf { it.size > 1 }?.joinToString(", ") ?: task.assigneeName
+                        )
                         if (task.deadline.isNotBlank()) InfoRow("Son Teslim", task.deadline)
                         if (task.startedAt.isNotBlank()) InfoRow("Başlangıç", task.startedAt)
                         if (task.completedAt.isNotBlank()) InfoRow("Bitiş", task.completedAt)
@@ -2535,12 +2612,38 @@ private fun ProgressFeedDialog(
 
     var updates by remember { mutableStateOf<List<ProgressUpdate>>(emptyList()) }
     var isZoomedUrl by remember { mutableStateOf<String?>(null) }
+    var showClearConvoConfirm by remember { mutableStateOf(false) }
 
-    // Gerçek zamanlı güncellemeleri dinle
-    LaunchedEffect(task.id) {
-        repo.observeProgressUpdates(workspaceId, categoryId, task.id) { list ->
+    // Tamamlanan görevin konuşmasını yalnız yönetici/mühendis silebilir.
+    val canClearConversation = task.status == "completed" &&
+        (currentUser.role == "manager" || currentUser.role == "engineer")
+
+    // Gerçek zamanlı güncellemeleri dinle. task.status da anahtar: görev Aktif↔Tamamlanan
+    // arası taşınınca konuşma yeni konumdan (doğru koleksiyon) yeniden dinlenir.
+    LaunchedEffect(task.id, task.status) {
+        repo.observeProgressUpdates(workspaceId, categoryId, task.id, task.status) { list ->
             updates = list
         }
+    }
+
+    if (showClearConvoConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConvoConfirm = false },
+            title = { Text("Konuşmayı Sil", fontWeight = FontWeight.Bold) },
+            text = { Text("Bu görevin tüm konuşma mesajları ve fotoğrafları kalıcı olarak silinecek. Emin misiniz?") },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        showClearConvoConfirm = false
+                        repo.clearTaskConversation(workspaceId, categoryId, task.id, task.status) { _, _ -> }
+                    }
+                ) { Text("Sil") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConvoConfirm = false }) { Text("İptal") }
+            }
+        )
     }
 
     val progressScanner = rememberCameraLauncher { imagePath ->
@@ -2560,7 +2663,7 @@ private fun ProgressFeedDialog(
                         timestamp = nowTs,
                         stamp = formatTimestamp(nowTs)
                     )
-                    repo.addProgressUpdate(workspaceId, categoryId, task.id, newMsg) { ok, _ ->
+                    repo.addProgressUpdate(workspaceId, categoryId, task.id, task.status, newMsg) { ok, _ ->
                         isSending = false
                     }
                 } else {
@@ -2617,6 +2720,16 @@ private fun ProgressFeedDialog(
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                         )
+                    }
+                    // Tamamlanan görev konuşmasını silme (yalnız yönetici/mühendis).
+                    if (canClearConversation && updates.isNotEmpty()) {
+                        IconButton(onClick = { showClearConvoConfirm = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Konuşmayı Sil",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(
@@ -2805,7 +2918,7 @@ private fun ProgressFeedDialog(
                                 timestamp = nowTs,
                                 stamp = formatTimestamp(nowTs)
                             )
-                            repo.addProgressUpdate(workspaceId, categoryId, task.id, newMsg) { ok, _ ->
+                            repo.addProgressUpdate(workspaceId, categoryId, task.id, task.status, newMsg) { ok, _ ->
                                 isSending = false
                                 if (ok) {
                                     messageText = ""
