@@ -50,6 +50,12 @@ service cloud.firestore {
          (wsId in get(userDoc(myEmail())).data.get('approvedWorkspaceIds', '').split(',')));
     }
 
+    // Görev oluşturma/silme yetkisi olan roller — uygulamanın kendi TasksScreen.kt:141
+    // canAssign tanımıyla birebir aynı olmalı (Yönetici, Mühendis, Formen, Müdür).
+    function canAssignRole(role) {
+      return role == 'boss' || role == 'manager' || role == 'engineer' || role == 'foreman';
+    }
+
     // ---- Global kimlik: /Kullanıcılar/{email} ----
     match /Kullanıcılar/{email} {
       // Giriş / kurucu tespiti için okuma girişe açık (uygulama tüm listeyi dinler).
@@ -97,7 +103,40 @@ service cloud.firestore {
       match /Fişler/{document=**}           { allow read, write: if signedIn() && memberOf(wsId); }
       match /CanlıAkış/{document=**}        { allow read, write: if signedIn() && memberOf(wsId); }
       match /Görevler/{document=**}         { allow read, write: if signedIn() && memberOf(wsId); }
-      match /GörevKategorileri/{document=**}{ allow read, write: if signedIn() && memberOf(wsId); }
+      // Kategori belgeleri: onaylı üye herkes okuyup yazabilir (kategori oluşturma/silme/rename).
+      match /GörevKategorileri/{catId} {
+        allow read, write: if signedIn() && memberOf(wsId);
+      }
+
+      // Görev dokümanları (Aktif ve Tamamlanan, aynı kural):
+      //  - Oluşturma/silme: yalnız canAssignRole (Yönetici/Mühendis/Formen/Müdür) — uygulamanın
+      //    kendi "Görev Ver" ve silme butonlarıyla aynı yetki seviyesi.
+      //  - Güncelleme: canAssignRole HER ALANI değiştirebilir; görevin kendi ATANANI (assigneeEmail
+      //    kendi e-postasıysa) yalnız şu alanları değiştirebilir: status, note, currentValue,
+      //    assignees, startedAt, evidencePhotoUrl, resolvedByName, resolvedByEmail, resolvedAt,
+      //    blockedReason, completedAt.
+      match /GörevKategorileri/{catId}/{status}/{taskId} {
+        allow read: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
+        allow create, delete: if signedIn() && memberOf(wsId) && canAssignRole(myRole())
+          && (status == 'Aktif' || status == 'Tamamlanan');
+        allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan') && (
+          canAssignRole(myRole())
+          ||
+          (resource.data.get('assigneeEmail', '') == myEmail()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                 'status', 'note', 'currentValue', 'assignees', 'startedAt',
+                 'evidencePhotoUrl', 'resolvedByName', 'resolvedByEmail', 'resolvedAt',
+                 'blockedReason', 'completedAt'
+               ]))
+        );
+      }
+
+      // Görev konuşması (Aktif|Tamamlanan/{taskId}/Mesajlar/{msgId}): onaylı üye herkes
+      // okuyup mesaj yazabilir/silebilir (tamamlanan görev konuşmasını temizleme dahil —
+      // uygulama tarafında bu zaten yalnız yönetici/mühendise gösteriliyor).
+      match /GörevKategorileri/{catId}/{status}/{taskId}/Mesajlar/{msgId} {
+        allow read, write: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
+      }
     }
   }
 }
