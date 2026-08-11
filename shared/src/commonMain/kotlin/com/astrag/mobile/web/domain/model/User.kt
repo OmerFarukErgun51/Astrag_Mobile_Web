@@ -27,7 +27,11 @@ data class User(
     val approvedAt: String = "",
     // ŞantiyeID -> Atılma Nedeni. Bir yetkili çalışanı bir şantiyeden çıkarırken sebep girerse burada tutulur;
     // aynı kişi tekrar aynı şantiyeye katılım isteği gönderdiğinde onay ekranında uyarı olarak gösterilir.
-    val bannedWorkspaces: Map<String, String> = emptyMap()
+    val bannedWorkspaces: Map<String, String> = emptyMap(),
+    // ŞantiyeID -> o şantiyeye ONAYLANDIĞI an (epoch ms). Canlı Akış'ı bu andan ÖNCEKİ olayları
+    // gizlemek için filtrelemede kullanılır — yeni katılan biri kendinden önce olmuş bitmiş
+    // olayları görmesin. Kayıt yoksa (eski üyeler, kurucu) kısıtlama uygulanmaz (0 kabul edilir).
+    val workspaceJoinedAt: Map<String, Long> = emptyMap()
 ) {
     val remainingLeaveDays: Int
         get() = totalLeaveDays - usedLeaveDays

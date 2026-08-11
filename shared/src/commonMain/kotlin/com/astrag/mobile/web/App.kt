@@ -163,14 +163,20 @@ fun App() {
         val fresh = registeredUsers.firstOrNull { it.email.equals(cu.email, ignoreCase = true) } ?: return@LaunchedEffect
         // Şantiye üyeliği (approvedWorkspaceIds/workspaceIds) de senkronlanır → yeni kurulan/katılınan
         // şantiye listede HEMEN görünür (aksi halde filtre eski üyeliğe göre dışlıyordu).
+        // workspaceJoinedAt/bannedWorkspaces da senkronlanmalı — aksi halde şantiyeye yeni eklenen
+        // kişinin cihazındaki oturum eski (boş) haritayı taşımaya devam eder ve Canlı Akış'taki
+        // "katılmadan önceki olayları gizle" filtresi hiç uygulanmamış gibi davranır.
         if (fresh.workspaceStatus != cu.workspaceStatus || fresh.role != cu.role || fresh.workspaceId != cu.workspaceId ||
-            fresh.approvedWorkspaceIds != cu.approvedWorkspaceIds || fresh.workspaceIds != cu.workspaceIds) {
+            fresh.approvedWorkspaceIds != cu.approvedWorkspaceIds || fresh.workspaceIds != cu.workspaceIds ||
+            fresh.workspaceJoinedAt != cu.workspaceJoinedAt || fresh.bannedWorkspaces != cu.bannedWorkspaces) {
             currentUser = cu.copy(
                 workspaceStatus = fresh.workspaceStatus,
                 role = fresh.role,
                 workspaceId = fresh.workspaceId,
                 approvedWorkspaceIds = fresh.approvedWorkspaceIds,
-                workspaceIds = fresh.workspaceIds
+                workspaceIds = fresh.workspaceIds,
+                workspaceJoinedAt = fresh.workspaceJoinedAt,
+                bannedWorkspaces = fresh.bannedWorkspaces
             )
         }
     }
@@ -264,13 +270,19 @@ fun App() {
     val activityEvents = remember(activityEventsRaw, registeredUsersFiltered, currentUser, todayKey) {
         val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
         val curMail = currentUser?.email?.lowercase()
+        // Bu şantiyeye onaylandığı andan ÖNCEKİ olayları görmesin (kayıt yoksa kısıtlama yok).
+        val joinedAtMillis = currentUser?.let { it.workspaceJoinedAt[it.workspaceId] } ?: 0L
         activityEventsRaw
             .filter { it.dayKey == todayKey }
+            .filter { it.timeMillis >= joinedAtMillis }
             .filter { ev ->
                 val m = ev.actorEmail.lowercase()
                 m in emails || m.isBlank() || (curMail != null && m == curMail)
             }
             .sortedByDescending { it.timeMillis }
+            // Aynı olay (tür+mesaj+kişi) yakın anlarda iki ayrı dokümana yazılmışsa (çift tetikleme),
+            // en yenisi kalır — akışta aynı kayıt iki kez görünmesin.
+            .distinctBy { "${it.kind}|${it.message}|${it.actorEmail}" }
     }
 
     var createdWorkspaceName by remember { mutableStateOf<String?>(null) }

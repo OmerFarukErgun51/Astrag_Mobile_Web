@@ -69,7 +69,9 @@ private fun docToUser(doc: DocumentSnapshot): User? {
         shortId = doc.getString("shortId") ?: "",
         createdAt = createdStr,
         approvedAt = approvedStr,
-        bannedWorkspaces = @Suppress("UNCHECKED_CAST") (doc.get("bannedWorkspaces") as? Map<String, Any>)?.mapValues { it.value.toString() } ?: emptyMap()
+        bannedWorkspaces = @Suppress("UNCHECKED_CAST") (doc.get("bannedWorkspaces") as? Map<String, Any>)?.mapValues { it.value.toString() } ?: emptyMap(),
+        workspaceJoinedAt = @Suppress("UNCHECKED_CAST") (doc.get("workspaceJoinedAt") as? Map<String, Any>)
+            ?.mapNotNull { (k, v) -> (v as? Number)?.toLong()?.let { k to it } }?.toMap() ?: emptyMap()
     )
 }
 
@@ -89,7 +91,8 @@ private fun userToData(user: User, createdAt: Any): HashMap<String, Any> = hashM
     "workspaceIds" to user.workspaceIds,
     "approvedWorkspaceIds" to user.approvedWorkspaceIds,
     "createdAt" to createdAt,
-    "bannedWorkspaces" to user.bannedWorkspaces
+    "bannedWorkspaces" to user.bannedWorkspaces,
+    "workspaceJoinedAt" to user.workspaceJoinedAt
 )
 
 @Composable
@@ -159,18 +162,25 @@ actual fun rememberUsersRepository(): UsersRepository {
                     if (doc.exists()) {
                         val activeWorkspaceId = doc.getString("workspaceId") ?: ""
                         val currentApprovedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: ""
+                        val isNewJoin = activeWorkspaceId.isNotBlank() &&
+                            !currentApprovedWorkspaceIds.split(",").contains(activeWorkspaceId)
 
                         val newApprovedWorkspaceIds = currentApprovedWorkspaceIds.split(",").filter { it.isNotBlank() }.toMutableList()
-                        if (activeWorkspaceId.isNotBlank() && !newApprovedWorkspaceIds.contains(activeWorkspaceId)) {
+                        if (isNewJoin) {
                             newApprovedWorkspaceIds.add(activeWorkspaceId)
                         }
 
-                        val updates = hashMapOf(
+                        val updates = hashMapOf<String, Any>(
                             "status" to "approved",
                             "role" to role,
                             "approvedAt" to FieldValue.serverTimestamp(),
                             "approvedWorkspaceIds" to newApprovedWorkspaceIds.distinct().joinToString(",")
                         )
+                        if (isNewJoin) {
+                            // Bu şantiyeye ONAYLANDIĞI an — Canlı Akış'ta bu andan önceki olayları
+                            // gizlemek için kullanılır (bkz. User.workspaceJoinedAt).
+                            updates["workspaceJoinedAt.$activeWorkspaceId"] = System.currentTimeMillis()
+                        }
                         docRef.update(updates)
                             .addOnSuccessListener {
                                 // Şantiye kopyasında da rol/onay durumunu güncelle.
@@ -247,12 +257,20 @@ actual fun rememberUsersRepository(): UsersRepository {
                         com.google.firebase.firestore.FirebaseFirestoreException.Code.DATA_LOSS
                     )
                     val update = com.astrag.mobile.web.domain.addWorkspaceReference(user, workspaceId, status)
-                    val updates = mapOf(
+                    val isNewJoin = status == "approved" &&
+                        workspaceId.isNotBlank() &&
+                        !user.approvedWorkspaceIds.split(",").contains(workspaceId)
+                    val updates = mutableMapOf<String, Any>(
                         "workspaceId" to update.workspaceId,
                         "status" to status,
                         "workspaceIds" to update.workspaceIds,
                         "approvedWorkspaceIds" to update.approvedWorkspaceIds
                     )
+                    if (isNewJoin) {
+                        // Bu şantiyeye ONAYLANDIĞI an (ör. kurucunun kendi şantiyesini otomatik
+                        // onaylaması) — Canlı Akış'ta bu andan önceki olayları gizlemek için kullanılır.
+                        updates["workspaceJoinedAt.$workspaceId"] = System.currentTimeMillis()
+                    }
                     txn.update(userRef, updates)
                     if (workspaceId.isNotBlank()) {
                         val profile = HashMap(doc.data ?: hashMapOf())
