@@ -1,0 +1,48 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // =========================================================================
+    //  ASTRAG — Storage erişimi: yalnız o şantiyenin ONAYLI üyesi (+ Müdür)
+    //
+    //  Şantiyeler/{workspaceName}/... yolu, şantiyenin GÜNCEL (değişebilen) görünen
+    //  adını kullanır — Firestore doküman ID'si değil. Bu kural, Firestore'daki
+    //  ŞantiyeAdIndeksi/{workspaceName} indeksini okuyarak adı gerçek (sabit) ID'ye
+    //  çevirir, sonra o ID'nin çağıran kullanıcının approvedWorkspaceIds listesinde
+    //  olup olmadığına bakar.
+    //
+    //  ⚠️ YAYINLAMADAN ÖNCE Firebase Console → Storage → Rules → Rules Playground'da TEST ET.
+    // =========================================================================
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function myUserDoc() {
+      return firestore.get(/databases/(default)/documents/Kullanıcılar/$(myEmail())).data;
+    }
+
+    function isBoss() {
+      return signedIn() && myUserDoc().get('role', '') == 'boss';
+    }
+
+    // workspaceName -> gerçek şantiye ID'si (indeks yoksa null döner, aşağıda kontrol edilir).
+    function workspaceIdFor(workspaceName) {
+      return firestore.get(/databases/(default)/documents/ŞantiyeAdIndeksi/$(workspaceName)).data.get('id', '');
+    }
+
+    function isApprovedMember(workspaceName) {
+      return signedIn() &&
+        exists(/databases/(default)/documents/ŞantiyeAdIndeksi/$(workspaceName)) &&
+        workspaceIdFor(workspaceName) in myUserDoc().get('approvedWorkspaceIds', '').split(',');
+    }
+
+    match /Şantiyeler/{workspaceName}/{allPaths=**} {
+      allow read, write: if isBoss() || isApprovedMember(workspaceName);
+    }
+  }
+}
