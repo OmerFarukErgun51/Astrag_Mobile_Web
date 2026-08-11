@@ -11,6 +11,7 @@ import com.google.firebase.storage.StorageReference
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val WORKSPACES = "Şantiyeler"
+private const val AD_INDEKSI = "ŞantiyeAdIndeksi"
 
 private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
     if (!doc.exists()) return null
@@ -62,7 +63,9 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                 db.collection(WORKSPACES).document(docId)
                     .set(data)
                     .addOnSuccessListener {
-                        onDone(Workspace(docId, displayName, inviteCode, creatorEmail, System.currentTimeMillis()), null)
+                        writeNameIndex(db, displayName, docId) {
+                            onDone(Workspace(docId, displayName, inviteCode, creatorEmail, System.currentTimeMillis()), null)
+                        }
                     }
                     .addOnFailureListener { e ->
                         onDone(null, e.message)
@@ -111,10 +114,12 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                 deleteWorkspaceStorage(name) {
                     deleteWorkspaceFirestore(db, id) {
                         clearWorkspaceReferencesFromAllUsers(db, id) {
-                            db.collection(WORKSPACES).document(id)
-                                .delete()
-                                .addOnSuccessListener { onDone(true, "") }
-                                .addOnFailureListener { e -> onDone(false, e.message ?: "Bilinmeyen hata") }
+                            deleteNameIndex(db, name) {
+                                db.collection(WORKSPACES).document(id)
+                                    .delete()
+                                    .addOnSuccessListener { onDone(true, "") }
+                                    .addOnFailureListener { e -> onDone(false, e.message ?: "Bilinmeyen hata") }
+                            }
                         }
                     }
                 }
@@ -131,15 +136,19 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                         if (migrateStorage) {
                             wsRef.update("isMigrating", true).addOnCompleteListener {
                                 migrateStorageFolder(oldStorageName, newName) {
-                                    wsRef.update(updateFields)
-                                        .addOnSuccessListener {
-                                            clearMigratingFlag(wsRef)
-                                            onDone(true, null)
+                                    writeNameIndex(db, newName, id) {
+                                        deleteNameIndex(db, oldStorageName) {
+                                            wsRef.update(updateFields)
+                                                .addOnSuccessListener {
+                                                    clearMigratingFlag(wsRef)
+                                                    onDone(true, null)
+                                                }
+                                                .addOnFailureListener { e ->
+                                                    clearMigratingFlag(wsRef)
+                                                    onDone(false, e.message)
+                                                }
                                         }
-                                        .addOnFailureListener { e ->
-                                            clearMigratingFlag(wsRef)
-                                            onDone(false, e.message)
-                                        }
+                                    }
                                 }
                             }
                         } else {
@@ -159,6 +168,22 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
 private fun deleteWorkspaceStorage(workspaceName: String, onComplete: () -> Unit) {
     val ref = FirebaseStorage.getInstance().reference.child("Şantiyeler/$workspaceName")
     deleteStorageRef(ref) { onComplete() }
+}
+
+/** Şantiyenin GÜNCEL adını, gerçek Firestore doküman ID'sine eşleyen indeks kaydını yazar/günceller.
+ *  Storage Rules bu indeksi kullanarak "Şantiyeler/{ad}/..." yolundaki AD'den gerçek ID'ye ulaşır
+ *  (Storage kuralları sorgu çalıştıramaz, yalnız doğrudan yol okuyabilir). */
+private fun writeNameIndex(db: FirebaseFirestore, name: String, workspaceId: String, onComplete: () -> Unit) {
+    db.collection(AD_INDEKSI).document(name)
+        .set(mapOf("id" to workspaceId))
+        .addOnCompleteListener { onComplete() }
+}
+
+/** Eski ad indeks kaydını siler (isim değişince veya şantiye silinince çağrılır). */
+private fun deleteNameIndex(db: FirebaseFirestore, name: String, onComplete: () -> Unit) {
+    db.collection(AD_INDEKSI).document(name)
+        .delete()
+        .addOnCompleteListener { onComplete() }
 }
 
 /** Şantiye isim değişince Storage klasörünü eski → yeni isime taşır ve eskiyi siler. */
