@@ -23,7 +23,9 @@ service firebase.storage {
     }
 
     function myUserDoc() {
-      return firestore.get(/databases/(default)/documents/Kullanıcılar/$(myEmail())).data;
+      return firestore.exists(/databases/(default)/documents/Kullanıcılar/$(myEmail()))
+        ? firestore.get(/databases/(default)/documents/Kullanıcılar/$(myEmail())).data
+        : {};
     }
 
     function isBoss() {
@@ -37,7 +39,7 @@ service firebase.storage {
 
     function isApprovedMember(workspaceName) {
       return signedIn() &&
-        exists(/databases/(default)/documents/ŞantiyeAdIndeksi/$(workspaceName)) &&
+        firestore.exists(/databases/(default)/documents/ŞantiyeAdIndeksi/$(workspaceName)) &&
         workspaceIdFor(workspaceName) in myUserDoc().get('approvedWorkspaceIds', '').split(',');
     }
 
