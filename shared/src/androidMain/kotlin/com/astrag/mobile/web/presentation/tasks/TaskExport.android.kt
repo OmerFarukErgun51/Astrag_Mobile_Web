@@ -299,11 +299,16 @@ actual fun TaskNetworkImage(url: String, modifier: androidx.compose.ui.Modifier)
         isLoading = true
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val conn = java.net.URL(url).openConnection()
-                conn.connectTimeout = 10000
-                conn.readTimeout = 10000
-                val bytes = conn.getInputStream().use { it.readBytes() }
-                val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                val isHttp = url.startsWith("http://") || url.startsWith("https://")
+                val bmp = if (isHttp) {
+                    val conn = java.net.URL(url).openConnection()
+                    conn.connectTimeout = 10000
+                    conn.readTimeout = 10000
+                    val bytes = conn.getInputStream().use { it.readBytes() }
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                } else {
+                    android.graphics.BitmapFactory.decodeFile(url)
+                }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     imageBitmap = bmp?.asImageBitmap()
                     isLoading = false

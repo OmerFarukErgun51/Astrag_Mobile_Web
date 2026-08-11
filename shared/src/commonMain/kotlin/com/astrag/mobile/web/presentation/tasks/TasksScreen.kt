@@ -685,7 +685,7 @@ private fun TaskCard(
     val completionScanner = rememberCameraLauncher { imagePath ->
         if (imagePath != null) {
             isUploadingCompletion = true
-            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, imagePath, "tamamlanan_görevler") { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, task.status, imagePath, "tamamlanan_görevler") { url, err ->
                 isUploadingCompletion = false
                 if (url != null) {
                     val updatedWithPhoto = task.copy(
@@ -1757,7 +1757,7 @@ private fun TaskSorunDialog(
     val scanner = rememberCameraLauncher { imagePath ->
         if (imagePath != null) {
             isUploading = true
-            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, imagePath, "sorunlar") { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, task.status, imagePath, "sorunlar") { url, err ->
                 isUploading = false
                 if (url != null) {
                     photoUrl = url
@@ -2508,7 +2508,7 @@ private fun RevisionFixPanel(
                 repo.deleteEvidencePhoto(workspaceId, categoryId, task.id, "tamamlanan_görevler") { _, _ -> }
             }
             // Yeni fotoğrafı yükle
-            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, imagePath, "tamamlanan_görevler") { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, task.status, imagePath, "tamamlanan_görevler") { url, err ->
                 isUploading = false
                 if (url != null) {
                     val updated = task.copy(
@@ -2673,12 +2673,13 @@ private fun ProgressFeedDialog(
         if (imagePath != null) {
             isSending = true
             isUploadingPhoto = true
-            repo.uploadProgressPhoto(workspaceId, workspaceName, categoryId, task.id, imagePath) { url, err ->
+            val pendingMessageId = repo.newMessageId(workspaceId, categoryId, task.id, task.status)
+            repo.uploadProgressPhoto(workspaceId, workspaceName, categoryId, task.id, task.status, pendingMessageId, imagePath) { url, err ->
                 isUploadingPhoto = false
                 if (url != null) {
                     val nowTs = nowMillis()
                     val newMsg = ProgressUpdate(
-                        id = repo.newMessageId(workspaceId, categoryId, task.id, task.status),
+                        id = pendingMessageId,
                         authorEmail = currentUser.email,
                         authorName = "${currentUser.name} ${currentUser.surname}".trim(),
                         text = "",

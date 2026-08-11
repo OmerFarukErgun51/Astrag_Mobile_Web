@@ -159,8 +159,9 @@ private fun taskToMap(task: Task, createdAtVal: Long): Map<String, Any?> {
 @Composable
 actual fun rememberTasksRepository(): TasksRepository {
     val db = remember { FirebaseFirestore.getInstance() }
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
-    return remember(db) {
+    return remember(db, context) {
         // ── Geriye Dönük Otomatik Veri Göçü (Görevler -> Aktif / Tamamlanan) ──
         db.collection(SANTIYELER).get().addOnSuccessListener { workspacesSnap ->
             workspacesSnap.documents.forEach { wsDoc ->
@@ -458,27 +459,38 @@ actual fun rememberTasksRepository(): TasksRepository {
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
 
-            // ── Kanıt fotoğrafı yükle ───────────────────────────────────────
-            uploadEvidencePhoto = { workspaceId, workspaceName, categoryId, taskId, localPath, subfolder, onDone ->
+            // ── Kanıt fotoğrafı yükle (offline-güvenli kuyruk) ─────────────────
+            uploadEvidencePhoto = { workspaceId, workspaceName, categoryId, taskId, taskStatus, localPath, subfolder, onDone ->
                 val file = File(localPath)
                 if (!file.exists()) {
                     onDone(null, "Fotoğraf dosyası bulunamadı: $localPath")
                     return@TasksRepository
                 }
 
-                // Fotoğraf boyutunu sıkıştır (200-300 kb aralığına çekmek için)
-                val compressedBytes = compressImageToBytes(localPath) ?: file.readBytes()
-                // Storage path: şantiye görünür ismi kullanılır (workspaceName)
-                val storageRef = FirebaseStorage.getInstance().reference
-                    .child("$SANTIYELER/$workspaceName/$GOREV_KANITI/$subfolder/$categoryId/$taskId.jpg")
+                // UI'yı hemen bilgilendir — gerçek Storage URL'si arka planda gelecek ve
+                // Firestore dinleyicisi (observeTasks) üzerinden otomatik güncellenecek.
+                onDone(localPath, null)
 
-                storageRef.putBytes(compressedBytes)
-                    .addOnSuccessListener {
-                        storageRef.downloadUrl
-                            .addOnSuccessListener { uri -> onDone(uri.toString(), null) }
-                            .addOnFailureListener { e -> onDone(null, e.message) }
-                    }
-                    .addOnFailureListener { e -> onDone(null, e.message) }
+                val coll = if (taskStatus == "completed") TAMAMLANAN_GOVERLER else AKTIF_GOVERLER
+                val docPath = "$SANTIYELER/$workspaceId/$GOREV_KATEGORILERI/$categoryId/$coll/$taskId"
+                val storagePath = "$SANTIYELER/$workspaceName/$GOREV_KANITI/$subfolder/$categoryId/$taskId.jpg"
+
+                val syncData = androidx.work.workDataOf(
+                    "localPath" to localPath,
+                    "storagePath" to storagePath,
+                    "docPath" to docPath,
+                    "targetField" to "evidencePhotoUrl"
+                )
+                val constraints = androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                    .build()
+                val workRequest = androidx.work.OneTimeWorkRequestBuilder<TaskPhotoSyncWorker>()
+                    .setInputData(syncData)
+                    .setConstraints(constraints)
+                    .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 10, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                androidx.work.WorkManager.getInstance(context)
+                    .enqueueUniqueWork("task_photo_${categoryId}_${taskId}_$subfolder", androidx.work.ExistingWorkPolicy.REPLACE, workRequest)
             },
 
             deleteEvidencePhoto = { workspaceId, categoryId, taskId, subfolder, onDone ->
@@ -563,22 +575,34 @@ actual fun rememberTasksRepository(): TasksRepository {
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
 
-            // ── İlerleme fotoğrafı yükle ─────────────────────────────────────────
-            uploadProgressPhoto = { workspaceId, workspaceName, categoryId, taskId, localPath, onDone ->
+            // ── İlerleme fotoğrafı yükle (offline-güvenli kuyruk) ────────────────
+            uploadProgressPhoto = { workspaceId, workspaceName, categoryId, taskId, taskStatus, messageId, localPath, onDone ->
                 val file = File(localPath)
                 if (!file.exists()) { onDone(null, "Dosya bulunamadı"); return@TasksRepository }
-                val compressedBytes = compressImageToBytes(localPath) ?: file.readBytes()
+
+                onDone(localPath, null)
+
+                val coll = if (taskStatus == "completed") TAMAMLANAN_GOVERLER else AKTIF_GOVERLER
+                val docPath = "$SANTIYELER/$workspaceId/$GOREV_KATEGORILERI/$categoryId/$coll/$taskId/$MESAJLAR/$messageId"
                 val fileName = "${System.currentTimeMillis()}.jpg"
-                // Storage path: şantiye görünür ismi kullanılır (workspaceName)
-                val storageRef = FirebaseStorage.getInstance().reference
-                    .child("$SANTIYELER/$workspaceName/$GOREV_KANITI/ilerlemeler/$categoryId/$taskId/$fileName")
-                storageRef.putBytes(compressedBytes)
-                    .addOnSuccessListener {
-                        storageRef.downloadUrl
-                            .addOnSuccessListener { uri -> onDone(uri.toString(), null) }
-                            .addOnFailureListener { e -> onDone(null, e.message) }
-                    }
-                    .addOnFailureListener { e -> onDone(null, e.message) }
+                val storagePath = "$SANTIYELER/$workspaceName/$GOREV_KANITI/ilerlemeler/$categoryId/$taskId/$fileName"
+
+                val syncData = androidx.work.workDataOf(
+                    "localPath" to localPath,
+                    "storagePath" to storagePath,
+                    "docPath" to docPath,
+                    "targetField" to "photoUrl"
+                )
+                val constraints = androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                    .build()
+                val workRequest = androidx.work.OneTimeWorkRequestBuilder<TaskPhotoSyncWorker>()
+                    .setInputData(syncData)
+                    .setConstraints(constraints)
+                    .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 10, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                androidx.work.WorkManager.getInstance(context)
+                    .enqueueUniqueWork("task_photo_msg_$messageId", androidx.work.ExistingWorkPolicy.REPLACE, workRequest)
             },
 
             unassignUserFromActiveTasks = { workspaceId, email, onDone ->

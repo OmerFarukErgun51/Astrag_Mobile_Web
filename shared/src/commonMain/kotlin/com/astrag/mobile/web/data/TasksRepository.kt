@@ -34,6 +34,7 @@ class TasksRepository(
         workspaceName: String,   // Storage klasörü için görünür isim (rename’dan etkilenir)
         categoryId: String,
         taskId: String,
+        taskStatus: String,      // görev belgesinin Aktif mi Tamamlanan altında mı olduğunu bulmak için
         localPath: String,
         subfolder: String, // "sorunlar" veya "tamamlanan_görevler"
         onDone: (url: String?, error: String?) -> Unit
@@ -83,6 +84,8 @@ class TasksRepository(
         workspaceName: String,   // Storage klasörü için görünür isim
         categoryId: String,
         taskId: String,
+        taskStatus: String,      // mesaj belgesinin Aktif mi Tamamlanan altında mı olduğunu bulmak için
+        messageId: String,       // repo.newMessageId(...) ile önceden üretilmiş mesaj ID'si
         localPath: String,
         onDone: (url: String?, error: String?) -> Unit
     ) -> Unit,
