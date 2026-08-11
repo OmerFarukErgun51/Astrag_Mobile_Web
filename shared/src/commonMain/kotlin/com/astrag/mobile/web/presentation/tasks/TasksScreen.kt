@@ -49,6 +49,7 @@ import com.astrag.mobile.web.domain.model.TaskAssignee
 import com.astrag.mobile.web.domain.model.TaskCategory
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.ProgressUpdate
+import com.astrag.mobile.web.domain.roleLevel
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
@@ -127,6 +128,7 @@ fun TasksScreen(
 
     var showAddCategory     by remember { mutableStateOf(false) }
     var showCreateTask      by remember { mutableStateOf(false) }
+    var showNoCategoryWarning by remember { mutableStateOf(false) }
     var showExportDialog    by remember { mutableStateOf(false) }
     var exportGeneral       by remember { mutableStateOf(false) }
     var snackMessage        by remember { mutableStateOf<String?>(null) }
@@ -234,6 +236,27 @@ fun TasksScreen(
             lang      = lang,
             onAdd     = { name -> repo.addCategory(workspaceId, name) { _, _ -> } },
             onDismiss = { showAddCategory = false }
+        )
+    }
+
+    if (showNoCategoryWarning) {
+        AlertDialog(
+            onDismissRequest = { showNoCategoryWarning = false },
+            title = { Text(Localization.t("Kategori Gerekli", lang), fontWeight = FontWeight.Bold) },
+            text = { Text(Localization.t("Görev verebilmek için önce en az bir görev kategorisi eklemeniz gerekli.", lang)) },
+            confirmButton = {
+                Button(onClick = {
+                    showNoCategoryWarning = false
+                    showAddCategory = true
+                }) {
+                    Text(Localization.t("Kategori Ekle", lang))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNoCategoryWarning = false }) {
+                    Text(Localization.t("Tamam", lang))
+                }
+            }
         )
     }
 
@@ -510,7 +533,10 @@ fun TasksScreen(
                 // Right group: Görev Ver
                 if (canAssign) {
                     Button(
-                        onClick        = { showCategoryDropdown = false; showCreateTask = true },
+                        onClick        = {
+                            showCategoryDropdown = false
+                            if (categories.isEmpty()) showNoCategoryWarning = true else showCreateTask = true
+                        },
                         shape          = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier       = Modifier.height(38.dp).width(110.dp)
@@ -1929,7 +1955,10 @@ private fun CreateTaskDialog(
         workspaceUsers.filter {
             it.role != "boss" &&
                     it.approvedWorkspaceIds.split(",").contains(currentUser.workspaceId) &&
-                    !it.email.equals(currentUser.email, ignoreCase = true)
+                    !it.email.equals(currentUser.email, ignoreCase = true) &&
+                    // Kendinden YÜKSEK (veya eşit) rütbeliye görev verilemez — ör. mühendis
+                    // yöneticiye/İK'ya, yönetici de İK'ya görev veremez.
+                    roleLevel(it.role) < roleLevel(currentUser.role)
         }
     }
     val filteredUsers = remember(assignableUsers, assigneeSearch) {
