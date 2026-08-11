@@ -6,6 +6,7 @@ data class Task(
     val categoryId: String = "", // GörevKategorileri belge ID'si
     val category: String = "", // Görüntülenen kategori adı (UI'da okunabilirlik için)
     val description: String, // Görev Detayları / Talimatlar
+    val location: String = "", // Görevin yapılacağı yer/konum (ADIM 9 — Excel'e dahil edilmez)
     val assigneeEmail: String, // Görevlendirilen Çalışanın E-postası (gerük. uyumluluk, ilk kisi)
     val assigneeName: String, // Görevlendirilen Çalışanın Adı Soyadı (geriye uyumluluk)
     val priority: String, // "low" (Düşük), "medium" (Orta), "high" (Yüksek), "urgent" (Acil)

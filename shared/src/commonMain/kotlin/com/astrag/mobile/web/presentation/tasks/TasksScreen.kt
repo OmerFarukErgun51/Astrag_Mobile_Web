@@ -856,6 +856,18 @@ private fun TaskCard(
                 )
             }
 
+            // ── Konum ─────────────────────────────────────────────────────
+            if (task.location.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text     = "📍 ${task.location}",
+                    fontSize = 12.sp,
+                    color    = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             Spacer(Modifier.height(8.dp))
 
             // ── Sayısal ilerleme (işçi: düzenlenebilir | yönetici: sadece okunur) ──
@@ -2022,6 +2034,7 @@ private fun CreateTaskDialog(
 ) {
     var title          by remember { mutableStateOf("") }
     var description    by remember { mutableStateOf("") }
+    var location        by remember { mutableStateOf("") }
     var catId          by remember { mutableStateOf(selectedCategoryId) }
     var selectedUsers  by remember { mutableStateOf(setOf<User>()) }  // Çoklu seçim
     var priority       by remember { mutableStateOf("medium") }
@@ -2087,6 +2100,15 @@ private fun CreateTaskDialog(
                     onValueChange = { description = it },
                     label         = { Text(Localization.t("Açıklama / Talimatlar", lang)) },
                     minLines      = 2,
+                    modifier      = Modifier.fillMaxWidth()
+                )
+
+                // Konum
+                OutlinedTextField(
+                    value         = location,
+                    onValueChange = { location = it },
+                    label         = { Text(Localization.t("Görev nerede yapılacak?", lang)) },
+                    singleLine    = true,
                     modifier      = Modifier.fillMaxWidth()
                 )
 
@@ -2240,6 +2262,7 @@ private fun CreateTaskDialog(
                             categoryId    = catId,
                             category      = categories.firstOrNull { it.id == catId }?.name ?: "",
                             description   = description.trim(),
+                            location      = location.trim(),
                             assigneeEmail = firstUser.email,
                             assigneeName  = "${firstUser.name} ${firstUser.surname}".trim(),
                             assignees     = assigneeList,
