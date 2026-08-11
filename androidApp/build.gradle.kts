@@ -15,6 +15,8 @@ dependencies {
     implementation(project(":shared"))
 
     implementation(libs.androidx.activity.compose)
+    // AstragApplication'da Firestore'un kalıcı disk önbelleğini yapılandırmak için
+    implementation(libs.firebase.firestore)
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
