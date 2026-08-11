@@ -126,7 +126,7 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                  'status', 'note', 'currentValue', 'assignees', 'startedAt',
                  'evidencePhotoUrl', 'resolvedByName', 'resolvedByEmail', 'resolvedAt',
-                 'blockedReason', 'completedAt'
+                 'blockedReason', 'completedAt', 'revisionNote'
                ]))
         );
       }
