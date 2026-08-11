@@ -136,6 +136,18 @@ private fun WorkspacesList(
     var newWorkspaceName by remember { mutableStateOf("") }
     var showSlashWarning by remember { mutableStateOf(false) }
     var workspaceToDelete by remember { mutableStateOf<Workspace?>(null) }
+    var unauthorizedWorkspace by remember { mutableStateOf<Workspace?>(null) }
+
+    if (unauthorizedWorkspace != null) {
+        AlertDialog(
+            onDismissRequest = { unauthorizedWorkspace = null },
+            title = { Text(Localization.t("Erişim Yok", lang), fontWeight = FontWeight.Bold) },
+            text = { Text(Localization.t("Bu şantiyeye erişim yetkiniz bulunmamaktadır. Lütfen müdürünüzle iletişime geçin.", lang)) },
+            confirmButton = {
+                Button(onClick = { unauthorizedWorkspace = null }) { Text(Localization.t("Tamam", lang)) }
+            }
+        )
+    }
 
     // "/" ve "\" yol ayıracıdır → şantiye adında yasak.
     val nameHasSlash = newWorkspaceName.contains("/") || newWorkspaceName.contains("\\")
@@ -317,10 +329,14 @@ private fun WorkspacesList(
                     }
                     
                     val workerCount = pendingCount + approvedCount
+                    val isAuthorized = user.role == "boss" ||
+                        user.approvedWorkspaceIds.split(",").contains(ws.id)
                     AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelect(ws) }
+                            .clickable {
+                                if (isAuthorized) onSelect(ws) else unauthorizedWorkspace = ws
+                            }
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Row(
@@ -912,8 +928,15 @@ private fun AddUserToWorkspaceDialog(
 
     // Boşta olan (workspaceId'si olmayan veya pending/approved fark etmeksizin bu şantiyede olmayan)
     // ve yönetici olmayan kullanıcılar listesi
-    val assignableUsers = remember(allUsers, workspaceId) {
-        allUsers.filter { !it.workspaceIds.split(",").contains(workspaceId) && it.role != "manager" && it.role != "boss" }
+    // Yönetici (manager) rolü genel olarak listeden hariç tutulur — ama Müdür (boss) başka bir
+    // şantiyeye zaten var olan bir yöneticiyi ekleyebilmeli (RolePermissions.assignableRolesFor("boss")
+    // zaten "manager" rolünü Müdür'ün atayabileceği roller arasında sayıyor).
+    val assignableUsers = remember(allUsers, workspaceId, currentUser.role) {
+        allUsers.filter {
+            !it.workspaceIds.split(",").contains(workspaceId) &&
+                it.role != "boss" &&
+                (it.role != "manager" || currentUser.role == "boss")
+        }
     }
 
     val filtered = remember(assignableUsers, searchQuery) {

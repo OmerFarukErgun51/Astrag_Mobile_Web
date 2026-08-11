@@ -37,12 +37,11 @@ class WorkspacesViewModel(
     }
 
     private fun computeDerivedState(state: WorkspacesUiState): WorkspacesUiState {
-        val visible = if (currentUser.role == "boss") {
-            state.workspaces
-        } else {
-            val ids = currentUser.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
-            state.workspaces.filter { ids.contains(it.id) }
-        }
+        // ADIM 4: herkes TÜM şantiyelerin adını görür (liste seviyesinde artık üyelik filtresi yok).
+        // Erişim kontrolü artık tıklama anında yapılır — bkz. WorkspacesScreen.kt'deki onSelect gate'i.
+        // Böylece bir şantiyeye üye olmayan biri o şantiyenin detayını (WorkspaceDetailCatalog) hiçbir
+        // zaman açamaz; adı görünür ama içeriği açılmaz.
+        val visible = state.workspaces
 
         val active = state.selectedWorkspaceForDetail?.let { sel ->
             visible.firstOrNull { it.id == sel.id }
