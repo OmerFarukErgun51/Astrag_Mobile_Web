@@ -471,14 +471,17 @@ actual fun rememberTasksRepository(): TasksRepository {
                 // Firestore dinleyicisi (observeTasks) üzerinden otomatik güncellenecek.
                 onDone(localPath, null)
 
-                val coll = if (taskStatus == "completed") TAMAMLANAN_GOVERLER else AKTIF_GOVERLER
-                val docPath = "$SANTIYELER/$workspaceId/$GOREV_KATEGORILERI/$categoryId/$coll/$taskId"
+                // docPath artık burada dondurulmuyor: görev, kuyruğa alma ile worker'ın gerçekten
+                // çalışması arasında Aktif↔Tamamlanan taşınmış olabilir. Worker, hangi koleksiyonda
+                // gerçekten var olduğunu çalışma anında kontrol edip oraya yazacak (bkz. TaskPhotoSyncWorker).
                 val storagePath = "$SANTIYELER/$workspaceName/$GOREV_KANITI/$subfolder/$categoryId/$taskId.jpg"
 
                 val syncData = androidx.work.workDataOf(
                     "localPath" to localPath,
                     "storagePath" to storagePath,
-                    "docPath" to docPath,
+                    "workspaceId" to workspaceId,
+                    "categoryId" to categoryId,
+                    "taskId" to taskId,
                     "targetField" to "evidencePhotoUrl"
                 )
                 val constraints = androidx.work.Constraints.Builder()
@@ -582,15 +585,18 @@ actual fun rememberTasksRepository(): TasksRepository {
 
                 onDone(localPath, null)
 
-                val coll = if (taskStatus == "completed") TAMAMLANAN_GOVERLER else AKTIF_GOVERLER
-                val docPath = "$SANTIYELER/$workspaceId/$GOREV_KATEGORILERI/$categoryId/$coll/$taskId/$MESAJLAR/$messageId"
+                // docPath artık burada dondurulmuyor — bkz. uploadEvidencePhoto'daki aynı gerekçe;
+                // mesajın ait olduğu görev de kuyruklama ile çalışma arasında taşınmış olabilir.
                 val fileName = "${System.currentTimeMillis()}.jpg"
                 val storagePath = "$SANTIYELER/$workspaceName/$GOREV_KANITI/ilerlemeler/$categoryId/$taskId/$fileName"
 
                 val syncData = androidx.work.workDataOf(
                     "localPath" to localPath,
                     "storagePath" to storagePath,
-                    "docPath" to docPath,
+                    "workspaceId" to workspaceId,
+                    "categoryId" to categoryId,
+                    "taskId" to taskId,
+                    "messageId" to messageId,
                     "targetField" to "photoUrl"
                 )
                 val constraints = androidx.work.Constraints.Builder()
