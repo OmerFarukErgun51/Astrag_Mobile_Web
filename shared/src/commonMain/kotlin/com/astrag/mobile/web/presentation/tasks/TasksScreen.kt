@@ -659,7 +659,10 @@ private fun TaskCard(
     // Eski tek atama + yeni çoklu atama kontrolü
     val isAssignee  = task.assignees.any { it.isActive && it.email.equals(currentUser.email, ignoreCase = true) }
                    || (task.assignees.none { it.isActive } && task.assigneeEmail.equals(currentUser.email, ignoreCase = true))
-    val canEdit     = !canAssign && isAssignee && !isCompleted && !isBlocked && !isReview && !isRevision
+    // NOT: canAssign (görev VEREBİLME yetkisi) burada aranmaz — formen hem görev verebilen hem
+    // de görev alabilen bir rol; kendisine görev verildiğinde onu düzenleyebilmesi gerekir.
+    // Tek şart: bu GÖREVİN gerçek ataması bu kişi mi (isAssignee) ve görev düzenlenebilir durumda mı.
+    val canEdit     = isAssignee && !isCompleted && !isBlocked && !isReview && !isRevision
 
     var showDashboard      by remember { mutableStateOf(false) }
     var showSorun          by remember { mutableStateOf(false) }
@@ -2152,7 +2155,10 @@ private fun CreateTaskDialog(
                             )
                         }
                         val task = Task(
-                            id            = newTaskId(),
+                            // Boş bırakılır: saveTask, ID boşsa başlıktan üretir (id=başlık, sonra
+                            // hiç değişmez) — burada rastgele newTaskId() atanırsa bu mantık atlanır
+                            // ve görev kalıcı olarak sayısal (başlıksız) bir ID ile saklanır.
+                            id            = "",
                             title         = title.trim(),
                             categoryId    = catId,
                             category      = categories.firstOrNull { it.id == catId }?.name ?: "",
@@ -2544,13 +2550,15 @@ private fun ProgressFeedDialog(
             repo.uploadProgressPhoto(workspaceId, workspaceName, categoryId, task.id, imagePath) { url, err ->
                 isUploadingPhoto = false
                 if (url != null) {
+                    val nowTs = nowMillis()
                     val newMsg = ProgressUpdate(
                         id = newTaskId(),
                         authorEmail = currentUser.email,
                         authorName = "${currentUser.name} ${currentUser.surname}".trim(),
                         text = "",
                         photoUrl = url,
-                        timestamp = nowMillis()
+                        timestamp = nowTs,
+                        stamp = formatTimestamp(nowTs)
                     )
                     repo.addProgressUpdate(workspaceId, categoryId, task.id, newMsg) { ok, _ ->
                         isSending = false
@@ -2787,13 +2795,15 @@ private fun ProgressFeedDialog(
                             if (txt.isBlank()) return@TextButton
 
                             isSending = true
+                            val nowTs = nowMillis()
                             val newMsg = ProgressUpdate(
                                 id = newTaskId(),
                                 authorEmail = currentUser.email,
                                 authorName = "${currentUser.name} ${currentUser.surname}".trim(),
                                 text = txt,
                                 photoUrl = "",
-                                timestamp = nowMillis()
+                                timestamp = nowTs,
+                                stamp = formatTimestamp(nowTs)
                             )
                             repo.addProgressUpdate(workspaceId, categoryId, task.id, newMsg) { ok, _ ->
                                 isSending = false

@@ -34,6 +34,22 @@ import java.util.zip.ZipOutputStream
 
 private const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
+/**
+ * Excel'de ilk tamamlanan görev ilk satırda, sonra tamamlananlar altına eklensin diye
+ * completedAt'e ("d.M.yyyy" biçimi, saat yok) göre ARTAN sırada dizer. Aynı gün tamamlanan
+ * görevler arasında (saat bilgisi tutulmadığı için) orijinal sıra korunur (stabil sıralama).
+ */
+private fun List<Task>.sortedByCompletionOrder(): List<Task> =
+    sortedBy { task ->
+        val parts = task.completedAt.split(".")
+        if (parts.size == 3) {
+            val d = parts[0].toIntOrNull() ?: 0
+            val m = parts[1].toIntOrNull() ?: 0
+            val y = parts[2].toIntOrNull() ?: 0
+            y * 10000 + m * 100 + d
+        } else 0
+    }
+
 @Composable
 actual fun rememberTaskExporter(
     onResult: (Boolean, String) -> Unit
@@ -43,7 +59,7 @@ actual fun rememberTaskExporter(
     return remember {
         object : TaskExporter {
             override fun open(tasks: List<Task>) {
-                val completedTasks = tasks.filter { it.status == "completed" }
+                val completedTasks = tasks.filter { it.status == "completed" }.sortedByCompletionOrder()
                 if (completedTasks.isEmpty()) {
                     onResult(false, "Dışa aktarılacak tamamlanmış görev bulunmuyor.")
                     return
@@ -69,7 +85,7 @@ actual fun rememberTaskExporter(
             }
 
             override fun download(tasks: List<Task>) {
-                val completedTasks = tasks.filter { it.status == "completed" }
+                val completedTasks = tasks.filter { it.status == "completed" }.sortedByCompletionOrder()
                 if (completedTasks.isEmpty()) {
                     onResult(false, "Dışa aktarılacak tamamlanmış görev bulunmuyor.")
                     return

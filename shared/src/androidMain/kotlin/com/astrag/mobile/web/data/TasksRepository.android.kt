@@ -26,6 +26,8 @@ private const val GOREVLER           = "Görevler"
 private const val GOREV_KANITI       = "GörevKanıtı"
 private const val AKTIF_GOVERLER     = "Aktif"
 private const val TAMAMLANAN_GOVERLER = "Tamamlanan"
+private const val GOREV_KONUSMALARI  = "GörevKonuşmaları"
+private const val MESAJLAR           = "Mesajlar"
 
 // ---------------------------------------------------------------------------
 // Yardımcı: Firestore doküman → Task
@@ -417,7 +419,22 @@ actual fun rememberTasksRepository(): TasksRepository {
                 batch.delete(refCat.collection(AKTIF_GOVERLER).document(taskId))
                 batch.delete(refCat.collection(TAMAMLANAN_GOVERLER).document(taskId))
                 batch.commit()
-                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnSuccessListener {
+                        // Görev silinince kendi iç içe konuşma klasörü otomatik silinmez (Firestore
+                        // üst dokümanı silmek alt-koleksiyonu silmez) — burada elle temizlenir.
+                        val taskConvoRef = refCat.collection(GOREV_KONUSMALARI).document(taskId)
+                        taskConvoRef.collection(MESAJLAR).get()
+                            .addOnSuccessListener { msgSnap ->
+                                if (msgSnap.isEmpty) {
+                                    taskConvoRef.delete()
+                                } else {
+                                    val msgBatch = db.batch()
+                                    msgSnap.documents.forEach { msgBatch.delete(it.reference) }
+                                    msgBatch.commit().addOnCompleteListener { taskConvoRef.delete() }
+                                }
+                            }
+                        onDone(true, null)
+                    }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
 
@@ -461,10 +478,15 @@ actual fun rememberTasksRepository(): TasksRepository {
             },
 
             // ── İlerleme Günlüğü: gerçek zamanlı dinle ─────────────────────────────────
+            // Her görevin kendi konuşması, o görevin başlığı (taskId) adıyla ayrı bir "klasörde"
+            // tutulur: GörevKategorileri/{categoryId}/GörevKonuşmaları/{taskId}/Mesajlar/{msgId}.
+            // Aktif/Tamamlanan durumundan bağımsızdır (taskId sabit kaldığı için görev durum
+            // değiştirse de konuşma taşınmaya gerek kalmadan aynı yerde kalır).
             observeProgressUpdates = { workspaceId, categoryId, taskId, onUpdate ->
                 db.collection(SANTIYELER).document(workspaceId)
-                    .collection("ilerlemeler")
-                    .whereEqualTo("taskId", taskId)
+                    .collection(GOREV_KATEGORILERI).document(categoryId)
+                    .collection(GOREV_KONUSMALARI).document(taskId)
+                    .collection(MESAJLAR)
                     .addSnapshotListener { snap, err ->
                         if (err != null || snap == null) {
                             onUpdate(emptyList())
@@ -477,7 +499,8 @@ actual fun rememberTasksRepository(): TasksRepository {
                                 authorName  = doc.getString("authorName")  ?: "",
                                 text        = doc.getString("text")        ?: "",
                                 photoUrl    = doc.getString("photoUrl")    ?: "",
-                                timestamp   = doc.getLong("timestamp")     ?: 0L
+                                timestamp   = doc.getLong("timestamp")     ?: 0L,
+                                stamp       = doc.getString("stamp")       ?: ""
                             )
                         }.sortedBy { it.timestamp } // Composite index gereksinimini önlemek için yerelde sırala
                         onUpdate(updates)
@@ -486,18 +509,21 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── İlerleme Günlüğü: mesaj ekle ─────────────────────────────────────
             addProgressUpdate = { workspaceId, categoryId, taskId, update, onDone ->
+                val taskConvoRef = db.collection(SANTIYELER).document(workspaceId)
+                    .collection(GOREV_KATEGORILERI).document(categoryId)
+                    .collection(GOREV_KONUSMALARI).document(taskId)
+                // taskId belgesine görev başlığını yazar — Console'da klasörün hangi göreve ait
+                // olduğu, içine girmeden de okunsun diye (mesajı etkilemez, sessiz best-effort).
+                taskConvoRef.set(mapOf("görevBaşlığı" to taskId), com.google.firebase.firestore.SetOptions.merge())
                 val data = mapOf(
-                    "id"          to update.id,
-                    "taskId"      to taskId,
-                    "categoryId"  to categoryId,
                     "authorEmail" to update.authorEmail,
                     "authorName"  to update.authorName,
                     "text"        to update.text,
                     "photoUrl"    to update.photoUrl,
-                    "timestamp"   to update.timestamp
+                    "timestamp"   to update.timestamp,
+                    "stamp"       to update.stamp
                 )
-                db.collection(SANTIYELER).document(workspaceId)
-                    .collection("ilerlemeler").document(update.id)
+                taskConvoRef.collection(MESAJLAR).document(update.id)
                     .set(data)
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
@@ -584,29 +610,6 @@ actual fun rememberTasksRepository(): TasksRepository {
             }
         )
     }
-}
-
-// ── Yardımcı: Görev başlığı değişince ilerleme günlüğü taskId'yi güncelle ────
-private fun migrateProgressUpdates(
-    db: FirebaseFirestore,
-    workspaceId: String,
-    oldTaskId: String,
-    newTaskId: String,
-    onComplete: () -> Unit
-) {
-    db.collection(SANTIYELER).document(workspaceId)
-        .collection("ilerlemeler")
-        .whereEqualTo("taskId", oldTaskId)
-        .get()
-        .addOnSuccessListener { snap ->
-            if (snap.isEmpty) { onComplete(); return@addOnSuccessListener }
-            val batch = db.batch()
-            snap.documents.forEach { doc ->
-                batch.update(doc.reference, "taskId", newTaskId)
-            }
-            batch.commit().addOnCompleteListener { onComplete() }
-        }
-        .addOnFailureListener { onComplete() }
 }
 
 // ── Yardımcı: Görev Kanıtı Resmini Sıkıştır ──────────────────────────────────

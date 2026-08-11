@@ -105,8 +105,13 @@ fun App() {
     var selReceiptMonth by remember { mutableStateOf(initialDate.second) }
     val selReceiptMonthFolder = receiptMonthFolder(selReceiptYear, selReceiptMonth)
 
+    // Aşağı çekip yenileme (pull-to-refresh) tetikleyicisi: her artışta bu değişkeni anahtar
+    // olarak kullanan LaunchedEffect'ler İPTAL edilip YENİDEN başlar — Firestore dinleyicileri
+    // koparılıp taze bir bağlantıyla yeniden kurulur (sahte bekleme değil, gerçek yeniden bağlanma).
+    var refreshTrigger by remember { mutableStateOf(0) }
+
     // Global dinleyiciler: giriş / kurucu tespiti / şantiye listesi.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refreshTrigger) {
         usersRepo.observeGlobalUsers { registeredUsers = it; usersLoaded = true }
         workspaceRepo.observeWorkspaces { workspaces = it }
     }
@@ -114,7 +119,7 @@ fun App() {
     // Aktif şantiyeye göre veriler: üyeler, izinler, canlı akış, şantiye bilgisi, görevler.
     // GÜVENLİK: yalnız ONAYLI (approved) kullanıcı şantiye verisini dinler; pending'ken hiçbir
     // veri cihaza inmez (kurallar da sunucuda reddediyor — bu, gereksiz hata/gürültüyü önler).
-    LaunchedEffect(currentUser?.workspaceId, currentUser?.workspaceStatus) {
+    LaunchedEffect(currentUser?.workspaceId, currentUser?.workspaceStatus, refreshTrigger) {
         val wsId = currentUser?.workspaceId ?: ""
         val approved = currentUser?.workspaceStatus == "approved"
         // NOT: registeredUsers artık YALNIZ global observeGlobalUsers'tan gelir (çakışma yok).
@@ -135,7 +140,7 @@ fun App() {
     }
 
     // Aktif şantiye + seçili ay değişince fişleri dinle (yalnız ONAYLI kullanıcı).
-    LaunchedEffect(currentUser?.workspaceId, currentUser?.workspaceStatus, selReceiptMonthFolder) {
+    LaunchedEffect(currentUser?.workspaceId, currentUser?.workspaceStatus, selReceiptMonthFolder, refreshTrigger) {
         val wsId = currentUser?.workspaceId ?: ""
         val approved = currentUser?.workspaceStatus == "approved"
         if (wsId.isNotBlank() && approved) {
@@ -874,7 +879,8 @@ fun App() {
                     onExpenseMonthChange = { y, m -> selReceiptYear = y; selReceiptMonth = m },
                     currentWorkspace = currentWorkspace,
                     bossReceiptsByWorkspace = bossReceiptsByWs,
-                    onLogActivity = { kind, msg, actor -> logActivity(kind, msg, actor) }
+                    onLogActivity = { kind, msg, actor -> logActivity(kind, msg, actor) },
+                    onRefresh = { refreshTrigger++ }
                 )
             }
         }

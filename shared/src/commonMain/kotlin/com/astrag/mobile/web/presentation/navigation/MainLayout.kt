@@ -89,7 +89,8 @@ fun MainLayout(
     // Selected Workspace updates (boss or manager)
     currentWorkspace: Workspace?,
     bossReceiptsByWorkspace: Map<String, List<Receipt>>,
-    onLogActivity: (String, String, String) -> Unit = { _, _, _ -> }
+    onLogActivity: (String, String, String) -> Unit = { _, _, _ -> },
+    onRefresh: () -> Unit = {}
 ) {
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var showNotifications by remember { mutableStateOf(false) }
@@ -363,13 +364,19 @@ fun MainLayout(
                         var refreshing by remember { mutableStateOf(false) }
                         LaunchedEffect(refreshing) {
                             if (refreshing) {
-                                kotlinx.coroutines.delay(1000)
+                                // Gerçek yenileme: App.kt'deki Firestore dinleyicileri koparılıp
+                                // yeniden kurulur (aşağıdaki onRefresh() çağrısı). Burada yalnızca
+                                // dönen ikonun göze görünür kalması için kısa bir süre bekleniyor.
+                                kotlinx.coroutines.delay(600)
                                 refreshing = false
                             }
                         }
                         PullToRefreshBox(
                             isRefreshing = refreshing,
-                            onRefresh = { refreshing = true },
+                            onRefresh = {
+                                refreshing = true
+                                onRefresh()
+                            },
                             modifier = Modifier.fillMaxSize()
                         ) {
                             AnimatedContent(
