@@ -142,7 +142,12 @@ private fun taskToMap(task: Task, createdAtVal: Long): Map<String, Any?> {
                 "note"             to a.note,
                 "isActive"         to a.isActive
             )
-        }
+        },
+        // Firestore Rules düz liste üzerinde map alanı süzemediği için (assignees[i].email
+        // gibi bir erişim yok), aktif atananların e-postalarını ayrıca düz bir dizi olarak
+        // taşıyoruz — yalnız kural motoru için denormalize edilmiş bir alan; Task domain
+        // modelinde karşılığı yok, assignees'in kendi okunma/yazılma biçimini değiştirmez.
+        "activeAssigneeEmails" to task.assignees.filter { it.isActive }.map { it.email }
     )
 }
 
