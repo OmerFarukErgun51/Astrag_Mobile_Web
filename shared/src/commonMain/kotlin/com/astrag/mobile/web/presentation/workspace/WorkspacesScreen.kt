@@ -94,6 +94,7 @@ fun WorkspacesScreen(
     if (state.activeWorkspace != null) {
         WorkspaceDetailCatalog(
             workspace = state.activeWorkspace!!,
+            workspaces = workspaces,
             user = user,
             lang = lang,
             allUsers = allUsers,
@@ -397,6 +398,7 @@ private fun WorkspacesList(
 @Composable
 private fun WorkspaceDetailCatalog(
     workspace: Workspace,
+    workspaces: List<Workspace>,
     user: User,
     lang: String,
     allUsers: List<User>,
@@ -531,6 +533,7 @@ private fun WorkspaceDetailCatalog(
     if (showAddUserDialog) {
         AddUserToWorkspaceDialog(
             workspaceId = workspace.id,
+            workspaces = workspaces,
             allUsers = allUsers,
             lang = lang,
             currentUser = user,
@@ -887,6 +890,7 @@ private fun PersonCard(
 @Composable
 private fun AddUserToWorkspaceDialog(
     workspaceId: String,
+    workspaces: List<Workspace>,
     allUsers: List<User>,
     lang: String,
     currentUser: User,
@@ -894,7 +898,12 @@ private fun AddUserToWorkspaceDialog(
     onAdd: (User, String, String) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    
+
+    // Şantiye ID → ad (aday zaten başka bir şantiyede kayıtlıysa onu göstermek için)
+    val wsName = remember(workspaces) { workspaces.associate { it.id to it.name } }
+    fun currentWorkspaceNames(u: User): List<String> =
+        u.workspaceIds.split(",").filter { it.isNotBlank() }.mapNotNull { wsName[it] }
+
     // Boşta olan (workspaceId'si olmayan veya pending/approved fark etmeksizin bu şantiyede olmayan)
     // ve yönetici olmayan kullanıcılar listesi
     val assignableUsers = remember(allUsers, workspaceId) {
@@ -992,6 +1001,18 @@ private fun AddUserToWorkspaceDialog(
                                                 fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
+                                            // Zaten kayıtlı olduğu şantiye(ler) — bu kişi bir başka
+                                            // şantiyeden ekleniyorsa yönetici görsün.
+                                            val existingWs = currentWorkspaceNames(u)
+                                            if (existingWs.isNotEmpty()) {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = "${Localization.t("Kayıtlı şantiye", lang)}: ${existingWs.joinToString(", ")}",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
                                         }
                                     }
                                     
@@ -1032,6 +1053,23 @@ private fun AddUserToWorkspaceDialog(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = roleColor(selectedUser!!.role)
+                            )
+                        }
+                    }
+                    val selectedExistingWs = currentWorkspaceNames(selectedUser!!)
+                    if (selectedExistingWs.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${Localization.t("Kayıtlı şantiye", lang)}: ",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                selectedExistingWs.joinToString(", "),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
