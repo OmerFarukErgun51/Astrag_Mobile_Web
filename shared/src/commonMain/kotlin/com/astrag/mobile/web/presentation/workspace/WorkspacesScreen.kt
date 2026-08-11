@@ -711,6 +711,12 @@ private fun PersonCard(
             text = {
                 Column {
                     Text("${fullName(person)} ${Localization.t("isimli çalışanı şantiyeden çıkarmak istediğinize emin misiniz?", lang)}")
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = Localization.t("Üzerindeki aktif görevler varsa otomatik olarak atanmamış duruma düşecek.", lang),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
                         value = removeReason,

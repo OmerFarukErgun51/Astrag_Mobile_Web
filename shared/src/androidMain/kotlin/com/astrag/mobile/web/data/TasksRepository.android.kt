@@ -519,6 +519,68 @@ actual fun rememberTasksRepository(): TasksRepository {
                             .addOnFailureListener { e -> onDone(null, e.message) }
                     }
                     .addOnFailureListener { e -> onDone(null, e.message) }
+            },
+
+            unassignUserFromActiveTasks = { workspaceId, email, onDone ->
+                db.collection(SANTIYELER).document(workspaceId)
+                    .collection(GOREV_KATEGORILERI).get()
+                    .addOnSuccessListener { catsSnap ->
+                        val catIds = catsSnap.documents.mapNotNull { it.getString("id") }
+                        if (catIds.isEmpty()) { onDone(0, null); return@addOnSuccessListener }
+
+                        val catsRemaining = java.util.concurrent.atomic.AtomicInteger(catIds.size)
+                        val unassignedCount = java.util.concurrent.atomic.AtomicInteger(0)
+                        fun catDone() { if (catsRemaining.decrementAndGet() <= 0) onDone(unassignedCount.get(), null) }
+
+                        catIds.forEach { catId ->
+                            db.collection(SANTIYELER).document(workspaceId)
+                                .collection(GOREV_KATEGORILERI).document(catId)
+                                .collection(AKTIF_GOVERLER)
+                                .get()
+                                .addOnSuccessListener { tasksSnap ->
+                                    val matching = tasksSnap.documents.filter { doc ->
+                                        val assigneeEmail = doc.getString("assigneeEmail") ?: ""
+                                        val assignees = (doc.get("assignees") as? List<*>)
+                                            ?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                                        assigneeEmail.equals(email, ignoreCase = true) ||
+                                            assignees.any { (it["email"] as? String)?.equals(email, ignoreCase = true) == true }
+                                    }
+                                    if (matching.isEmpty()) { catDone(); return@addOnSuccessListener }
+
+                                    val tasksRemaining = java.util.concurrent.atomic.AtomicInteger(matching.size)
+                                    matching.forEach { doc ->
+                                        val assigneeEmail = doc.getString("assigneeEmail") ?: ""
+                                        val isLegacyMatch = assigneeEmail.equals(email, ignoreCase = true)
+                                        val assignees = (doc.get("assignees") as? List<*>)
+                                            ?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                                        val remainingAssignees = assignees.filterNot {
+                                            (it["email"] as? String)?.equals(email, ignoreCase = true) == true
+                                        }
+                                        val updates = mutableMapOf<String, Any>()
+                                        if (isLegacyMatch) {
+                                            updates["assigneeEmail"] = ""
+                                            updates["assigneeName"] = ""
+                                        }
+                                        if (assignees.size != remainingAssignees.size) {
+                                            updates["assignees"] = remainingAssignees
+                                        }
+                                        // Kimse kalmadıysa görev "bekliyor" durumuna düşer; başka atanan
+                                        // kaldıysa (çoklu atamada) durum değişmez, göreve devam edilir.
+                                        val stillHasSomeoneElse = (!isLegacyMatch && assigneeEmail.isNotBlank()) || remainingAssignees.isNotEmpty()
+                                        if (!stillHasSomeoneElse) {
+                                            updates["status"] = "pending"
+                                        }
+                                        doc.reference.update(updates)
+                                            .addOnCompleteListener {
+                                                unassignedCount.incrementAndGet()
+                                                if (tasksRemaining.decrementAndGet() <= 0) catDone()
+                                            }
+                                    }
+                                }
+                                .addOnFailureListener { catDone() }
+                        }
+                    }
+                    .addOnFailureListener { e -> onDone(0, e.message) }
             }
         )
     }

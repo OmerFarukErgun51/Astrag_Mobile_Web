@@ -181,17 +181,26 @@ actual fun rememberUsersRepository(): UsersRepository {
                             // gizlemek için kullanılır (bkz. User.workspaceJoinedAt).
                             updates["workspaceJoinedAt.$activeWorkspaceId"] = System.currentTimeMillis()
                         }
-                        docRef.update(updates)
-                            .addOnSuccessListener {
-                                // Şantiye kopyasında da rol/onay durumunu güncelle.
-                                if (activeWorkspaceId.isNotBlank()) {
-                                    db.collection(SANTIYELER).document(activeWorkspaceId)
-                                        .collection(KULLANICILAR).document(email.lowercase())
-                                        .update(mapOf("status" to "approved", "role" to role))
-                                }
-                                onDone(true, null)
+                        // KÖK NEDEN (2026-08-11): global doküman güncellemesi ile şantiye alt-koleksiyon
+                        // kopyası ayrı, bağımsız (transaction OLMAYAN) iki yazıydı; alt-koleksiyon yazması
+                        // hiçbir başarı/hata dinleyicisi olmadan "fire and forget" yapılıyordu. Global yazı
+                        // başarılı olup alt-koleksiyon yazması sessizce (ör. kurallar/ağ) başarısız olabiliyor,
+                        // kimse fark etmiyordu — kullanıcı uygulamada/global koleksiyonda doğru görünürken
+                        // şantiyenin Kullanıcılar alt-koleksiyonu hiç oluşmuyordu. Artık TEK bir atomik
+                        // transaction: biri başarısız olursa ikisi de başarısız olur, onDone(false,...) döner.
+                        db.runTransaction { txn ->
+                            txn.update(docRef, updates)
+                            if (activeWorkspaceId.isNotBlank()) {
+                                val profile = HashMap(doc.data ?: hashMapOf())
+                                profile["status"] = "approved"
+                                profile["role"] = role
+                                val profileRef = db.collection(SANTIYELER).document(activeWorkspaceId)
+                                    .collection(KULLANICILAR).document(email.lowercase())
+                                txn.set(profileRef, profile)
                             }
-                            .addOnFailureListener { e -> onDone(false, e.message) }
+                            null
+                        }.addOnSuccessListener { onDone(true, null) }
+                         .addOnFailureListener { e -> onDone(false, e.message) }
                     } else {
                         onDone(false, "User not found")
                     }
@@ -232,11 +241,43 @@ actual fun rememberUsersRepository(): UsersRepository {
                         db.collection(KULLANICILAR).document(newId)
                             .set(data)
                             .addOnSuccessListener {
-                                // Yeni kayıt yazıldı; eski kaydı sil.
-                                db.collection(KULLANICILAR).document(oldId)
-                                    .delete()
-                                    .addOnSuccessListener { onDone(true, null) }
-                                    .addOnFailureListener { e -> onDone(false, e.message) }
+                                // Üye olduğu HER şantiyenin Kullanıcılar alt-koleksiyon kopyasını da
+                                // yeni e-postaya taşı — aksi halde yeni hesap o şantiyelerde hiç
+                                // görünmez, eski hesabın kopyası da yetim kalırdı.
+                                val workspaceIds = newUser.workspaceIds.split(",").filter { it.isNotBlank() }
+
+                                fun finishDeleteOld() {
+                                    db.collection(KULLANICILAR).document(oldId)
+                                        .delete()
+                                        .addOnSuccessListener { onDone(true, null) }
+                                        .addOnFailureListener { e -> onDone(false, e.message) }
+                                }
+
+                                if (workspaceIds.isEmpty()) {
+                                    finishDeleteOld()
+                                    return@addOnSuccessListener
+                                }
+
+                                val remaining = AtomicInteger(workspaceIds.size)
+                                fun wsDone() { if (remaining.decrementAndGet() <= 0) finishDeleteOld() }
+
+                                workspaceIds.forEach { wsId ->
+                                    val oldProfileRef = db.collection(SANTIYELER).document(wsId)
+                                        .collection(KULLANICILAR).document(oldId)
+                                    val newProfileRef = db.collection(SANTIYELER).document(wsId)
+                                        .collection(KULLANICILAR).document(newId)
+                                    oldProfileRef.get().addOnSuccessListener { oldProfile ->
+                                        // Eski kopya varsa onu taşı; yoksa (hiç oluşmamışsa) güncel
+                                        // veriden sıfırdan oluştur — alt-koleksiyon her zaman dolu kalsın.
+                                        val profile = if (oldProfile.exists()) HashMap(oldProfile.data ?: hashMapOf()) else HashMap(data)
+                                        profile["email"] = newUser.email
+                                        newProfileRef.set(profile)
+                                            .addOnCompleteListener {
+                                                if (oldProfile.exists()) oldProfileRef.delete().addOnCompleteListener { wsDone() }
+                                                else wsDone()
+                                            }
+                                    }.addOnFailureListener { wsDone() }
+                                }
                             }
                             .addOnFailureListener { e -> onDone(false, e.message) }
                     }
@@ -297,6 +338,19 @@ actual fun rememberUsersRepository(): UsersRepository {
                         }
                         val cleared = com.astrag.mobile.web.domain.removeWorkspaceReference(user, workspaceId)
                         val wasActive = user.workspaceId == workspaceId
+                        val subRef = db.collection(SANTIYELER).document(workspaceId)
+                            .collection(KULLANICILAR).document(email.lowercase())
+
+                        // Hiçbir şantiyede kaydı kalmadıysa (Müdür hariç) global kayıt TAMAMEN silinir —
+                        // tekrar girmek isterse sıfırdan kayıt olup davet koduyla onay bekler.
+                        if (cleared.workspaceIds.isBlank() && user.role != "boss") {
+                            subRef.delete()
+                            docRef.delete()
+                                .addOnSuccessListener { onDone(true, null) }
+                                .addOnFailureListener { e -> onDone(false, e.message) }
+                            return@addOnSuccessListener
+                        }
+
                         val newStatus = when {
                             !wasActive -> user.workspaceStatus   // aktif şantiye değilse durum korunur (ilgisiz şantiyeyi etkileme)
                             cleared.workspaceId.isBlank() -> ""  // hiç şantiye kalmadı → atanmadı
@@ -314,9 +368,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                         }
                         docRef.update(updates)
                             .addOnSuccessListener {
-                                db.collection(SANTIYELER).document(workspaceId)
-                                    .collection(KULLANICILAR).document(email.lowercase())
-                                    .delete()
+                                subRef.delete()
                                 onDone(true, null)
                             }
                             .addOnFailureListener { e -> onDone(false, e.message) }

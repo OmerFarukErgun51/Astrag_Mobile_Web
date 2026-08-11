@@ -270,8 +270,20 @@ fun App() {
     val activityEvents = remember(activityEventsRaw, registeredUsersFiltered, currentUser, todayKey) {
         val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
         val curMail = currentUser?.email?.lowercase()
-        // Bu şantiyeye onaylandığı andan ÖNCEKİ olayları görmesin (kayıt yoksa kısıtlama yok).
-        val joinedAtMillis = currentUser?.let { it.workspaceJoinedAt[it.workspaceId] } ?: 0L
+        // Bu şantiyeye onaylandığı andan ÖNCEKİ olayları görmesin — Müdür hariç TÜM roller için geçerli.
+        // İki sinyalden en YENİSİ (en kısıtlayıcısı) kullanılır:
+        //  1) User.workspaceJoinedAt alanı (onay anında damgalanır, günler arası kalıcıdır),
+        //  2) bugünün akışında kişinin KENDİ "şantiyeye eklendi" kaydı (targetEmail = kendi e-postası)
+        //     — aynı gün içinde, eklenmeden HEMEN önceki olayları da güvenle gizler.
+        val joinedAtMillis = if (currentUser?.role == "boss") 0L else {
+            val fieldStamp = currentUser?.let { it.workspaceJoinedAt[it.workspaceId] } ?: 0L
+            val feedStamp = if (curMail != null) {
+                activityEventsRaw
+                    .filter { it.dayKey == todayKey && it.kind == "worker_approved" && it.targetEmail.lowercase() == curMail }
+                    .maxOfOrNull { it.timeMillis } ?: 0L
+            } else 0L
+            maxOf(fieldStamp, feedStamp)
+        }
         activityEventsRaw
             .filter { it.dayKey == todayKey }
             .filter { it.timeMillis >= joinedAtMillis }
@@ -679,26 +691,48 @@ fun App() {
                                 if (role == "manager") {
                                     logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)
                                 } else {
-                                    logActivity("worker_approved", "${person.name} ${person.surname} şantiyeye eklendi (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                    // targetEmail = person.email: bu kişinin KENDİ "eklendi" kaydı — Canlı
+                                    // Akış'ta bu kişinin görebileceği en eski olayı belirlemek için kullanılır.
+                                    logActivity("worker_approved", "${person.name} ${person.surname} şantiyeye eklendi (${roleDisplayName(role, "tr")})", currentUser!!.email, person.email)
                                 }
                             }
                         }
                     },
                     onRemoveUserFromWorkspace = { person, workspaceId, reason ->
-                        usersRepo.removeUserFromWorkspace(person.email, workspaceId, reason) { ok, _ ->
-                            if (ok) {
-                                val msg = if (reason.isNotBlank())
-                                    "${person.name} ${person.surname} şantiyeden çıkarıldı (Sebep: $reason)"
-                                else
-                                    "${person.name} ${person.surname} şantiyeden çıkarıldı"
-                                logActivity("worker_removed", msg, currentUser!!.email)
+                        // Önce bu şantiyedeki aktif görevlerinden çıkar (kimse kalmazsa görev
+                        // "bekliyor"a düşer, sahipsiz kalmaz) — sonra şantiye üyeliğini sil.
+                        tasksRepo.unassignUserFromActiveTasks(workspaceId, person.email) { unassignedCount, _ ->
+                            usersRepo.removeUserFromWorkspace(person.email, workspaceId, reason) { ok, _ ->
+                                if (ok) {
+                                    val taskNote = if (unassignedCount > 0) " ($unassignedCount aktif görevi atanmamış duruma düştü)" else ""
+                                    val msg = if (reason.isNotBlank())
+                                        "${person.name} ${person.surname} şantiyeden çıkarıldı (Sebep: $reason)$taskNote"
+                                    else
+                                        "${person.name} ${person.surname} şantiyeden çıkarıldı$taskNote"
+                                    logActivity("worker_removed", msg, currentUser!!.email)
+                                }
                             }
                         }
                     },
                     onRemoveUserFromAllWorkspaces = { person ->
-                        usersRepo.removeUserFromAllWorkspaces(person.email) { ok, _ ->
-                            if (ok) {
-                                logActivity("worker_removed", "${person.name} ${person.surname} sistemden tamamen silindi", currentUser!!.email)
+                        val workspaceIds = person.workspaceIds.split(",").filter { it.isNotBlank() }
+                        fun proceedWithRemoval() {
+                            usersRepo.removeUserFromAllWorkspaces(person.email) { ok, _ ->
+                                if (ok) {
+                                    logActivity("worker_removed", "${person.name} ${person.surname} sistemden tamamen silindi", currentUser!!.email)
+                                }
+                            }
+                        }
+                        if (workspaceIds.isEmpty()) {
+                            proceedWithRemoval()
+                        } else {
+                            // Üye olduğu HER şantiyedeki aktif görevlerinden çıkar, hepsi bitince sil.
+                            var remaining = workspaceIds.size
+                            workspaceIds.forEach { wsId ->
+                                tasksRepo.unassignUserFromActiveTasks(wsId, person.email) { _, _ ->
+                                    remaining -= 1
+                                    if (remaining <= 0) proceedWithRemoval()
+                                }
                             }
                         }
                     },
@@ -708,7 +742,7 @@ fun App() {
                                 if (role == "manager") {
                                     logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)
                                 } else {
-                                    logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email)
+                                    logActivity("worker_approved", "${person.name} ${person.surname} onaylandı (${roleDisplayName(role, "tr")})", currentUser!!.email, person.email)
                                 }
                             }
                         }

@@ -278,13 +278,21 @@ private fun clearWorkspaceReferencesFromAllUsers(db: FirebaseFirestore, workspac
 
             affected.forEach { doc ->
                 val user = com.astrag.mobile.web.domain.model.User(
-                    username = "", email = doc.getString("email") ?: "", name = "", role = "", hireDate = "",
+                    username = "", email = doc.getString("email") ?: "", name = "",
+                    role = doc.getString("role") ?: "", hireDate = "",
                     workspaceId = doc.getString("workspaceId") ?: "",
                     workspaceIds = doc.getString("workspaceIds") ?: "",
                     approvedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: "",
                     workspaceStatus = doc.getString("status") ?: ""
                 )
                 val cleared = com.astrag.mobile.web.domain.removeWorkspaceReference(user, workspaceId)
+
+                // Hiçbir şantiyede kaydı kalmadıysa (Müdür hariç) global kayıt TAMAMEN silinir.
+                if (cleared.workspaceIds.isBlank() && user.role != "boss") {
+                    doc.reference.delete().addOnCompleteListener { docDone() }
+                    return@forEach
+                }
+
                 val wasActive = user.workspaceId == workspaceId
                 val newStatus = when {
                     !wasActive -> user.workspaceStatus   // silinen şantiye aktif değilse durum korunur (ilgisiz şantiyeyi etkileme)

@@ -67,7 +67,16 @@ class TasksRepository(
         taskId: String,
         localPath: String,
         onDone: (url: String?, error: String?) -> Unit
-    ) -> Unit
+    ) -> Unit,
+
+    /**
+     * Bir kullanıcıyı şantiyedeki TÜM aktif (Aktif alt-koleksiyonundaki, tamamlanan değil)
+     * görevlerden çıkarır — o kişi şantiyeden atılırken çağrılır. Tek atanan alanı (assigneeEmail)
+     * eşleşiyorsa boşaltılır; çoklu atama listesindeyse (assignees) listeden çıkarılır. Görevde
+     * kimse kalmazsa durum "pending"e (atanmamış/bekliyor) düşürülür, aksi halde diğer atananlarla
+     * devam eder. onDone(kaç görev etkilendi, hata).
+     */
+    val unassignUserFromActiveTasks: (workspaceId: String, email: String, onDone: (Int, String?) -> Unit) -> Unit
 )
 
 @Composable
