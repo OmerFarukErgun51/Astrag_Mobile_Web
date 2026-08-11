@@ -544,6 +544,10 @@ actual fun rememberTasksRepository(): TasksRepository {
                     }
             },
 
+            newMessageId = { workspaceId, categoryId, taskId, taskStatus ->
+                taskMessagesRef(db, workspaceId, categoryId, taskId, taskStatus).document().id
+            },
+
             // ── İlerleme Günlüğü: tüm konuşmayı sil (yalnız yetkili — UI kontrol eder) ──
             clearTaskConversation = { workspaceId, categoryId, taskId, taskStatus, onDone ->
                 val msgsRef = taskMessagesRef(db, workspaceId, categoryId, taskId, taskStatus)

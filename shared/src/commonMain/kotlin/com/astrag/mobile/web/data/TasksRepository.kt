@@ -64,6 +64,11 @@ class TasksRepository(
         update: ProgressUpdate,
         onDone: (Boolean, String?) -> Unit
     ) -> Unit,
+    /** Firestore'un kendi kriptografik otomatik ID üreticisini kullanarak yeni bir sohbet
+     *  mesajı için çakışmasız bir ID döndürür. Ağ bağlantısı gerekmez (yerelde üretilir) —
+     *  offline kuyruklamada da güvenle kullanılabilir. Mesaj gönderilmeden ÖNCE çağrılır,
+     *  böylece UI ve (fotoğraflı mesajlarda) arka plan yükleme kuyruğu aynı ID'yi paylaşır. */
+    val newMessageId: (workspaceId: String, categoryId: String, taskId: String, taskStatus: String) -> String,
     /** Tamamlanan (ya da aktif) bir görevin TÜM konuşma mesajlarını siler — yalnız yetkili
      *  (yönetici/mühendis) çağırır; UI o yetkiyi kontrol eder. */
     val clearTaskConversation: (

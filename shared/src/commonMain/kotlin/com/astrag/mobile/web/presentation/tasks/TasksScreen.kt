@@ -2678,7 +2678,7 @@ private fun ProgressFeedDialog(
                 if (url != null) {
                     val nowTs = nowMillis()
                     val newMsg = ProgressUpdate(
-                        id = newTaskId(),
+                        id = repo.newMessageId(workspaceId, categoryId, task.id, task.status),
                         authorEmail = currentUser.email,
                         authorName = "${currentUser.name} ${currentUser.surname}".trim(),
                         text = "",
@@ -2933,7 +2933,7 @@ private fun ProgressFeedDialog(
                             isSending = true
                             val nowTs = nowMillis()
                             val newMsg = ProgressUpdate(
-                                id = newTaskId(),
+                                id = repo.newMessageId(workspaceId, categoryId, task.id, task.status),
                                 authorEmail = currentUser.email,
                                 authorName = "${currentUser.name} ${currentUser.surname}".trim(),
                                 text = txt,
