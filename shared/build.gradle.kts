@@ -8,17 +8,18 @@ plugins {
 }
 
 kotlin {
-    // iOS hedefleri şimdilik kapalı — Windows'ta iOS build/test yapılamaz (macOS + Xcode gerekir).
-    // Mac'e geçince veya iOS'a başlayınca aşağıdaki bloğun yorumunu kaldırman yeterli.
-    // listOf(
-    //     iosArm64(),
-    //     iosSimulatorArm64()
-    // ).forEach { iosTarget ->
-    //     iosTarget.binaries.framework {
-    //         baseName = "Shared"
-    //         isStatic = true
-    //     }
-    // }
+    // iOS hedefleri: derleme/link işlemi yalnız macOS'ta çalışır, ama Windows'ta bu bloğun
+    // sadece TANIMLI olması (derlenmeye çalışılmadığı sürece) Gradle sync'i bozmaz — deneysel
+    // olarak doğrulandı (bkz. sohbet: 2026-08-13, MacBook Air'e geçiş hazırlığı).
+    listOf(
+        iosArm64(),
+        iosSimulatorArm64()
+    ).forEach { iosTarget ->
+        iosTarget.binaries.framework {
+            baseName = "Shared"
+            isStatic = true
+        }
+    }
 
     android {
        namespace = "com.astrag.mobile.web.shared"
