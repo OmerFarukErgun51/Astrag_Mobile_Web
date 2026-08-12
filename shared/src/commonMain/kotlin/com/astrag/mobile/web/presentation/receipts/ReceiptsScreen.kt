@@ -134,8 +134,9 @@ fun ReceiptsScreen(
     if (state.showScanDialog) {
         ReceiptScanDialog(
             category = state.selectedCategory,
-            uploadedBy = user.name,
+            uploadedBy = "${user.name} ${user.surname}".trim(),
             uploaderEmail = user.email,
+            uploaderRole = user.role,
             lang = lang,
             onDismiss = { viewModel.setShowScanDialog(false) },
             onSave = { newReceipt ->

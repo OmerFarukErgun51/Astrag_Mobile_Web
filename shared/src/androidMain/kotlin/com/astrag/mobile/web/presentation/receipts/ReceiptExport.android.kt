@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.domain.roleDisplayName
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -205,7 +206,10 @@ private fun uniqueFile(dir: File, baseName: String, ext: String): File {
  * Sütunlar: ID, İsim, Tarih, Tutar. Sütun genişlikleri içeriğe göre otomatik ayarlanır.
  */
 private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
-    val headers = listOf("ID", "İsim", "Kategori", "Tarih", "Tutar (TL)")
+    val headers = listOf("ID", "İsim", "Kategori", "Tarih", "Tutar (TL)", "Yükleyen")
+
+    fun uploaderLabel(r: Receipt): String =
+        if (r.uploaderRole.isNotBlank()) "${r.uploadedBy} (${roleDisplayName(r.uploaderRole, "tr")})" else r.uploadedBy
 
     val colChars = IntArray(headers.size) { headers[it].length }
     receipts.forEach { r ->
@@ -214,6 +218,7 @@ private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
         colChars[2] = maxOf(colChars[2], receiptCategoryName(r.category).length)
         colChars[3] = maxOf(colChars[3], r.date.length)
         colChars[4] = maxOf(colChars[4], r.amount.toString().length)
+        colChars[5] = maxOf(colChars[5], uploaderLabel(r).length)
     }
     val cols = StringBuilder("<cols>")
     colChars.forEachIndexed { i, len ->
@@ -236,6 +241,7 @@ private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
         data.append("<c r=\"C$row\" t=\"inlineStr\"><is><t>${xmlEscape(receiptCategoryName(r.category))}</t></is></c>")
         data.append("<c r=\"D$row\" t=\"inlineStr\"><is><t>${xmlEscape(r.date)}</t></is></c>")
         data.append("<c r=\"E$row\"><v>${r.amount}</v></c>")
+        data.append("<c r=\"F$row\" t=\"inlineStr\"><is><t>${xmlEscape(uploaderLabel(r))}</t></is></c>")
         data.append("</row>")
     }
     data.append("</sheetData>")

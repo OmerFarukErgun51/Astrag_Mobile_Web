@@ -23,6 +23,7 @@ fun ReceiptScanDialog(
     category: String, // "fuel" veya "meal"
     uploadedBy: String,
     uploaderEmail: String = "",
+    uploaderRole: String = "",
     lang: String,
     onDismiss: () -> Unit,
     onSave: (Receipt) -> Unit
@@ -231,6 +232,7 @@ fun ReceiptScanDialog(
                                 amount = amount.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 uploadedBy = uploadedBy,
                                 uploaderEmail = uploaderEmail,
+                                uploaderRole = uploaderRole,
                                 vendor = vendor.ifBlank { "-" },
                                 photoPath = photoPath
                             )
