@@ -187,6 +187,9 @@ actual fun rememberTasksRepository(): TasksRepository {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
     return remember(db, context) {
+        val taskErrorsMap = androidx.compose.runtime.mutableStateMapOf<String, String>()
+        val messageErrorsMap = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
         // ── Geriye Dönük Otomatik Veri Göçü (Görevler -> Aktif / Tamamlanan) ──
         db.collection(SANTIYELER).get().addOnSuccessListener { workspacesSnap ->
             workspacesSnap.documents.forEach { wsDoc ->
@@ -463,9 +466,13 @@ actual fun rememberTasksRepository(): TasksRepository {
                         // (Firestore üst dokümanı taşımak alt-koleksiyonu taşımaz; elle kopyalanır.)
                         // Kaynak boşsa (durum aynı koleksiyonda kaldıysa) no-op olur.
                         migrateTaskMessages(db, refCat, sourceColl, targetColl, docId)
+                        taskErrorsMap.remove(docId)
                         onDone(true, null)
                     }
-                    .addOnFailureListener { e -> onDone(false, e.message) }
+                    .addOnFailureListener { e ->
+                        taskErrorsMap[docId] = e.message ?: "Kaydedilemedi"
+                        onDone(false, e.message)
+                    }
             },
 
             // ── Görev sil (Hem Aktif hem Tamamlanan koleksiyonundan siler) ────────
@@ -611,9 +618,11 @@ actual fun rememberTasksRepository(): TasksRepository {
                 taskMessagesRef(db, workspaceId, categoryId, taskId, taskStatus).document(update.id)
                     .set(data)
                     .addOnSuccessListener {
+                        messageErrorsMap.remove(update.id)
                         onDone(true, null)
                     }
                     .addOnFailureListener { e ->
+                        messageErrorsMap[update.id] = e.message ?: "Gönderilemedi"
                         onDone(false, e.message)
                     }
                 // Görev dokümanına son-mesaj özetini de yaz (best-effort, ana onDone'u bloke etmez —
@@ -740,7 +749,10 @@ actual fun rememberTasksRepository(): TasksRepository {
                         }
                     }
                     .addOnFailureListener { e -> onDone(0, e.message) }
-            }
+            },
+
+            taskErrors = taskErrorsMap,
+            messageErrors = messageErrorsMap
         )
     }
 }

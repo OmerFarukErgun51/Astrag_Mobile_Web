@@ -14,7 +14,11 @@ class ReceiptsRepository(
     val observePendingReceipts: (workspaceId: String, onReceipts: (List<Receipt>) -> Unit) -> Unit,
     // Müdür panosu: BİRDEN ÇOK şantiyenin, bir ayın fişlerini toplar (tek seferlik).
     // Sonuç: şantiyeId → o şantiyenin fişleri.
-    val fetchReceiptsForWorkspacesMonth: (workspaceIds: List<String>, monthFolder: String, onResult: (Map<String, List<Receipt>>) -> Unit) -> Unit
+    val fetchReceiptsForWorkspacesMonth: (workspaceIds: List<String>, monthFolder: String, onResult: (Map<String, List<Receipt>>) -> Unit) -> Unit,
+
+    // Kayıt anında bir yazma BAŞARISIZ olursa buraya (fiş id -> hata mesajı) yazılır; başarılı
+    // bir sonraki yazımda temizlenir. Firestore'a YAZILMAZ (ADIM 29).
+    val receiptErrors: Map<String, String>
 )
 
 @Composable

@@ -101,7 +101,13 @@ class TasksRepository(
      * kimse kalmazsa durum "pending"e (atanmamış/bekliyor) düşürülür, aksi halde diğer atananlarla
      * devam eder. onDone(kaç görev etkilendi, hata).
      */
-    val unassignUserFromActiveTasks: (workspaceId: String, email: String, onDone: (Int, String?) -> Unit) -> Unit
+    val unassignUserFromActiveTasks: (workspaceId: String, email: String, onDone: (Int, String?) -> Unit) -> Unit,
+
+    // Kayıt anında bir yazma BAŞARISIZ olursa buraya (id -> hata mesajı) yazılır; başarılı bir
+    // sonraki yazımda temizlenir. Firestore'a YAZILMAZ — yalnız bu cihazın son deneme sonucu
+    // (ADIM 29 — kırmızı ünlem/senkron hatası rozeti için).
+    val taskErrors: Map<String, String>,
+    val messageErrors: Map<String, String>
 )
 
 @Composable

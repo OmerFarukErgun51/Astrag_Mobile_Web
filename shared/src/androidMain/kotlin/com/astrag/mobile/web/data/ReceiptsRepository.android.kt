@@ -101,6 +101,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
         // Seçili aya ait 4 kategori dinleyicisi; ay değişince eskiler kaldırılır.
         val activeRegs = mutableListOf<ListenerRegistration>()
         val perCat = HashMap<String, List<Receipt>>()
+        val receiptErrorsMap = androidx.compose.runtime.mutableStateMapOf<String, String>()
 
         ReceiptsRepository(
             saveReceipt = { workspaceId, workspaceName, receipt, onDone ->
@@ -126,6 +127,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
 
                 val docRef = receiptDoc(db, workspaceId, receipt.category, monthFolder, receipt.id)
                 docRef.set(data)
+                    .addOnSuccessListener { receiptErrorsMap.remove(receipt.id) }
+                    .addOnFailureListener { e -> receiptErrorsMap[receipt.id] = e.message ?: "Kaydedilemedi" }
                 syncPendingReceiptMirror(db, workspaceId, receipt, createdAtVal)
 
                 // Arayüze anında yanıt vermek için onDone callback'ini hemen tetikliyoruz (offline-safe)
@@ -276,7 +279,9 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                         }
                     }
                 }
-            }
+            },
+
+            receiptErrors = receiptErrorsMap
         )
     }
 }
