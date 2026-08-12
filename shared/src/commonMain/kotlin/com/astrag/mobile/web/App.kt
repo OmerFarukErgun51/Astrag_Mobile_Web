@@ -95,6 +95,8 @@ fun App() {
 
     var leaveRequests by remember { mutableStateOf<List<LeaveRequest>>(emptyList()) }
     var receipts by remember { mutableStateOf<List<Receipt>>(emptyList()) }
+    // Ödenmemiş TÜM fişler (ay sınırı yok) — Yönetim Paneli'ndeki "Onay Bekleyen Gider Fişi" sayacı için.
+    var pendingReceiptsAllTime by remember { mutableStateOf<List<Receipt>>(emptyList()) }
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     // Müdür gider panosu: şantiyeId → o şantiyenin seçili aydaki fişleri.
     var bossReceiptsByWs by remember { mutableStateOf<Map<String, List<Receipt>>>(emptyMap()) }
@@ -128,6 +130,7 @@ fun App() {
             leavesRepo.observeLeaves(wsId) { leaveRequests = it }
             activityRepo.observeActivity(wsId) { activityEventsRaw = it }
             tasksRepo.observeAllTasks(wsId) { tasks = it }
+            receiptsRepo.observePendingReceipts(wsId) { pendingReceiptsAllTime = it }
             workspaceRepo.getWorkspaceById(wsId) { ws, _ ->
                 currentWorkspace = ws
             }
@@ -136,6 +139,7 @@ fun App() {
             leaveRequests = emptyList()
             activityEventsRaw = emptyList()
             tasks = emptyList()
+            pendingReceiptsAllTime = emptyList()
         }
     }
 
@@ -508,9 +512,14 @@ fun App() {
                             val showToMe = isRecipient || (canApproveLeaveOf(cu.role, req.role) && !isActor)
 
                             if (showToMe) {
+                                // Karar anı ID'ye dahil: aynı talep birden fazla kez karara bağlanırsa
+                                // (düzenlenip yeniden onaya düşme, ret sonrası tekrar onay vb.) her
+                                // karar kendi benzersiz bildirimini üretir — önceki kararın bildirimi
+                                // okunmuş/silinmiş olsa bile yenisi sessizce gizli kalmaz.
+                                val notifId = "leave_decided_${req.id}_${req.status}_${req.decidedAt}"
                                 list.add(
                                     AppNotification(
-                                        id = "leave_decided_${req.id}_${req.status}",
+                                        id = notifId,
                                         leaveId = req.id,
                                         kind = req.status,
                                         recipientName = req.workerName,
@@ -522,7 +531,7 @@ fun App() {
                                         actorName = req.decidedBy,
                                         actorEmail = req.decidedByEmail,
                                         actorRole = req.decidedByRole,
-                                        read = "leave_decided_${req.id}_${req.status}" in readNotificationIds
+                                        read = notifId in readNotificationIds
                                     )
                                 )
                             }
@@ -603,6 +612,7 @@ fun App() {
                     registeredUsers = registeredUsers,
                     leaveRequestsFiltered = leaveRequestsFiltered,
                     receiptsFiltered = receiptsFiltered,
+                    pendingReceiptsAllTime = pendingReceiptsAllTime,
                     activityEvents = activityEvents,
                     myNotifications = myNotifications,
                     unreadCount = unreadCount,
@@ -630,7 +640,8 @@ fun App() {
                             status = "pending",
                             decidedBy = "",
                             decidedByEmail = "",
-                            decidedByRole = ""
+                            decidedByRole = "",
+                            decidedAt = 0L
                         )
                         leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { _, _ -> }
                         val activityMsg = if (isLengthened) {
@@ -649,7 +660,8 @@ fun App() {
                             rejectionReason = reason,
                             decidedBy = decider,
                             decidedByEmail = deciderEmail,
-                            decidedByRole = deciderRole
+                            decidedByRole = deciderRole,
+                            decidedAt = nowMillis()
                         )
                         leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { _, _ -> }
                         if (status == "approved") {
@@ -662,7 +674,6 @@ fun App() {
                         val toSave = r.copy(id = nextReceiptId(receipts))
                         receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
                         receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", toSave) { _, _ -> }
-                        logActivity("receipt", "${toSave.uploadedBy} yeni bir fiş yükledi (${formatTl(toSave.amount)} TL)", toSave.uploaderEmail)
                     },
                     onUpdateReceipt = { u ->
                         val original = receipts.firstOrNull { it.id == u.id }

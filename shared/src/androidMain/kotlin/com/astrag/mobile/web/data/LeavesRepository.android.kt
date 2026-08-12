@@ -31,6 +31,7 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                     "decidedBy" to leave.decidedBy,
                     "decidedByEmail" to leave.decidedByEmail,
                     "decidedByRole" to leave.decidedByRole,
+                    "decidedAt" to leave.decidedAt,
                     "createdAt" to createdAtVal
                 )
                 db.collection(SANTIYELER).document(workspaceId).collection(IZINLER).document(leave.id)
@@ -94,6 +95,7 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                             decidedBy = doc.getString("decidedBy") ?: "",
                             decidedByEmail = doc.getString("decidedByEmail") ?: "",
                             decidedByRole = doc.getString("decidedByRole") ?: "",
+                            decidedAt = doc.getLong("decidedAt") ?: 0L,
                             createdAt = createdAt
                         )
                     }

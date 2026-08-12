@@ -253,7 +253,7 @@ fun LeaveRequestDialog(
                         onSend(
                             LeaveRequest(
                                 id = "", // benzersiz ID App.kt'de atanır (çakışmasız)
-                                workerName = user.name,
+                                workerName = "${user.name} ${user.surname}".trim(),
                                 workerEmail = user.email,
                                 role = user.role,
                                 startDate = formatDate(start.first, start.second, start.third),

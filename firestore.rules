@@ -101,6 +101,8 @@ service cloud.firestore {
       // ---- Diğer şantiye verisi: yalnız o şantiyenin ONAYLI üyeleri (+ Müdür) ----
       match /İzinler/{document=**}          { allow read, write: if signedIn() && memberOf(wsId); }
       match /Fişler/{document=**}           { allow read, write: if signedIn() && memberOf(wsId); }
+      // Ödenmemiş fişlerin ay-bağımsız aynası (Yönetim Paneli'nin "Onay Bekleyen" sayacı için).
+      match /BekleyenFişler/{document=**}   { allow read, write: if signedIn() && memberOf(wsId); }
       match /CanlıAkış/{document=**}        { allow read, write: if signedIn() && memberOf(wsId); }
       match /Görevler/{document=**}         { allow read, write: if signedIn() && memberOf(wsId); }
       // Kategori belgeleri: onaylı üye herkes okuyup yazabilir (kategori oluşturma/silme/rename).

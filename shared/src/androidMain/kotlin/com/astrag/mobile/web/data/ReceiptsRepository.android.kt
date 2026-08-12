@@ -27,6 +27,10 @@ import java.io.ByteArrayOutputStream
 // Hiyerarşik yapı: /Şantiyeler/{workspaceId}/Fişler/{kategori}/{Ay_Yıl}/{id}
 private const val SANTIYELER = "Şantiyeler"
 private const val FISLER = "Fişler"
+// Ödenmemiş fişlerin AY BAĞIMSIZ düz aynası: /Şantiyeler/{workspaceId}/BekleyenFişler/{id}.
+// Fişler koleksiyonu her ay için AYRI bir alt-koleksiyon adı kullandığından (Ay_Yıl), collectionGroup
+// ile aylar arası tek sorguda toplanamaz — bu yüzden ödenmemiş fişler ayrıca burada tutulur.
+private const val BEKLEYEN_FISLER = "BekleyenFişler"
 private val RECEIPT_CATEGORIES = listOf("fuel", "meal", "transport", "material")
 
 /** Kategori klasör/doküman adı (boşsa "diger"). */
@@ -41,6 +45,33 @@ private fun receiptStoragePath(workspaceId: String, category: String, monthFolde
 private fun receiptDoc(db: FirebaseFirestore, workspaceId: String, category: String, monthFolder: String, id: String) =
     db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
         .document(categoryFolder(category)).collection(monthFolder).document(id)
+
+/** Ödenmemiş fiş ay-bağımsız aynası: /Şantiyeler/<workspaceId>/BekleyenFişler/<id> */
+private fun pendingReceiptDoc(db: FirebaseFirestore, workspaceId: String, id: String) =
+    db.collection(SANTIYELER).document(workspaceId).collection(BEKLEYEN_FISLER).document(id)
+
+/** receipt ödenmemişse ayna dokümanını yazar/günceller; ödenmişse (varsa) aynadan kaldırır. */
+private fun syncPendingReceiptMirror(db: FirebaseFirestore, workspaceId: String, receipt: Receipt, createdAtVal: Long) {
+    val mirrorRef = pendingReceiptDoc(db, workspaceId, receipt.id)
+    if (receipt.paid) {
+        mirrorRef.delete()
+    } else {
+        mirrorRef.set(
+            hashMapOf(
+                "id" to receipt.id,
+                "category" to receipt.category,
+                "date" to receipt.date,
+                "amount" to receipt.amount,
+                "uploadedBy" to receipt.uploadedBy,
+                "uploaderEmail" to receipt.uploaderEmail,
+                "vendor" to receipt.vendor,
+                "photoPath" to receipt.photoPath,
+                "paid" to false,
+                "createdAt" to createdAtVal
+            )
+        )
+    }
+}
 
 private fun parseReceipt(doc: DocumentSnapshot): Receipt? {
     val id = doc.getString("id") ?: return null
@@ -91,6 +122,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
 
                 val docRef = receiptDoc(db, workspaceId, receipt.category, monthFolder, receipt.id)
                 docRef.set(data)
+                syncPendingReceiptMirror(db, workspaceId, receipt, createdAtVal)
 
                 // Arayüze anında yanıt vermek için onDone callback'ini hemen tetikliyoruz (offline-safe)
                 onDone(true, null)
@@ -172,6 +204,16 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     activeRegs.add(reg)
                 }
             },
+            observePendingReceipts = { workspaceId, onReceipts ->
+                db.collection(SANTIYELER).document(workspaceId).collection(BEKLEYEN_FISLER)
+                    .addSnapshotListener { snap, err ->
+                        if (err == null && snap != null) {
+                            onReceipts(snap.documents.mapNotNull { parseReceipt(it) }.sortedByDescending { it.date })
+                        } else {
+                            onReceipts(emptyList())
+                        }
+                    }
+            },
             deleteReceipt = { workspaceId, id, category, monthFolder, deleteStorage, onDone ->
                 // Firestore belgesini anında sil (yerel veritabanında hemen kaybolur, çevrimdışı-dostu!)
                 receiptDoc(db, workspaceId, category, monthFolder, id).delete()
@@ -182,6 +224,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                             onDone(false, task.exception?.message)
                         }
                     }
+                pendingReceiptDoc(db, workspaceId, id).delete()
 
                 // Eğer deleteStorage true ise resmi Storage'dan da arka planda sil
                 if (deleteStorage) {
@@ -201,6 +244,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                             onDone(false, task.exception?.message)
                         }
                     }
+                pendingReceiptDoc(db, workspaceId, id).delete()
 
                 // Storage'daki resmi arka planda sil
                 FirebaseStorage.getInstance().reference
