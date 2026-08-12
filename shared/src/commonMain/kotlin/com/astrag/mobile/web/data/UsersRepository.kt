@@ -17,7 +17,9 @@ class UsersRepository(
     val observeGlobalUsers: (onUsers: (List<User>) -> Unit) -> Unit,
     val setStatus: (email: String, status: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Onay: durumu "approved" yapar ve rolü atar (kayıt tarihi/kısa ID bozulmaz).
-    val approveUser: (email: String, role: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // approverEmail: onaylayan yetkilinin e-postası — User.approvedByEmail[workspaceId]'e yazılır
+    // (bkz. ADIM 8/2 "Çakışan Yetki Bildirimi").
+    val approveUser: (email: String, role: String, approverEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     val deleteUser: (email: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Girişte TAZE (bulut) doğrulama: bellekteki liste bayat olabileceğinden, giriş/kayıt kararı
     // için kullanıcının dokümanını anlık okur. onResult(user, error):

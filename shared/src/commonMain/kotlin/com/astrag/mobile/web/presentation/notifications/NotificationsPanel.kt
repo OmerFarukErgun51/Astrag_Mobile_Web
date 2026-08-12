@@ -291,6 +291,11 @@ private fun NotificationRow(
             n.message,
             "${Localization.t("Görevli", lang)}: ${n.workerName} • ${Localization.t("Bitiş", lang)}: ${n.dateRange}"
         )
+        "worker_removed_by_other" -> Triple(
+            Color(0xFFC62828),
+            Localization.t("Çakışan Yetki", lang),
+            n.message
+        )
         else -> Triple(
             Color(0xFFC62828),
             nameRank,

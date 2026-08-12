@@ -31,7 +31,11 @@ data class User(
     // ŞantiyeID -> o şantiyeye ONAYLANDIĞI an (epoch ms). Canlı Akış'ı bu andan ÖNCEKİ olayları
     // gizlemek için filtrelemede kullanılır — yeni katılan biri kendinden önce olmuş bitmiş
     // olayları görmesin. Kayıt yoksa (eski üyeler, kurucu) kısıtlama uygulanmaz (0 kabul edilir).
-    val workspaceJoinedAt: Map<String, Long> = emptyMap()
+    val workspaceJoinedAt: Map<String, Long> = emptyMap(),
+    // ŞantiyeID -> o şantiyeye ONAYLAYAN yetkilinin e-postası. "Çakışan Yetki Bildirimi" (ADIM 8/2)
+    // için: bir yetkili bu işçiyi işe aldıktan sonra BAŞKA bir yetkili onu şantiyeden atarsa,
+    // asıl onaylayana "aldığınız işçiyi X attı" bildirimi gitsin diye tutulur.
+    val approvedByEmail: Map<String, String> = emptyMap()
 ) {
     val remainingLeaveDays: Int
         get() = totalLeaveDays - usedLeaveDays

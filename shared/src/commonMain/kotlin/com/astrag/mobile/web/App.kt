@@ -433,7 +433,7 @@ fun App() {
                     }
                 }
 
-                val myNotifications = remember(leaveRequestsFiltered, registeredUsersFiltered, tasks, currentUser, readNotificationIds, deletedNotificationIds) {
+                val myNotifications = remember(leaveRequestsFiltered, registeredUsersFiltered, tasks, currentUser, readNotificationIds, deletedNotificationIds, activityEventsRaw) {
                     val cu = currentUser ?: return@remember emptyList<AppNotification>()
                     // Müdür (boss) alt-rütbe işlem bildirimleri ALMAZ; işleri Dashboard/akıştan izler.
                     if (cu.role == "boss") return@remember emptyList<AppNotification>()
@@ -483,6 +483,26 @@ fun App() {
                                     actorName = "Yönetici",
                                     actorEmail = "",
                                     read = "worker_approved_${u.email}" in readNotificationIds
+                                )
+                            )
+                        }
+                    }
+
+                    // 2b. Conflicting-authority removal -> "worker_removed_by_other" (ADIM 8/2)
+                    activityEventsRaw.forEach { ev ->
+                        if (ev.kind == "worker_removed_by_other" && ev.targetEmail.equals(cu.email, ignoreCase = true)) {
+                            list.add(
+                                AppNotification(
+                                    id = "worker_removed_by_other_${ev.id}",
+                                    leaveId = ev.id,
+                                    kind = "worker_removed_by_other",
+                                    recipientName = "",
+                                    workerName = "",
+                                    dateRange = ev.stamp,
+                                    message = ev.message,
+                                    category = "worker",
+                                    actorEmail = ev.actorEmail,
+                                    read = "worker_removed_by_other_${ev.id}" in readNotificationIds
                                 )
                             )
                         }
@@ -704,7 +724,7 @@ fun App() {
                     onAddUserToWorkspace = { person, workspaceId, role ->
                         usersRepo.updateUserWorkspace(person.email, workspaceId, "approved") { ok, _ ->
                             if (ok) {
-                                usersRepo.approveUser(person.email, role) { _, _ -> }
+                                usersRepo.approveUser(person.email, role, currentUser!!.email) { _, _ -> }
                                 if (role == "manager") {
                                     logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)
                                 } else {
@@ -716,6 +736,18 @@ fun App() {
                         }
                     },
                     onRemoveUserFromWorkspace = { person, workspaceId, reason ->
+                        // Çakışan Yetki Bildirimi (ADIM 8/2): bu işçiyi bu şantiyeye onaylayan yetkili
+                        // BAŞKA biriyse (şimdi çıkaran kişi değilse), asıl onaylayana bildirim git sin.
+                        val approverEmail = person.approvedByEmail[workspaceId]
+                        if (!approverEmail.isNullOrBlank() && !approverEmail.equals(currentUser!!.email, ignoreCase = true)) {
+                            val removerLabel = "${currentUser!!.name} ${currentUser!!.surname} (${roleDisplayName(currentUser!!.role, "tr")})"
+                            logActivity(
+                                "worker_removed_by_other",
+                                "$removerLabel aldığınız işçiyi (${person.name} ${person.surname}) şantiyeden attı",
+                                currentUser!!.email,
+                                targetEmail = approverEmail
+                            )
+                        }
                         // Önce bu şantiyedeki aktif görevlerinden çıkar (kimse kalmazsa görev
                         // "bekliyor"a düşer, sahipsiz kalmaz) — sonra şantiye üyeliğini sil.
                         tasksRepo.unassignUserFromActiveTasks(workspaceId, person.email) { unassignedCount, _ ->
@@ -754,7 +786,7 @@ fun App() {
                         }
                     },
                     onApproveUser = { person, role ->
-                        usersRepo.approveUser(person.email, role) { ok, _ ->
+                        usersRepo.approveUser(person.email, role, currentUser!!.email) { ok, _ ->
                             if (ok) {
                                 if (role == "manager") {
                                     logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)

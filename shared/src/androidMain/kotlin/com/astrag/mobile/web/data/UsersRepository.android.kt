@@ -71,7 +71,8 @@ private fun docToUser(doc: DocumentSnapshot): User? {
         approvedAt = approvedStr,
         bannedWorkspaces = @Suppress("UNCHECKED_CAST") (doc.get("bannedWorkspaces") as? Map<String, Any>)?.mapValues { it.value.toString() } ?: emptyMap(),
         workspaceJoinedAt = @Suppress("UNCHECKED_CAST") (doc.get("workspaceJoinedAt") as? Map<String, Any>)
-            ?.mapNotNull { (k, v) -> (v as? Number)?.toLong()?.let { k to it } }?.toMap() ?: emptyMap()
+            ?.mapNotNull { (k, v) -> (v as? Number)?.toLong()?.let { k to it } }?.toMap() ?: emptyMap(),
+        approvedByEmail = @Suppress("UNCHECKED_CAST") (doc.get("approvedByEmail") as? Map<String, Any>)?.mapValues { it.value.toString() } ?: emptyMap(),
     )
 }
 
@@ -92,7 +93,8 @@ private fun userToData(user: User, createdAt: Any): HashMap<String, Any> = hashM
     "approvedWorkspaceIds" to user.approvedWorkspaceIds,
     "createdAt" to createdAt,
     "bannedWorkspaces" to user.bannedWorkspaces,
-    "workspaceJoinedAt" to user.workspaceJoinedAt
+    "workspaceJoinedAt" to user.workspaceJoinedAt,
+    "approvedByEmail" to user.approvedByEmail
 )
 
 @Composable
@@ -156,7 +158,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
-            approveUser = { email, role, onDone ->
+            approveUser = { email, role, approverEmail, onDone ->
                 val docRef = db.collection(KULLANICILAR).document(email.lowercase())
                 docRef.get().addOnSuccessListener { doc ->
                     if (doc.exists()) {
@@ -181,6 +183,9 @@ actual fun rememberUsersRepository(): UsersRepository {
                             // gizlemek için kullanılır (bkz. User.workspaceJoinedAt).
                             updates["workspaceJoinedAt.$activeWorkspaceId"] = System.currentTimeMillis()
                         }
+                        if (activeWorkspaceId.isNotBlank() && approverEmail.isNotBlank()) {
+                            updates["approvedByEmail.$activeWorkspaceId"] = approverEmail.lowercase()
+                        }
                         // KÖK NEDEN (2026-08-11): global doküman güncellemesi ile şantiye alt-koleksiyon
                         // kopyası ayrı, bağımsız (transaction OLMAYAN) iki yazıydı; alt-koleksiyon yazması
                         // hiçbir başarı/hata dinleyicisi olmadan "fire and forget" yapılıyordu. Global yazı
@@ -194,6 +199,12 @@ actual fun rememberUsersRepository(): UsersRepository {
                                 val profile = HashMap(doc.data ?: hashMapOf())
                                 profile["status"] = "approved"
                                 profile["role"] = role
+                                if (approverEmail.isNotBlank()) {
+                                    @Suppress("UNCHECKED_CAST")
+                                    val existingMap = (profile["approvedByEmail"] as? Map<String, Any>)?.toMutableMap() ?: mutableMapOf()
+                                    existingMap[activeWorkspaceId] = approverEmail.lowercase()
+                                    profile["approvedByEmail"] = existingMap
+                                }
                                 val profileRef = db.collection(SANTIYELER).document(activeWorkspaceId)
                                     .collection(KULLANICILAR).document(email.lowercase())
                                 txn.set(profileRef, profile)

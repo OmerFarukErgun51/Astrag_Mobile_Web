@@ -55,9 +55,12 @@ actual fun rememberActivityRepository(): ActivityRepository {
                     }
             },
             purgeOldEvents = { workspaceId, todayKey ->
-                // Gün bitince: bugüne ait OLMAYAN olayları sil (dün ve öncesi tamamen temizlenir).
+                // Gün bitince: bugüne ait OLMAYAN, HEDEFSİZ (genel akış) olayları sil. Hedefli
+                // (targetEmail dolu) olaylar silinmez — bunlar artık bildirim zili kaynağı da
+                // olabiliyor (ör. worker_removed_by_other); okunmadan sessizce kaybolmamalı.
                 db.collection(SANTIYELER).document(workspaceId).collection(CANLI_AKIS)
                     .whereNotEqualTo("dayKey", todayKey)
+                    .whereEqualTo("targetEmail", "")
                     .get()
                     .addOnSuccessListener { snap ->
                         snap.documents.forEach { it.reference.delete() }
