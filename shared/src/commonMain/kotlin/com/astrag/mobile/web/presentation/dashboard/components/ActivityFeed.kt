@@ -45,6 +45,7 @@ private fun iconFor(kind: String): String = when (kind) {
     "worker_new" -> "👋"
     "worker_approved" -> "👷"
     "manager_assigned" -> "⭐"
+    "task_given" -> "📋"
     "task_completed" -> "🏆"
     "task_blocked" -> "🚨"
     "task_resolved" -> "❇️"
@@ -122,8 +123,13 @@ fun ActivityFeedCard(events: List<ActivityEvent>, lang: String) {
 /** Canlı akış tek satırı: ikon + mesaj + göreli zaman. */
 @Composable
 private fun FeedRow(e: ActivityEvent, now: Long, lang: String) {
+    // Tamamlanan görevler yeşil zeminle vurgulanır — akışta gözden kaçmasın.
+    val bgColor = if (e.kind == "task_completed") Color(0xFF2E7D32).copy(alpha = 0.14f) else Color.Transparent
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(bgColor, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.Top
     ) {
         Text(text = iconFor(e.kind), fontSize = 16.sp)

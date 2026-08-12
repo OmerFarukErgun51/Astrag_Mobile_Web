@@ -279,6 +279,10 @@ fun TasksScreen(
                 repo.saveTask(workspaceId, catId, task) { ok: Boolean, err: String? ->
                     snackMessage = if (ok) "Görev oluşturuldu." else "Hata: $err"
                 }
+                val assigneeNames = task.assignees.map { it.name }.filter { it.isNotBlank() }
+                if (assigneeNames.isNotEmpty()) {
+                    onLogActivity("task_given", "${user.name} ${user.surname} '${task.title}' görevini ${assigneeNames.joinToString(", ")} kişisine verdi", user.email)
+                }
                 showCreateTask = false
             }
         )
