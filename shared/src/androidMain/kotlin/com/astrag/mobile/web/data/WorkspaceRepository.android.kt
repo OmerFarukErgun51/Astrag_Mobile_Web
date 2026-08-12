@@ -43,8 +43,9 @@ private fun clearMigratingFlag(wsRef: com.google.firebase.firestore.DocumentRefe
 @Composable
 actual fun rememberWorkspaceRepository(): WorkspaceRepository {
     val db = remember { FirebaseFirestore.getInstance() }
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
-    return remember {
+    return remember(db, context) {
         WorkspaceRepository(
             createWorkspace = { name, creatorEmail, onDone ->
                 // Doküman kimliği = şantiyenin adı (ilk oluşturmada sabitlenir, sonradan değişmez).
@@ -135,7 +136,7 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
 
                         if (migrateStorage) {
                             wsRef.update("isMigrating", true).addOnCompleteListener {
-                                migrateStorageFolder(oldStorageName, newName) {
+                                migrateStorageFolder(oldStorageName, newName, context) {
                                     writeNameIndex(db, newName, id) {
                                         deleteNameIndex(db, oldStorageName) {
                                             wsRef.update(updateFields)
@@ -187,10 +188,10 @@ private fun deleteNameIndex(db: FirebaseFirestore, name: String, onComplete: () 
 }
 
 /** Şantiye isim değişince Storage klasörünü eski → yeni isime taşır ve eskiyi siler. */
-private fun migrateStorageFolder(oldName: String, newName: String, onComplete: () -> Unit) {
+private fun migrateStorageFolder(oldName: String, newName: String, context: android.content.Context, onComplete: () -> Unit) {
     val storage = FirebaseStorage.getInstance()
     val oldRef = storage.reference.child("Şantiyeler/$oldName")
-    migrateStorageRef(storage, oldRef, "Şantiyeler/$oldName", "Şantiyeler/$newName") {
+    migrateStorageRef(storage, oldRef, "Şantiyeler/$oldName", "Şantiyeler/$newName", context) {
         onComplete()
     }
 }
@@ -200,6 +201,7 @@ private fun migrateStorageRef(
     ref: StorageReference,
     oldBase: String,
     newBase: String,
+    context: android.content.Context,
     onComplete: () -> Unit
 ) {
     ref.listAll()
@@ -213,20 +215,30 @@ private fun migrateStorageRef(
             val counter = AtomicInteger(0)
             fun checkDone() { if (counter.incrementAndGet() >= total) onComplete() }
 
-            // Dosyaları kopyala → sonra eski dosyayı sil
+            // Dosyaları kopyala → sonra eski dosyayı sil. RAM'e tüm dosyayı çekmek yerine
+            // (OOM riski) cihazın geçici klasörüne indirilip oradan yüklenir, sonra temizlenir.
             result.items.forEach { item ->
-                val limit: Long = 30 * 1024 * 1024
-                item.getBytes(limit).addOnSuccessListener { bytes ->
+                val tempFile = java.io.File.createTempFile("wsmigrate_", ".tmp", context.cacheDir)
+                item.getFile(tempFile).addOnSuccessListener {
                     val newPath = item.path.replaceFirst(oldBase, newBase)
                     val newRef = storage.reference.child(newPath)
-                    newRef.putBytes(bytes)
-                        .addOnSuccessListener { item.delete().addOnCompleteListener { checkDone() } }
-                        .addOnFailureListener { checkDone() }
-                }.addOnFailureListener { checkDone() }
+                    newRef.putFile(android.net.Uri.fromFile(tempFile))
+                        .addOnSuccessListener {
+                            tempFile.delete()
+                            item.delete().addOnCompleteListener { checkDone() }
+                        }
+                        .addOnFailureListener {
+                            tempFile.delete()
+                            checkDone()
+                        }
+                }.addOnFailureListener {
+                    tempFile.delete()
+                    checkDone()
+                }
             }
             // Alt klasörleri özyinelemeli aktar
             result.prefixes.forEach { prefix ->
-                migrateStorageRef(storage, prefix, oldBase, newBase) { checkDone() }
+                migrateStorageRef(storage, prefix, oldBase, newBase, context) { checkDone() }
             }
         }
         .addOnFailureListener { onComplete() }
