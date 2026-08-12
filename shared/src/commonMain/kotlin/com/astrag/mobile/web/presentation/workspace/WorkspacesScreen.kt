@@ -80,7 +80,7 @@ fun WorkspacesScreen(
     allUsers: List<User>,
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
-    onAddUserToWorkspace: (User, String, String) -> Unit, // (user, workspaceId, role)
+    onAddUserToWorkspace: (User, String, String, String) -> Unit, // (user, workspaceId, role, note)
     onRemoveUserFromWorkspace: (User, String, String) -> Unit, // (user, workspaceId, reason)
     onApproveUser: (User, String) -> Unit, // (user, role)
     onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> } // (id, name, inviteCode)
@@ -420,7 +420,7 @@ private fun WorkspaceDetailCatalog(
     allUsers: List<User>,
     isManager: Boolean,
     onBack: () -> Unit,
-    onAddUserToWorkspace: (User, String, String) -> Unit,
+    onAddUserToWorkspace: (User, String, String, String) -> Unit,
     onRemoveUserFromWorkspace: (User, String, String) -> Unit,
     onApproveUser: (User, String) -> Unit,
     onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> }
@@ -917,9 +917,10 @@ private fun AddUserToWorkspaceDialog(
     lang: String,
     currentUser: User,
     onDismiss: () -> Unit,
-    onAdd: (User, String, String) -> Unit
+    onAdd: (User, String, String, String) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
 
     // Şantiye ID → ad (aday zaten başka bir şantiyede kayıtlıysa onu göstermek için)
     val wsName = remember(workspaces) { workspaces.associate { it.id to it.name } }
@@ -1108,6 +1109,14 @@ private fun AddUserToWorkspaceDialog(
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text(Localization.t("Not (opsiyonel)", lang)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
                 }
             }
         },
@@ -1116,7 +1125,8 @@ private fun AddUserToWorkspaceDialog(
                 Button(
                     onClick = {
                         // Kişinin MEVCUT rütbesiyle ekle (değiştirme yok).
-                        onAdd(selectedUser!!, workspaceId, selectedUser!!.role)
+                        onAdd(selectedUser!!, workspaceId, selectedUser!!.role, note.trim())
+                        note = ""
                         onDismiss()
                     }
                 ) {

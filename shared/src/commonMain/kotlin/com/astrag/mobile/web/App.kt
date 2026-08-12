@@ -725,16 +725,17 @@ fun App() {
                         receiptsRepo.payReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
                         logActivity("receipt", "${currentUser!!.name} bir fişi ödedi (${formatTl(r.amount)} TL)", currentUser!!.email)
                     },
-                    onAddUserToWorkspace = { person, workspaceId, role ->
+                    onAddUserToWorkspace = { person, workspaceId, role, note ->
                         usersRepo.updateUserWorkspace(person.email, workspaceId, "approved") { ok, _ ->
                             if (ok) {
                                 usersRepo.approveUser(person.email, role, currentUser!!.email) { _, _ -> }
+                                val noteSuffix = if (note.isNotBlank()) " — Not: $note" else ""
                                 if (role == "manager") {
-                                    logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)
+                                    logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız$noteSuffix", currentUser!!.email, person.email)
                                 } else {
                                     // targetEmail = person.email: bu kişinin KENDİ "eklendi" kaydı — Canlı
                                     // Akış'ta bu kişinin görebileceği en eski olayı belirlemek için kullanılır.
-                                    logActivity("worker_approved", "${person.name} ${person.surname} şantiyeye eklendi (${roleDisplayName(role, "tr")})", currentUser!!.email, person.email)
+                                    logActivity("worker_approved", "${person.name} ${person.surname} şantiyeye eklendi (${roleDisplayName(role, "tr")})$noteSuffix", currentUser!!.email, person.email)
                                 }
                             }
                         }
