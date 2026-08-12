@@ -2,6 +2,8 @@ package com.astrag.mobile.web.presentation.workers
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -66,10 +68,17 @@ fun WorkersScreen(
     val viewerRank = rank(user.role)
     val isManagerOrHr = user.role == "boss" || user.role == "manager" || user.role == "hr"
 
-    val visible = remember(allUsers, scopeWsIds, viewerRank, user.email, query, isManagerOrHr) {
+    // Rütbe kategorileri (sekmeler) — yalnız KENDİNDEN DÜŞÜK rütbeler görünür (Fiş Kategorileme
+    // tarzında: her zaman tam sekme şeridi, seçili olmayan da kendi rengiyle görünür).
+    val roleTabs = remember(user.role) {
+        listOf("manager", "hr", "engineer", "foreman", "worker").filter { rank(it) < viewerRank }
+    }
+    var selectedRoleTab by remember { mutableStateOf("") }
+    val activeRoleTab = if (selectedRoleTab in roleTabs) selectedRoleTab else (roleTabs.firstOrNull() ?: "")
+
+    val visible = remember(allUsers, scopeWsIds, viewerRank, user.email, query, isManagerOrHr, activeRoleTab) {
         allUsers.filter { p ->
-            val r = rank(p.role)
-            val belowMe = r in 1 until viewerRank
+            val belowMe = p.role == activeRoleTab
             val shares = isManagerOrHr || p.workspaceIds.split(",").any { it.isNotBlank() && scopeWsIds.contains(it) }
             val notMe = !p.email.equals(user.email, ignoreCase = true)
             val matches = query.isBlank() ||
@@ -77,7 +86,7 @@ fun WorkersScreen(
                 p.email.contains(query, ignoreCase = true) ||
                 p.shortId.contains(query, ignoreCase = true)
             belowMe && shares && notMe && matches
-        }.sortedWith(compareByDescending<User> { rank(it.role) }.thenBy { it.name })
+        }.sortedBy { it.name }
     }
 
     // Şantiye ID → ad (kart altında hangi şantiyede olduğunu göstermek için)
@@ -101,6 +110,47 @@ fun WorkersScreen(
             shape = RoundedCornerShape(8.dp)
         )
         Spacer(Modifier.height(12.dp))
+
+        // Rütbe sekmeleri — Fiş Kategorileme ile aynı görünüm: eşit genişlikli, renkli, dolgulu kutular.
+        if (roleTabs.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                roleTabs.forEach { roleId ->
+                    val isSelected = activeRoleTab == roleId
+                    val tabColor = roleColor(roleId)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(
+                                color = if (isSelected) tabColor.copy(alpha = 0.22f) else Color.Transparent,
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .border(
+                                width = if (isSelected) 1.dp else 0.dp,
+                                color = if (isSelected) tabColor else Color.Transparent,
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .clickable { selectedRoleTab = roleId }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = roleDisplayName(roleId, lang),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            color = tabColor
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
 
         if (visible.isEmpty()) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
