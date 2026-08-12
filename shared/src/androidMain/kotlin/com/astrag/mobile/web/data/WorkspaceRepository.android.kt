@@ -218,7 +218,12 @@ private fun migrateStorageRef(
             // Dosyaları kopyala → sonra eski dosyayı sil. RAM'e tüm dosyayı çekmek yerine
             // (OOM riski) cihazın geçici klasörüne indirilip oradan yüklenir, sonra temizlenir.
             result.items.forEach { item ->
-                val tempFile = java.io.File.createTempFile("wsmigrate_", ".tmp", context.cacheDir)
+                val tempFile = try {
+                    java.io.File.createTempFile("wsmigrate_", ".tmp", context.cacheDir)
+                } catch (e: java.io.IOException) {
+                    checkDone()
+                    return@forEach
+                }
                 item.getFile(tempFile).addOnSuccessListener {
                     val newPath = item.path.replaceFirst(oldBase, newBase)
                     val newRef = storage.reference.child(newPath)
