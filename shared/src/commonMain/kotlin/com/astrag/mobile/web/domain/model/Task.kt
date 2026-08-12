@@ -53,7 +53,12 @@ data class Task(
     val lastMessageAt: Long = 0L,
     val lastMessageByEmail: String = "",
     val lastMessageByName: String = "",
-    val lastMessageByRole: String = ""
+    val lastMessageByRole: String = "",
+
+    // Bu belgenin en son yazımı sunucuya ULAŞTI MI, yoksa hâlâ cihazda kuyrukta mı (offline ya
+    // da ağ bekleniyor) — Firestore'un kendi DocumentSnapshot.metadata.hasPendingWrites'ından
+    // türetilir, Firestore'a YAZILMAZ (ADIM 29 — senkron durumu rozeti için).
+    val isPending: Boolean = false
 )
 
 data class TaskAssignee(

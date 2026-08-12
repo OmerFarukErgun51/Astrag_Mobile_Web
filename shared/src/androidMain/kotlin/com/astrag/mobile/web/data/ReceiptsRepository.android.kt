@@ -87,7 +87,8 @@ private fun parseReceipt(doc: DocumentSnapshot): Receipt? {
         vendor = doc.getString("vendor") ?: "",
         photoPath = doc.getString("photoPath") ?: "",
         paid = doc.getBoolean("paid") ?: false,
-        createdAt = doc.getLong("createdAt") ?: 0L
+        createdAt = doc.getLong("createdAt") ?: 0L,
+        isPending = doc.metadata.hasPendingWrites()
     )
 }
 

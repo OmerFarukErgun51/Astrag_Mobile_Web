@@ -105,6 +105,7 @@ private fun docToTask(doc: DocumentSnapshot): Task? {
         lastMessageByEmail = doc.getString("lastMessageByEmail") ?: "",
         lastMessageByName  = doc.getString("lastMessageByName")  ?: "",
         lastMessageByRole  = doc.getString("lastMessageByRole")  ?: "",
+        isPending        = doc.metadata.hasPendingWrites(),
         assignees        = (doc.get("assignees") as? List<*>)?.mapNotNull { raw ->
             val m = raw as? Map<*, *> ?: return@mapNotNull null
             TaskAssignee(
@@ -588,7 +589,8 @@ actual fun rememberTasksRepository(): TasksRepository {
                                 text        = doc.getString("text")        ?: "",
                                 photoUrl    = doc.getString("photoUrl")    ?: "",
                                 timestamp   = doc.getLong("timestamp")     ?: 0L,
-                                stamp       = doc.getString("stamp")       ?: ""
+                                stamp       = doc.getString("stamp")       ?: "",
+                                isPending   = doc.metadata.hasPendingWrites()
                             )
                         }.sortedBy { it.timestamp } // Composite index gereksinimini önlemek için yerelde sırala
                         onUpdate(updates)
