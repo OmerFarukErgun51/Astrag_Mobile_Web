@@ -73,6 +73,8 @@ private fun docToUser(doc: DocumentSnapshot): User? {
         workspaceJoinedAt = @Suppress("UNCHECKED_CAST") (doc.get("workspaceJoinedAt") as? Map<String, Any>)
             ?.mapNotNull { (k, v) -> (v as? Number)?.toLong()?.let { k to it } }?.toMap() ?: emptyMap(),
         approvedByEmail = @Suppress("UNCHECKED_CAST") (doc.get("approvedByEmail") as? Map<String, Any>)?.mapValues { it.value.toString() } ?: emptyMap(),
+        pendingSinceMillis = @Suppress("UNCHECKED_CAST") (doc.get("pendingSinceMillis") as? Map<String, Any>)
+            ?.mapNotNull { (k, v) -> (v as? Number)?.toLong()?.let { k to it } }?.toMap() ?: emptyMap(),
     )
 }
 
@@ -94,7 +96,8 @@ private fun userToData(user: User, createdAt: Any): HashMap<String, Any> = hashM
     "createdAt" to createdAt,
     "bannedWorkspaces" to user.bannedWorkspaces,
     "workspaceJoinedAt" to user.workspaceJoinedAt,
-    "approvedByEmail" to user.approvedByEmail
+    "approvedByEmail" to user.approvedByEmail,
+    "pendingSinceMillis" to user.pendingSinceMillis
 )
 
 @Composable
@@ -322,6 +325,11 @@ actual fun rememberUsersRepository(): UsersRepository {
                         // Bu şantiyeye ONAYLANDIĞI an (ör. kurucunun kendi şantiyesini otomatik
                         // onaylaması) — Canlı Akış'ta bu andan önceki olayları gizlemek için kullanılır.
                         updates["workspaceJoinedAt.$workspaceId"] = System.currentTimeMillis()
+                    }
+                    if (status == "pending" && workspaceId.isNotBlank()) {
+                        // Bu şantiyeye EN SON pending düştüğü an — "Yeni çalışan onay bekliyor"
+                        // bildiriminin ID'sine dahil edilir (bkz. User.pendingSinceMillis).
+                        updates["pendingSinceMillis.$workspaceId"] = System.currentTimeMillis()
                     }
                     txn.update(userRef, updates)
                     if (workspaceId.isNotBlank()) {

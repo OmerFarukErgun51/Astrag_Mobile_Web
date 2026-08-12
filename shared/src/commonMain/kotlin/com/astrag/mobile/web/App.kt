@@ -447,9 +447,13 @@ fun App() {
                             val pendingHere = u.workspaceIds.split(",").contains(myWs) &&
                                 !u.approvedWorkspaceIds.split(",").contains(myWs)
                             if (pendingHere) {
+                                // pendingSinceMillis dahil: aynı e-posta daha önce çıkarılıp bu
+                                // bildirimi silinmişse, yeniden katılım isteği YENİ bir ID üretir —
+                                // eski silinen ID'ye takılıp sessizce kaybolmaz.
+                                val notifId = "worker_new_${u.email}_${u.pendingSinceMillis[myWs] ?: 0}"
                                 list.add(
                                     AppNotification(
-                                        id = "worker_new_${u.email}",
+                                        id = notifId,
                                         leaveId = u.email.lowercase(),
                                         kind = "worker_new",
                                         recipientName = "",
@@ -459,7 +463,7 @@ fun App() {
                                         message = "",
                                         category = "worker",
                                         actorEmail = u.email,
-                                        read = "worker_new_${u.email}" in readNotificationIds
+                                        read = notifId in readNotificationIds
                                     )
                                 )
                             }

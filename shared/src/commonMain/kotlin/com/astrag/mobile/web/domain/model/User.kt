@@ -35,7 +35,12 @@ data class User(
     // ŞantiyeID -> o şantiyeye ONAYLAYAN yetkilinin e-postası. "Çakışan Yetki Bildirimi" (ADIM 8/2)
     // için: bir yetkili bu işçiyi işe aldıktan sonra BAŞKA bir yetkili onu şantiyeden atarsa,
     // asıl onaylayana "aldığınız işçiyi X attı" bildirimi gitsin diye tutulur.
-    val approvedByEmail: Map<String, String> = emptyMap()
+    val approvedByEmail: Map<String, String> = emptyMap(),
+    // ŞantiyeID -> bu şantiyede EN SON "pending" durumuna düştüğü an (epoch ms). "Yeni çalışan
+    // onay bekliyor" bildiriminin ID'sine dahil edilir — aksi halde aynı e-posta daha önce bu
+    // şantiyeden çıkarılıp bildirimi silinmişse, yeniden katılım isteği gönderdiğinde bildirim
+    // sessizce hiç görünmezdi (aynı ID zaten deletedNotificationIds'te).
+    val pendingSinceMillis: Map<String, Long> = emptyMap()
 ) {
     val remainingLeaveDays: Int
         get() = totalLeaveDays - usedLeaveDays
