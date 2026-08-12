@@ -468,6 +468,35 @@ actual fun rememberTasksRepository(): TasksRepository {
             deleteTask = { workspaceId, categoryId, taskId, onDone ->
                 val refCat = db.collection(SANTIYELER).document(workspaceId)
                     .collection(GOREV_KATEGORILERI).document(categoryId)
+                val storage = FirebaseStorage.getInstance()
+
+                // Kayıtlı bir download-URL'sini Storage'dan sil — geçersiz/zaten silinmiş bir
+                // URL, görev silme işlemini ASLA engellemesin (best-effort, sessizce yutulur).
+                fun deleteStorageUrl(url: String) {
+                    if (url.isBlank()) return
+                    try {
+                        storage.getReferenceFromUrl(url).delete()
+                    } catch (e: Exception) {
+                        // Görmezden gel — url biçimi bozuksa bile silme akışı devam etsin
+                    }
+                }
+
+                // Storage'daki kanıt fotoğrafını ve sohbetteki tüm fotoğrafları topla ve sil.
+                // Firestore silme işlemini BEKLETMEZ — paralel, en-iyi-çaba (best-effort) temizlik.
+                listOf(AKTIF_GOVERLER, TAMAMLANAN_GOVERLER).forEach { coll ->
+                    val taskDocRef = refCat.collection(coll).document(taskId)
+                    taskDocRef.get().addOnSuccessListener { doc ->
+                        if (doc.exists()) {
+                            deleteStorageUrl(doc.getString("evidencePhotoUrl") ?: "")
+                        }
+                    }
+                    taskDocRef.collection(MESAJLAR).get().addOnSuccessListener { snap ->
+                        snap.documents.forEach { msgDoc ->
+                            deleteStorageUrl(msgDoc.getString("photoUrl") ?: "")
+                        }
+                    }
+                }
+
                 val batch = db.batch()
                 batch.delete(refCat.collection(AKTIF_GOVERLER).document(taskId))
                 batch.delete(refCat.collection(TAMAMLANAN_GOVERLER).document(taskId))
