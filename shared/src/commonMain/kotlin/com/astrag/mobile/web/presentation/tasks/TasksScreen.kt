@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.data.TasksRepository
 import com.astrag.mobile.web.data.rememberTasksRepository
+import com.astrag.mobile.web.data.rememberLocalStore
 import com.astrag.mobile.web.domain.model.Task
 import com.astrag.mobile.web.domain.model.TaskAssignee
 import com.astrag.mobile.web.domain.model.TaskCategory
@@ -682,6 +683,12 @@ private fun TaskCard(
     var showProgressFeed   by remember { mutableStateOf(false) }
     var showAddAssigneeDialog by remember { mutableStateOf(false) }
     var showAssigneesInfo by remember { mutableStateOf(false) }
+
+    val localStore = rememberLocalStore()
+    var lastReadAt by remember(task.id) { mutableStateOf(localStore.loadTaskMessageReadAt(currentUser.email, task.id)) }
+    val hasUnreadMessage = task.lastMessageAt > 0L &&
+        !task.lastMessageByEmail.equals(currentUser.email, ignoreCase = true) &&
+        task.lastMessageAt > lastReadAt
 
     // Inline düzenleme (işçi alanı) - Her seferinde girilen yeni miktar eski miktarın üstüne eklenir
     var editValue by remember(task.id) {
@@ -1366,14 +1373,31 @@ private fun TaskCard(
                 ) {
                     Text("📊", fontSize = 14.sp)
                 }
-                Button(
-                    onClick        = { showProgressFeed = true },
-                    modifier       = Modifier.weight(2.5f),
-                    shape          = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(vertical = 6.dp),
-                    colors         = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Text("💬 Konuşma", fontSize = 12.sp, color = Color.White)
+                Box(modifier = Modifier.weight(2.5f)) {
+                    Button(
+                        onClick        = {
+                            showProgressFeed = true
+                            if (hasUnreadMessage) {
+                                lastReadAt = task.lastMessageAt
+                                localStore.saveTaskMessageReadAt(currentUser.email, task.id, task.lastMessageAt)
+                            }
+                        },
+                        modifier       = Modifier.fillMaxWidth(),
+                        shape          = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(vertical = 6.dp),
+                        colors         = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        Text("💬 Konuşma", fontSize = 12.sp, color = Color.White)
+                    }
+                    if (hasUnreadMessage) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 4.dp, y = (-4).dp)
+                                .size(10.dp)
+                                .background(Color(0xFFD32F2F), CircleShape)
+                        )
+                    }
                 }
                 Button(
                     onClick  = { showSorun = true },
@@ -2756,7 +2780,7 @@ private fun ProgressFeedDialog(
                         timestamp = nowTs,
                         stamp = formatTimestamp(nowTs)
                     )
-                    repo.addProgressUpdate(workspaceId, categoryId, task.id, task.status, newMsg) { ok, _ ->
+                    repo.addProgressUpdate(workspaceId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, _ ->
                         isSending = false
                     }
                 } else {
@@ -3011,7 +3035,7 @@ private fun ProgressFeedDialog(
                                 timestamp = nowTs,
                                 stamp = formatTimestamp(nowTs)
                             )
-                            repo.addProgressUpdate(workspaceId, categoryId, task.id, task.status, newMsg) { ok, _ ->
+                            repo.addProgressUpdate(workspaceId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, _ ->
                                 isSending = false
                                 if (ok) {
                                     messageText = ""

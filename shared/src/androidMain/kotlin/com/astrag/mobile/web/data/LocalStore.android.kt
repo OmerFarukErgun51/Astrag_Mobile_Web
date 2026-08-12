@@ -165,6 +165,14 @@ private class AndroidLocalStore(context: Context) : LocalStore {
         prefs.edit().putStringSet("read_${email.lowercase()}", ids).apply()
     }
 
+    override fun loadTaskMessageReadAt(email: String, taskId: String): Long {
+        return prefs.getLong("taskmsgread_${email.lowercase()}_$taskId", 0L)
+    }
+
+    override fun saveTaskMessageReadAt(email: String, taskId: String, timestamp: Long) {
+        prefs.edit().putLong("taskmsgread_${email.lowercase()}_$taskId", timestamp).apply()
+    }
+
     override fun clearAll() {
         // Tema tercihi test verisi değildir; temizlemede korunur.
         prefs.edit().remove(KEY_RECEIPTS).remove(KEY_LEAVES).remove(KEY_ACTIVITY).apply()

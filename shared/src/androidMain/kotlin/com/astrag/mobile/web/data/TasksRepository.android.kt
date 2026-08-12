@@ -44,6 +44,20 @@ private fun taskMessagesRef(
         .collection(MESAJLAR)
 }
 
+/** Görevin durumuna göre doğru koleksiyondaki (Aktif/Tamamlanan) görev dokümanına referans verir. */
+private fun taskDocRef(
+    db: FirebaseFirestore,
+    workspaceId: String,
+    categoryId: String,
+    taskId: String,
+    taskStatus: String
+): com.google.firebase.firestore.DocumentReference {
+    val coll = if (taskStatus == "completed") TAMAMLANAN_GOVERLER else AKTIF_GOVERLER
+    return db.collection(SANTIYELER).document(workspaceId)
+        .collection(GOREV_KATEGORILERI).document(categoryId)
+        .collection(coll).document(taskId)
+}
+
 // ---------------------------------------------------------------------------
 // Yardımcı: Firestore doküman → Task
 // ---------------------------------------------------------------------------
@@ -87,6 +101,10 @@ private fun docToTask(doc: DocumentSnapshot): Task? {
         resolvedByEmail  = doc.getString("resolvedByEmail")  ?: "",
         resolvedAt       = doc.getString("resolvedAt")       ?: "",
         revisionNote     = doc.getString("revisionNote")     ?: "",
+        lastMessageAt      = doc.getLong("lastMessageAt")        ?: 0L,
+        lastMessageByEmail = doc.getString("lastMessageByEmail") ?: "",
+        lastMessageByName  = doc.getString("lastMessageByName")  ?: "",
+        lastMessageByRole  = doc.getString("lastMessageByRole")  ?: "",
         assignees        = (doc.get("assignees") as? List<*>)?.mapNotNull { raw ->
             val m = raw as? Map<*, *> ?: return@mapNotNull null
             TaskAssignee(
@@ -138,6 +156,10 @@ private fun taskToMap(task: Task, createdAtVal: Long): Map<String, Any?> {
         "resolvedByEmail"  to task.resolvedByEmail,
         "resolvedAt"       to task.resolvedAt,
         "revisionNote"     to task.revisionNote,
+        "lastMessageAt"      to task.lastMessageAt,
+        "lastMessageByEmail" to task.lastMessageByEmail,
+        "lastMessageByName"  to task.lastMessageByName,
+        "lastMessageByRole"  to task.lastMessageByRole,
         "assignees"        to task.assignees.map { a ->
             mapOf(
                 "email"            to a.email,
@@ -542,7 +564,7 @@ actual fun rememberTasksRepository(): TasksRepository {
             },
 
             // ── İlerleme Günlüğü: mesaj ekle ─────────────────────────────────────
-            addProgressUpdate = { workspaceId, categoryId, taskId, taskStatus, update, onDone ->
+            addProgressUpdate = { workspaceId, categoryId, taskId, taskStatus, update, senderRole, onDone ->
                 val data = mapOf(
                     "authorEmail" to update.authorEmail,
                     "authorName"  to update.authorName,
@@ -559,6 +581,16 @@ actual fun rememberTasksRepository(): TasksRepository {
                     .addOnFailureListener { e ->
                         onDone(false, e.message)
                     }
+                // Görev dokümanına son-mesaj özetini de yaz (best-effort, ana onDone'u bloke etmez —
+                // aynı denormalize-index deseni Faz 2/3'te de kullanıldı).
+                taskDocRef(db, workspaceId, categoryId, taskId, taskStatus).update(
+                    mapOf(
+                        "lastMessageAt" to update.timestamp,
+                        "lastMessageByEmail" to update.authorEmail,
+                        "lastMessageByName" to update.authorName,
+                        "lastMessageByRole" to senderRole
+                    )
+                )
             },
 
             newMessageId = { workspaceId, categoryId, taskId, taskStatus ->

@@ -63,6 +63,7 @@ class TasksRepository(
         taskId: String,
         taskStatus: String,
         update: ProgressUpdate,
+        senderRole: String, // gönderenin o anki rolü — Task.lastMessageByRole'e denormalize edilir (ADIM 8/5)
         onDone: (Boolean, String?) -> Unit
     ) -> Unit,
     /** Firestore'un kendi kriptografik otomatik ID üreticisini kullanarak yeni bir sohbet

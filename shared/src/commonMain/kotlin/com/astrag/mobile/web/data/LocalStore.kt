@@ -25,6 +25,9 @@ interface LocalStore {
     fun saveDeletedNotifications(email: String, ids: Set<String>)
     fun loadReadNotifications(email: String): Set<String>
     fun saveReadNotifications(email: String, ids: Set<String>)
+    /** Görev sohbetinde bu cihazda EN SON okunan mesaj anı (epoch ms) — okunmamış nokta göstergesi için. */
+    fun loadTaskMessageReadAt(email: String, taskId: String): Long
+    fun saveTaskMessageReadAt(email: String, taskId: String, timestamp: Long)
     /** Tüm yerel test verisini (fiş + izin + şantiye akışı) siler. */
     fun clearAll()
 }

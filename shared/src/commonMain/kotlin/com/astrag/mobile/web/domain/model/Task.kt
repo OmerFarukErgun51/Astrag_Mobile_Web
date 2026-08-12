@@ -45,7 +45,15 @@ data class Task(
     val resolvedAt: String = "",
 
     // Revize Bilgileri
-    val revisionNote: String = "" // Yetkili kişinin revize açıklaması
+    val revisionNote: String = "", // Yetkili kişinin revize açıklaması
+
+    // Görev sohbetindeki SON mesajın ay-bağımsız özeti (ADIM 8/3 ve 8/5 — okunmamış nokta göstergesi
+    // ve "yönetici mesaj gönderdi" bildirimi için). addProgressUpdate her mesaj eklerken bu alanları
+    // günceller; mesajların kendisi hâlâ Mesajlar alt-koleksiyonunda tutulur, bunlar yalnız bir özet.
+    val lastMessageAt: Long = 0L,
+    val lastMessageByEmail: String = "",
+    val lastMessageByName: String = "",
+    val lastMessageByRole: String = ""
 )
 
 data class TaskAssignee(
