@@ -46,6 +46,7 @@ fun MainLayout(
     registeredUsers: List<User>,
     leaveRequestsFiltered: List<LeaveRequest>,
     receiptsFiltered: List<Receipt>,
+    receiptErrors: Map<String, String>,
     pendingReceiptsAllTime: List<Receipt>,
     activityEvents: List<ActivityEvent>,
     myNotifications: List<AppNotification>,
@@ -423,7 +424,8 @@ fun MainLayout(
                                         onPayReceipt = onPayReceipt,
                                         year = expenseYear,
                                         month = expenseMonth,
-                                        onMonthChange = onExpenseMonthChange
+                                        onMonthChange = onExpenseMonthChange,
+                                        receiptErrors = receiptErrors
                                     )
                                     ScreenTab.WORKSPACES -> WorkspacesScreen(
                                         user = currentUser,

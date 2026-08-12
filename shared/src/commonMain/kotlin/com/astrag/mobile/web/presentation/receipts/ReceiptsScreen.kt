@@ -36,10 +36,12 @@ fun ReceiptsScreen(
     onPayReceipt: (Receipt) -> Unit = {},
     year: Int = 0,
     month: Int = 0,
-    onMonthChange: (Int, Int) -> Unit = { _, _ -> }
+    onMonthChange: (Int, Int) -> Unit = { _, _ -> },
+    receiptErrors: Map<String, String> = emptyMap()
 ) {
     val viewModel = rememberReceiptsViewModel(user, receipts)
     val state by viewModel.uiState.collectAsState()
+    var errorDetailFor by remember { mutableStateOf<String?>(null) }
 
     // Dışa aktarma + ÖDEME yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
@@ -122,7 +124,9 @@ fun ReceiptsScreen(
                         ReceiptCard(
                             receipt = receipt,
                             lang = lang,
-                            onClick = { viewModel.setSelectedReceipt(receipt) }
+                            onClick = { viewModel.setSelectedReceipt(receipt) },
+                            errorMessage = receiptErrors[receipt.id],
+                            onTapError = { errorDetailFor = receiptErrors[receipt.id] }
                         )
                     }
                 }
@@ -213,6 +217,18 @@ fun ReceiptsScreen(
                 }
             },
             containerColor = Color.White
+        )
+    }
+
+    // 7. SENKRON HATASI DETAYI (rozete dokununca)
+    errorDetailFor?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { errorDetailFor = null },
+            title = { Text(Localization.t("Senkron Hatası", lang), fontWeight = FontWeight.Bold) },
+            text = { Text(msg) },
+            confirmButton = {
+                TextButton(onClick = { errorDetailFor = null }) { Text(Localization.t("Tamam", lang)) }
+            }
         )
     }
 }

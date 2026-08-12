@@ -21,10 +21,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.presentation.components.SyncBadge
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
-fun ReceiptCard(receipt: Receipt, lang: String, onClick: () -> Unit = {}) {
+fun ReceiptCard(
+    receipt: Receipt,
+    lang: String,
+    onClick: () -> Unit = {},
+    errorMessage: String? = null,
+    onTapError: () -> Unit = {}
+) {
+    Box(modifier = Modifier.fillMaxWidth()) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -94,5 +102,12 @@ fun ReceiptCard(receipt: Receipt, lang: String, onClick: () -> Unit = {}) {
                 }
             }
         }
+    }
+    SyncBadge(
+        isPending = receipt.isPending,
+        errorMessage = errorMessage,
+        onTapError = onTapError,
+        modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-6).dp, y = (-6).dp)
+    )
     }
 }

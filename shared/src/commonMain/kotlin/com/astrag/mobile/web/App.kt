@@ -663,6 +663,7 @@ fun App() {
                     registeredUsers = registeredUsers,
                     leaveRequestsFiltered = leaveRequestsFiltered,
                     receiptsFiltered = receiptsFiltered,
+                    receiptErrors = receiptsRepo.receiptErrors,
                     pendingReceiptsAllTime = pendingReceiptsAllTime,
                     activityEvents = activityEvents,
                     myNotifications = myNotifications,
