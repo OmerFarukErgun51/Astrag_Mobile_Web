@@ -175,6 +175,7 @@ fun WorkersScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                Text(p.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (p.phone.isNotBlank()) {
                                     Text(p.phone, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
