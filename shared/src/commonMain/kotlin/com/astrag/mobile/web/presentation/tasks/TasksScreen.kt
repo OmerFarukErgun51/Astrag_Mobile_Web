@@ -54,6 +54,7 @@ import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.ProgressUpdate
 import com.astrag.mobile.web.domain.roleLevel
 import com.astrag.mobile.web.domain.roleDisplayName
+import com.astrag.mobile.web.presentation.components.SyncBadge
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
@@ -723,6 +724,7 @@ private fun TaskCard(
         }
     }
 
+    Box(modifier = Modifier.fillMaxWidth()) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape    = RoundedCornerShape(12.dp),
@@ -1423,6 +1425,13 @@ private fun TaskCard(
             }
         }
     }
+    SyncBadge(
+        isPending = task.isPending,
+        errorMessage = repo.taskErrors[task.id],
+        onTapError = { onSnack("Hata: ${repo.taskErrors[task.id]}") },
+        modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-6).dp, y = (-6).dp)
+    )
+    }
 
     // ── Dialoglar ──────────────────────────────────────────────────────────
     if (showDashboard) {
@@ -1438,7 +1447,8 @@ private fun TaskCard(
             workspaceName = workspaceName,
             categoryId    = categoryId,
             workspaceUsers = workspaceUsers,
-            onDismiss     = { showProgressFeed = false }
+            onDismiss     = { showProgressFeed = false },
+            onSnack       = onSnack
         )
     }
 
@@ -2723,7 +2733,8 @@ private fun ProgressFeedDialog(
     workspaceName: String,
     categoryId: String,
     workspaceUsers: List<User>,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSnack: (String) -> Unit
 ) {
     var messageText by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
@@ -2901,6 +2912,7 @@ private fun ProgressFeedDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = alignment
                             ) {
+                                Box {
                                 Card(
                                     shape = RoundedCornerShape(
                                         topStart = 8.dp,
@@ -2975,6 +2987,15 @@ private fun ProgressFeedDialog(
                                             modifier = Modifier.align(Alignment.End)
                                         )
                                     }
+                                }
+                                if (isMe) {
+                                    SyncBadge(
+                                        isPending = msg.isPending,
+                                        errorMessage = repo.messageErrors[msg.id],
+                                        onTapError = { onSnack("Hata: ${repo.messageErrors[msg.id]}") },
+                                        modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp)
+                                    )
+                                }
                                 }
                             }
                         }
