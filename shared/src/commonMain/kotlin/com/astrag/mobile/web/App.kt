@@ -155,8 +155,9 @@ fun App() {
     }
 
     // Müdür gider panosu: TÜM şantiyelerin seçili aydaki fişlerini topla (tek seferlik).
+    // refreshTrigger dahil: aşağı çekip yenilemede bu panonun da tazelenmesi için.
     val bossWsIdsKey = workspaces.joinToString(",") { it.id }
-    LaunchedEffect(currentUser?.role, bossWsIdsKey, selReceiptMonthFolder) {
+    LaunchedEffect(currentUser?.role, bossWsIdsKey, selReceiptMonthFolder, refreshTrigger) {
         if (currentUser?.role == "boss" && workspaces.isNotEmpty()) {
             receiptsRepo.fetchReceiptsForWorkspacesMonth(workspaces.map { it.id }, selReceiptMonthFolder) {
                 bossReceiptsByWs = it
