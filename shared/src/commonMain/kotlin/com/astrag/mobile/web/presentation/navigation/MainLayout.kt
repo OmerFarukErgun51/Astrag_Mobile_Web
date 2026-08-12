@@ -91,7 +91,10 @@ fun MainLayout(
     currentWorkspace: Workspace?,
     bossReceiptsByWorkspace: Map<String, List<Receipt>>,
     onLogActivity: (String, String, String) -> Unit = { _, _, _ -> },
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    // Aşağı çekip yenilemenin ham sayacı — App.kt'nin refreshTrigger'ı. Kendi Firestore
+    // dinleyicilerini yöneten alt ekranlara (ör. TasksScreen) iletilir ki onlar da yenilensin.
+    refreshTrigger: Int = 0
 ) {
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var showNotifications by remember { mutableStateOf(false) }
@@ -446,7 +449,8 @@ fun MainLayout(
                                         lang = lang,
                                         workspaceUsers = registeredUsersFiltered,
                                         workspaceName = currentWorkspace?.name ?: currentUser.workspaceId,
-                                        onLogActivity = onLogActivity
+                                        onLogActivity = onLogActivity,
+                                        refreshKey = refreshTrigger
                                     )
                                     ScreenTab.SETTINGS -> SettingsScreen(
                                         user = currentUser,

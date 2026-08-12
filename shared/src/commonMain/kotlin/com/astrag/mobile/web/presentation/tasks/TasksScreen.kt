@@ -114,7 +114,10 @@ fun TasksScreen(
     lang: String,
     workspaceUsers: List<User>,
     workspaceName: String,  // Firebase Storage klasörü için görünür isim
-    onLogActivity: (String, String, String) -> Unit
+    onLogActivity: (String, String, String) -> Unit,
+    // Aşağı çekip yenilemede (App.kt'nin refreshTrigger'ı) bu ekranın kendi Firestore
+    // dinleyicilerinin de (kategori/görev) koparılıp yeniden kurulması için.
+    refreshKey: Int = 0
 ) {
     val repo        = rememberTasksRepository()
     val workspaceId = user.workspaceId
@@ -155,7 +158,7 @@ fun TasksScreen(
     }
 
     // ── Kategori dinleyicisi ──────────────────────────────────────────────────
-    LaunchedEffect(workspaceId) {
+    LaunchedEffect(workspaceId, refreshKey) {
         repo.observeCategories(workspaceId) { cats: List<TaskCategory> ->
             categories = cats
             
@@ -175,7 +178,7 @@ fun TasksScreen(
     }
 
     // ── Seçili kategorinin görev dinleyicisi ──────────────────────────────────
-    LaunchedEffect(workspaceId, selectedCategoryId) {
+    LaunchedEffect(workspaceId, selectedCategoryId, refreshKey) {
         if (selectedCategoryId.isNotBlank() && selectedCategoryId != "all") {
             repo.observeTasks(workspaceId, selectedCategoryId) { list: List<Task> -> tasks = list }
         } else {
@@ -184,7 +187,7 @@ fun TasksScreen(
     }
 
     // ── Tüm görevler (işçi ve genel liste için) ────────────────────────────────
-    LaunchedEffect(workspaceId) {
+    LaunchedEffect(workspaceId, refreshKey) {
         repo.observeAllTasks(workspaceId) { all: List<Task> -> allTasks = all }
     }
 

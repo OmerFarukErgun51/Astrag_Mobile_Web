@@ -892,7 +892,8 @@ fun App() {
                     currentWorkspace = currentWorkspace,
                     bossReceiptsByWorkspace = bossReceiptsByWs,
                     onLogActivity = { kind, msg, actor -> logActivity(kind, msg, actor) },
-                    onRefresh = { refreshTrigger++ }
+                    onRefresh = { refreshTrigger++ },
+                    refreshTrigger = refreshTrigger
                 )
             }
         }
