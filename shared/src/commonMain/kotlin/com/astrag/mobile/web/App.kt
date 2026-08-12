@@ -623,6 +623,32 @@ fun App() {
                                 )
                             )
                         }
+                        // 5. Task chat message from an elevated-tier sender -> "task_message" (ADIM 8/5)
+                        if (task.lastMessageAt > 0L &&
+                            !task.lastMessageByEmail.equals(cu.email, ignoreCase = true) &&
+                            (task.lastMessageByRole == "manager" || task.lastMessageByRole == "engineer" || task.lastMessageByRole == "foreman")
+                        ) {
+                            val isActiveAssignee = task.assignees.any { it.isActive && it.email.equals(cu.email, ignoreCase = true) } ||
+                                (task.assignees.none { it.isActive } && task.assigneeEmail.equals(cu.email, ignoreCase = true))
+                            if (isActiveAssignee) {
+                                val notifId = "task_message_${task.id}_${task.lastMessageAt}"
+                                list.add(
+                                    AppNotification(
+                                        id = notifId,
+                                        leaveId = task.id,
+                                        kind = "task_message",
+                                        recipientName = task.assigneeName,
+                                        recipientEmail = cu.email,
+                                        workerName = task.lastMessageByName,
+                                        workerRole = task.lastMessageByRole,
+                                        dateRange = task.deadline,
+                                        message = "💬 '${task.title}' görevinde yeni mesaj var",
+                                        category = "task",
+                                        read = notifId in readNotificationIds
+                                    )
+                                )
+                            }
+                        }
                     }
 
                     list.filter { it.id !in deletedNotificationIds }.sortedByDescending { it.id }

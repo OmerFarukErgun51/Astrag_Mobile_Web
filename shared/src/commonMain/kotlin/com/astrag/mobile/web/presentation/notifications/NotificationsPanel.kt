@@ -296,6 +296,12 @@ private fun NotificationRow(
             Localization.t("Çakışan Yetki", lang),
             n.message
         )
+        "task_message" -> Triple(
+            Color(0xFF2196F3),
+            n.message,
+            "${Localization.t("Gönderen", lang)}: ${n.workerName}" +
+                (if (n.workerRole.isNotBlank()) " • ${roleNameTr(n.workerRole, lang)}" else "")
+        )
         else -> Triple(
             Color(0xFFC62828),
             nameRank,
