@@ -35,6 +35,10 @@ import java.util.zip.ZipOutputStream
 
 private const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
+/** Dosya adında kullanılan etiket: Genel → "Fiş_Genel", kategori özelinde → "{Kategori}_Fiş". */
+private fun receiptExportFileLabel(categoryLabel: String): String =
+    if (categoryLabel == "Genel") "Fiş_Genel" else "${categoryLabel}_Fiş"
+
 actual fun loadReceiptImage(path: String): ImageBitmap? {
     if (path.isBlank()) return null
     return decodeUprightBitmap(path, 2)?.asImageBitmap()
@@ -96,7 +100,7 @@ actual fun rememberReceiptExporter(
                     val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
                     val ext = if (format == "pdf") ".pdf" else ".xlsx"
                     val mime = if (format == "pdf") "application/pdf" else XLSX_MIME
-                    val file = File(dir, "${today}_Astrag_$categoryLabel$ext") // sabit ad → üzerine yazılır
+                    val file = File(dir, "${today}_Astrag_${receiptExportFileLabel(categoryLabel)}$ext") // sabit ad → üzerine yazılır
                     if (format == "pdf") writeReceiptsPdf(file, receipts, categoryLabel) else writeReceiptsXlsx(file, receipts)
 
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -128,7 +132,7 @@ actual fun rememberReceiptExporter(
                     val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
                     val ext = if (format == "pdf") ".pdf" else ".xlsx"
                     val mime = if (format == "pdf") "application/pdf" else XLSX_MIME
-                    val displayName = "${today}_Astrag_$categoryLabel$ext"
+                    val displayName = "${today}_Astrag_${receiptExportFileLabel(categoryLabel)}$ext"
                     val tmp = File(dir, displayName)
                     if (format == "pdf") writeReceiptsPdf(tmp, receipts, categoryLabel) else writeReceiptsXlsx(tmp, receipts)
 
