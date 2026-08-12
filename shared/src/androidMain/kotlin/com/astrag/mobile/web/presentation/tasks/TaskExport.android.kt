@@ -55,6 +55,8 @@ actual fun rememberTaskExporter(
     onResult: (Boolean, String) -> Unit
 ): TaskExporter {
     val context = LocalContext.current
+    // UI'a (startActivity + onResult) ana iş parçacığından dokunmak için
+    val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     return remember {
         object : TaskExporter {
@@ -64,24 +66,34 @@ actual fun rememberTaskExporter(
                     onResult(false, "Dışa aktarılacak tamamlanmış görev bulunmuyor.")
                     return
                 }
-                try {
-                    val dir = File(context.cacheDir, "export").apply { mkdirs() }
-                    val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                    val categoryName = completedTasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
-                    val file = File(dir, "${today}_$categoryName.xlsx")
-                    writeTasksXlsx(file, completedTasks)
+                // AÇ: dosyayı ARKA PLANDA üretir (büyük görev listesi ana iş parçacığını dondurup
+                // ANR yaratabiliyordu), sonra ana iş parçacığında görüntüleyicide açar.
+                Thread {
+                    try {
+                        val dir = File(context.cacheDir, "export").apply { mkdirs() }
+                        val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
+                        val categoryName = completedTasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
+                        val file = File(dir, "${today}_$categoryName.xlsx")
+                        writeTasksXlsx(file, completedTasks)
 
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, XLSX_MIME)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    })
-                    onResult(true, "")
-                } catch (e: ActivityNotFoundException) {
-                    onResult(false, "Excel (.xlsx) açacak bir uygulama bulunamadı. Google E-Tablolar gibi bir uygulama yükleyin.")
-                } catch (e: Exception) {
-                    onResult(false, e.message ?: "Dosya açılamadı.")
-                }
+                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                        mainHandler.post {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, XLSX_MIME)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                })
+                                onResult(true, "")
+                            } catch (e: ActivityNotFoundException) {
+                                onResult(false, "Excel (.xlsx) açacak bir uygulama bulunamadı. Google E-Tablolar gibi bir uygulama yükleyin.")
+                            } catch (e: Exception) {
+                                onResult(false, e.message ?: "Dosya açılamadı.")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        mainHandler.post { onResult(false, e.message ?: "Dosya oluşturulamadı.") }
+                    }
+                }.start()
             }
 
             override fun download(tasks: List<Task>) {
@@ -90,21 +102,26 @@ actual fun rememberTaskExporter(
                     onResult(false, "Dışa aktarılacak tamamlanmış görev bulunmuyor.")
                     return
                 }
-                try {
-                    val dir = File(context.cacheDir, "export").apply { mkdirs() }
-                    val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                    val categoryName = completedTasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
-                    val displayName = "${today}_$categoryName.xlsx"
-                    val tmp = File(dir, displayName)
-                    writeTasksXlsx(tmp, completedTasks)
+                // İNDİR: dosyayı ARKA PLANDA üretir ve İndirilenler klasörüne kaydeder.
+                Thread {
+                    try {
+                        val dir = File(context.cacheDir, "export").apply { mkdirs() }
+                        val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
+                        val categoryName = completedTasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
+                        val displayName = "${today}_$categoryName.xlsx"
+                        val tmp = File(dir, displayName)
+                        writeTasksXlsx(tmp, completedTasks)
 
-                    val saved = saveToDownloads(context, tmp, displayName)
-                    tmp.delete()
+                        val saved = saveToDownloads(context, tmp, displayName)
+                        tmp.delete()
 
-                    onResult(true, "Excel İndirilenler klasörüne indirildi → $saved")
-                } catch (e: Exception) {
-                    onResult(false, e.message ?: "İndirme sırasında hata oluştu.")
-                }
+                        mainHandler.post {
+                            onResult(true, "Excel İndirilenler klasörüne indirildi → $saved")
+                        }
+                    } catch (e: Exception) {
+                        mainHandler.post { onResult(false, e.message ?: "İndirme sırasında hata oluştu.") }
+                    }
+                }.start()
             }
         }
     }
