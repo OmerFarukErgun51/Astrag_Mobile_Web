@@ -2,6 +2,7 @@ package com.astrag.mobile.web.presentation.tasks
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,12 +52,14 @@ import com.astrag.mobile.web.domain.model.TaskCategory
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.ProgressUpdate
 import com.astrag.mobile.web.domain.roleLevel
+import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.receipts.rememberReceiptScanner
 import com.astrag.mobile.web.presentation.receipts.rememberCameraLauncher
+import com.astrag.mobile.web.presentation.receipts.ReceiptDatePickerDialog
 
 // ════════════════════════════════════════════════════════════════════════════
 // Yardımcı fonksiyonlar
@@ -864,6 +867,20 @@ private fun TaskCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text     = "📍 ${task.location}",
+                    fontSize = 12.sp,
+                    color    = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // ── Görevi Veren ─────────────────────────────────────────────
+            // Yalnız görevi ALAN kişiye gösterilir: kim tarafından verildiğini bilsin.
+            if (isAssignee && task.creatorName.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                val creatorRoleLabel = if (task.creatorRole.isNotBlank()) " (${roleDisplayName(task.creatorRole, lang)})" else ""
+                Text(
+                    text     = "👤 ${Localization.t("Veren", lang)}: ${task.creatorName}$creatorRoleLabel",
                     fontSize = 12.sp,
                     color    = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -2042,6 +2059,7 @@ private fun CreateTaskDialog(
     var selectedUsers  by remember { mutableStateOf(setOf<User>()) }  // Çoklu seçim
     var priority       by remember { mutableStateOf("medium") }
     var deadline       by remember { mutableStateOf("") }
+    var showDeadlinePicker by remember { mutableStateOf(false) }
     var isNumerical    by remember { mutableStateOf(false) }
     var targetStr      by remember { mutableStateOf("") }
     var unit           by remember { mutableStateOf("") }
@@ -2132,14 +2150,28 @@ private fun CreateTaskDialog(
                     }
                 }
 
-                // Son teslim tarihi
-                OutlinedTextField(
-                    value         = deadline,
-                    onValueChange = { deadline = it },
-                    label         = { Text(Localization.t("Son Teslim Tarihi (gg.aa.yy)", lang)) },
-                    singleLine    = true,
-                    modifier      = Modifier.fillMaxWidth()
-                )
+                // Son teslim tarihi — elle yazım yerine dokunmatik takvimden seçilir
+                Text(Localization.t("Son Teslim Tarihi", lang), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp))
+                        .clickable { showDeadlinePicker = true }
+                        .padding(horizontal = 14.dp, vertical = 16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = deadline.ifBlank { "gg.AA.yyyy" },
+                            fontSize = 15.sp,
+                            color = if (deadline.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text("📅", fontSize = 18.sp)
+                    }
+                }
 
                 // Sayısal hedef
                 Row(
@@ -2276,7 +2308,8 @@ private fun CreateTaskDialog(
                             targetValue   = targetStr.replace(',', '.').toDoubleOrNull() ?: 0.0,
                             unit          = unit.trim(),
                             creatorEmail  = currentUser.email,
-                            creatorName   = "${currentUser.name} ${currentUser.surname}".trim()
+                            creatorName   = "${currentUser.name} ${currentUser.surname}".trim(),
+                            creatorRole   = currentUser.role
                         )
                         onSave(task, catId)
                     },
@@ -2285,6 +2318,35 @@ private fun CreateTaskDialog(
             }
         }
     )
+
+    if (showDeadlinePicker) {
+        val today = currentDate()
+        ReceiptDatePickerDialog(
+            lang = lang,
+            initial = taskDeadlineToTriple(deadline) ?: today,
+            minYear = today.first,
+            maxYear = today.first + 5,
+            onPick = { picked -> deadline = tripleToTaskDeadline(picked); showDeadlinePicker = false },
+            onDismiss = { showDeadlinePicker = false }
+        )
+    }
+}
+
+/** Triple(yıl, ay, gün) -> "gg.AA.yyyy" */
+private fun tripleToTaskDeadline(t: Triple<Int, Int, Int>): String {
+    val dd = t.third.toString().padStart(2, '0')
+    val mm = t.second.toString().padStart(2, '0')
+    return "$dd.$mm.${t.first}"
+}
+
+/** "gg.AA.yyyy" -> Triple(yıl, ay, gün); ayrıştırılamazsa null. */
+private fun taskDeadlineToTriple(s: String): Triple<Int, Int, Int>? {
+    val p = s.split(".")
+    if (p.size != 3) return null
+    val d = p[0].toIntOrNull() ?: return null
+    val m = p[1].toIntOrNull() ?: return null
+    val y = p[2].toIntOrNull() ?: return null
+    return Triple(y, m, d)
 }
 
 // ── Yardımcılar ─────────────────────────────────────────────────────────────

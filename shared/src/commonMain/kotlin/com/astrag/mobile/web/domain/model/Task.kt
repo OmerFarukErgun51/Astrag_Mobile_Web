@@ -36,6 +36,7 @@ data class Task(
     // Sistem Alanları
     val creatorEmail: String, // Görevi veren yetkilinin e-postası
     val creatorName: String,
+    val creatorRole: String = "", // Görevi veren yetkilinin rütbesi (görev kartında atanana parantez içinde gösterilir)
     val createdAt: Long = 0L,
     
     // Sorun Çözüm Bilgileri
