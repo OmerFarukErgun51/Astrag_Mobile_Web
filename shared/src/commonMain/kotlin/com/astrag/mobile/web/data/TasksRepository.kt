@@ -16,13 +16,16 @@ import com.astrag.mobile.web.domain.model.ProgressUpdate
  */
 class TasksRepository(
     // Kategori işlemleri
-    val observeCategories: (workspaceId: String, onUpdate: (List<TaskCategory>) -> Unit) -> Unit,
+    // Dönüş değeri: dinleyiciyi durdurmak için çağrılacak fonksiyon (DisposableEffect'in
+    // onDispose'unda kullanılır) — aksi halde her kategori/görev değişiminde eski dinleyici
+    // asla kapanmayan bir Firestore bağlantısı olarak birikir (ADIM 11).
+    val observeCategories: (workspaceId: String, onUpdate: (List<TaskCategory>) -> Unit) -> () -> Unit,
     val addCategory: (workspaceId: String, name: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     val deleteCategory: (workspaceId: String, categoryId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     val renameCategory: (workspaceId: String, categoryId: String, newName: String, onDone: (Boolean, String?) -> Unit) -> Unit,
 
     // Görev işlemleri — kategori kapsamlı
-    val observeTasks: (workspaceId: String, categoryId: String, onUpdate: (List<Task>) -> Unit) -> Unit,
+    val observeTasks: (workspaceId: String, categoryId: String, onUpdate: (List<Task>) -> Unit) -> () -> Unit,
 
     /** Tüm kategorilerdeki görevleri birleşik düz liste olarak dinler (bildirimler için). */
     val observeAllTasks: (workspaceId: String, onUpdate: (List<Task>) -> Unit) -> Unit,
@@ -56,7 +59,7 @@ class TasksRepository(
         taskId: String,
         taskStatus: String,
         onUpdate: (List<ProgressUpdate>) -> Unit
-    ) -> Unit,
+    ) -> () -> Unit,
     val addProgressUpdate: (
         workspaceId: String,
         categoryId: String,

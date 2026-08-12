@@ -162,10 +162,10 @@ fun TasksScreen(
     }
 
     // ── Kategori dinleyicisi ──────────────────────────────────────────────────
-    LaunchedEffect(workspaceId, refreshKey) {
-        repo.observeCategories(workspaceId) { cats: List<TaskCategory> ->
+    DisposableEffect(workspaceId, refreshKey) {
+        val dispose = repo.observeCategories(workspaceId) { cats: List<TaskCategory> ->
             categories = cats
-            
+
             // Otomatik Uyuşmazlık Düzeltme: ID'si ismiyle eşleşmeyen kategorileri arka planda otomatik olarak yeni ID'ye göç ettir
             cats.forEach { cat ->
                 val expectedId = cat.name.trim().replace("/", "-")
@@ -179,14 +179,17 @@ fun TasksScreen(
                 selectedCategoryId = cats.first().id
             }
         }
+        onDispose { dispose() }
     }
 
     // ── Seçili kategorinin görev dinleyicisi ──────────────────────────────────
-    LaunchedEffect(workspaceId, selectedCategoryId, refreshKey) {
+    DisposableEffect(workspaceId, selectedCategoryId, refreshKey) {
         if (selectedCategoryId.isNotBlank() && selectedCategoryId != "all") {
-            repo.observeTasks(workspaceId, selectedCategoryId) { list: List<Task> -> tasks = list }
+            val dispose = repo.observeTasks(workspaceId, selectedCategoryId) { list: List<Task> -> tasks = list }
+            onDispose { dispose() }
         } else {
             tasks = emptyList()
+            onDispose { }
         }
     }
 
@@ -2736,10 +2739,11 @@ private fun ProgressFeedDialog(
 
     // Gerçek zamanlı güncellemeleri dinle. task.status da anahtar: görev Aktif↔Tamamlanan
     // arası taşınınca konuşma yeni konumdan (doğru koleksiyon) yeniden dinlenir.
-    LaunchedEffect(task.id, task.status) {
-        repo.observeProgressUpdates(workspaceId, categoryId, task.id, task.status) { list ->
+    DisposableEffect(task.id, task.status) {
+        val dispose = repo.observeProgressUpdates(workspaceId, categoryId, task.id, task.status) { list ->
             updates = list
         }
+        onDispose { dispose() }
     }
 
     if (showClearConvoConfirm) {

@@ -220,7 +220,7 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── Kategorileri dinle ──────────────────────────────────────────
             observeCategories = { workspaceId, onUpdate ->
-                db.collection(SANTIYELER).document(workspaceId)
+                val reg = db.collection(SANTIYELER).document(workspaceId)
                     .collection(GOREV_KATEGORILERI)
                     .addSnapshotListener { snap, err ->
                         if (err != null || snap == null) { onUpdate(emptyList()); return@addSnapshotListener }
@@ -235,6 +235,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                         }.sortedBy { it.order }
                         onUpdate(cats)
                     }
+                ({ reg.remove() })
             },
 
             // ── Kategori ekle ───────────────────────────────────────────────
@@ -344,7 +345,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                     onUpdate(combined)
                 }
 
-                refCat.collection(AKTIF_GOVERLER)
+                val activeReg = refCat.collection(AKTIF_GOVERLER)
                     .addSnapshotListener { snap, err ->
                         if (err == null && snap != null) {
                             activeList = snap.documents.mapNotNull { docToTask(it) }
@@ -352,13 +353,15 @@ actual fun rememberTasksRepository(): TasksRepository {
                         triggerCombinedUpdate()
                     }
 
-                refCat.collection(TAMAMLANAN_GOVERLER)
+                val completedReg = refCat.collection(TAMAMLANAN_GOVERLER)
                     .addSnapshotListener { snap, err ->
                         if (err == null && snap != null) {
                             completedList = snap.documents.mapNotNull { docToTask(it) }
                         }
                         triggerCombinedUpdate()
                     }
+
+                ({ activeReg.remove(); completedReg.remove() })
             },
 
             // ── Tüm kategorilerin görevlerini birleşik dinle (Aktif + Tamamlanan) ──
@@ -571,7 +574,7 @@ actual fun rememberTasksRepository(): TasksRepository {
             //   Tamamlanan/{taskId}/Mesajlar/{msgId}  (görev tamamlanınca)
             // Görev tamamlanıp taşındığında saveTask, mesajları da yeni yere taşır.
             observeProgressUpdates = { workspaceId, categoryId, taskId, taskStatus, onUpdate ->
-                taskMessagesRef(db, workspaceId, categoryId, taskId, taskStatus)
+                val reg = taskMessagesRef(db, workspaceId, categoryId, taskId, taskStatus)
                     .addSnapshotListener { snap, err ->
                         if (err != null || snap == null) {
                             onUpdate(emptyList())
@@ -590,6 +593,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                         }.sortedBy { it.timestamp } // Composite index gereksinimini önlemek için yerelde sırala
                         onUpdate(updates)
                     }
+                ({ reg.remove() })
             },
 
             // ── İlerleme Günlüğü: mesaj ekle ─────────────────────────────────────
