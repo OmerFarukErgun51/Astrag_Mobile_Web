@@ -5,18 +5,17 @@ import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.ActivityEvent
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.Receipt
+import platform.Foundation.NSUserDefaults
 
 @Composable
 actual fun rememberLocalStore(): LocalStore = remember { IosLocalStore }
 
 private object IosLocalStore : LocalStore {
+    private val defaults = NSUserDefaults.standardUserDefaults
+    
     private var receipts = mutableListOf<Receipt>()
     private var leaves = mutableListOf<LeaveRequest>()
     private var activities = mutableListOf<ActivityEvent>()
-    private var darkTheme = true
-    private val deletedNotifications = mutableMapOf<String, Set<String>>()
-    private val readNotifications = mutableMapOf<String, Set<String>>()
-    private val readTaskMessages = mutableMapOf<String, Long>()
 
     override fun loadReceipts(): List<Receipt> = receipts
     override fun saveReceipts(list: List<Receipt>) {
@@ -33,24 +32,48 @@ private object IosLocalStore : LocalStore {
         activities = list.toMutableList()
     }
 
-    override fun loadDarkTheme(): Boolean = darkTheme
+    override fun loadDarkTheme(): Boolean {
+        val key = "dark_theme"
+        return if (defaults.objectForKey(key) == null) {
+            true
+        } else {
+            defaults.boolForKey(key)
+        }
+    }
+
     override fun saveDarkTheme(dark: Boolean) {
-        darkTheme = dark
+        defaults.setBool(dark, "dark_theme")
+        defaults.synchronize()
     }
 
-    override fun loadDeletedNotifications(email: String): Set<String> = deletedNotifications[email.lowercase()] ?: emptySet()
+    override fun loadDeletedNotifications(email: String): Set<String> {
+        val raw = defaults.stringForKey("deleted_${email.lowercase()}") ?: ""
+        return raw.split(",").filter { it.isNotEmpty() }.toSet()
+    }
+
     override fun saveDeletedNotifications(email: String, ids: Set<String>) {
-        deletedNotifications[email.lowercase()] = ids
+        defaults.setObject(ids.joinToString(","), "deleted_${email.lowercase()}")
+        defaults.synchronize()
     }
 
-    override fun loadReadNotifications(email: String): Set<String> = readNotifications[email.lowercase()] ?: emptySet()
+    override fun loadReadNotifications(email: String): Set<String> {
+        val raw = defaults.stringForKey("read_${email.lowercase()}") ?: ""
+        return raw.split(",").filter { it.isNotEmpty() }.toSet()
+    }
+
     override fun saveReadNotifications(email: String, ids: Set<String>) {
-        readNotifications[email.lowercase()] = ids
+        defaults.setObject(ids.joinToString(","), "read_${email.lowercase()}")
+        defaults.synchronize()
     }
 
-    override fun loadTaskMessageReadAt(email: String, taskId: String): Long = readTaskMessages["${email.lowercase()}_$taskId"] ?: 0L
+    override fun loadTaskMessageReadAt(email: String, taskId: String): Long {
+        val raw = defaults.stringForKey("taskmsgread_${email.lowercase()}_$taskId")
+        return raw?.toLongOrNull() ?: 0L
+    }
+
     override fun saveTaskMessageReadAt(email: String, taskId: String, timestamp: Long) {
-        readTaskMessages["${email.lowercase()}_$taskId"] = timestamp
+        defaults.setObject(timestamp.toString(), "taskmsgread_${email.lowercase()}_$taskId")
+        defaults.synchronize()
     }
 
     override fun clearAll() {
