@@ -16,6 +16,10 @@ import java.util.concurrent.atomic.AtomicInteger
 //  - Şantiye üyeleri:     /Şantiyeler/{workspaceId}/Kullanıcılar/{email}
 private const val KULLANICILAR = "Kullanıcılar"
 private const val SANTIYELER = "Şantiyeler"
+// Çalışanlar ekranından TAMAMEN silinen kişilerin gerekçesini saklar — global /Kullanıcılar
+// kaydı silme sırasında yok olduğu için bu bilgi ayrı bir koleksiyonda tutulur (bkz.
+// removeUserFromAllWorkspaces/getRemovalReason).
+private const val SILINEN_CALISANLAR = "SilinenÇalışanlar"
 
 private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr"))
 
@@ -398,7 +402,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                     onDone(false, e.message)
                 }
             },
-            removeUserFromAllWorkspaces = { email, onDone ->
+            removeUserFromAllWorkspaces = { email, reason, onDone ->
                 val docRef = db.collection(KULLANICILAR).document(email.lowercase())
                 docRef.get().addOnSuccessListener { doc ->
                     if (!doc.exists()) {
@@ -410,6 +414,16 @@ actual fun rememberUsersRepository(): UsersRepository {
                         docRef.delete()
                             .addOnSuccessListener { onDone(true, null) }
                             .addOnFailureListener { e -> onDone(false, e.message) }
+                    }
+
+                    // Gerekçe, global kayıt silinmeden ÖNCE ayrı koleksiyona yazılır (best-effort —
+                    // yazım başarısız olsa da silme işlemi engellenmez).
+                    if (reason.isNotBlank()) {
+                        db.collection(SILINEN_CALISANLAR).document(email.lowercase())
+                            .set(mapOf(
+                                "reason" to reason,
+                                "removedAt" to FieldValue.serverTimestamp()
+                            ))
                     }
 
                     // KÖK NEDEN (kullanıcı bildirimi: "sildim ama hâlâ her şantiyede kayıt var"):
@@ -439,6 +453,11 @@ actual fun rememberUsersRepository(): UsersRepository {
                         }
                     }.addOnFailureListener { e -> onDone(false, e.message) }
                 }.addOnFailureListener { e -> onDone(false, e.message) }
+            },
+            getRemovalReason = { email, onResult ->
+                db.collection(SILINEN_CALISANLAR).document(email.lowercase()).get()
+                    .addOnSuccessListener { doc -> onResult(if (doc.exists()) doc.getString("reason") else null) }
+                    .addOnFailureListener { onResult(null) }
             },
             bossExists = { onResult ->
                 // Buluttan anlık: en az bir "boss" (Müdür) var mı? (limit 1 → ucuz)

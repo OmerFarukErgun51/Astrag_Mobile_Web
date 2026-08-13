@@ -48,6 +48,7 @@ import com.astrag.mobile.web.presentation.tasks.TasksScreen
 import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.canApproveLeaveOf
 import com.astrag.mobile.web.domain.roleDisplayName
+import com.astrag.mobile.web.domain.workspaceJoinCutoff
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.Receipt
@@ -92,10 +93,6 @@ fun App() {
     var activityCounter by remember { mutableStateOf(0) }
     var currentWorkspace by remember { mutableStateOf<Workspace?>(null) }
     var workspaces by remember { mutableStateOf<List<Workspace>>(emptyList()) }
-    // wsId -> gerçek davet kodu. Yalnız CARİ KULLANICININ yetkili olduğu (boss ya da onaylı üyesi
-    // olduğu) şantiyeler için doldurulur — bkz. WorkspacesScreen'in davet kodunu yalnız bu haritada
-    // karşılığı varsa (boş değilse) göstermesi.
-    var inviteCodesByWorkspaceId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     var leaveRequests by remember { mutableStateOf<List<LeaveRequest>>(emptyList()) }
     var receipts by remember { mutableStateOf<List<Receipt>>(emptyList()) }
@@ -120,20 +117,6 @@ fun App() {
     LaunchedEffect(refreshTrigger) {
         usersRepo.observeGlobalUsers { registeredUsers = it; usersLoaded = true }
         workspaceRepo.observeWorkspaces { workspaces = it }
-    }
-
-    // Yetkili olunan şantiyelerin GERÇEK davet kodunu ayrıca çeker (bkz. WorkspaceRepository.
-    // getInviteCode — ana Şantiyeler dokümanında artık kod YOK, kısıtlı bir alt dokümanda).
-    LaunchedEffect(workspaces, currentUser?.email, currentUser?.role) {
-        val cu = currentUser ?: return@LaunchedEffect
-        workspaces.forEach { ws ->
-            val authorized = cu.role == "boss" || cu.approvedWorkspaceIds.split(",").contains(ws.id)
-            if (authorized) {
-                workspaceRepo.getInviteCode(ws.id) { code ->
-                    inviteCodesByWorkspaceId = inviteCodesByWorkspaceId + (ws.id to code)
-                }
-            }
-        }
     }
 
     // Aktif şantiyeye göre veriler: üyeler, izinler, canlı akış, şantiye bilgisi, görevler.
@@ -269,22 +252,36 @@ fun App() {
         else registeredUsers.filter { it.workspaceIds.split(",").contains(myWorkspaceId) }
     }
 
-    val leaveRequestsFiltered = remember(leaveRequests, registeredUsersFiltered, currentUser) {
+    // Bu şantiyeye EN SON onaylandığı andan ÖNCEKİ verileri gizler (bkz. workspaceJoinCutoff) —
+    // bir çalışan atılıp tekrar katılınca, atılmadan önceki izin/fiş/görev geçmişi (kendi izni
+    // dahil) kendi ekranında görünmez; sistemde silinmez, eskiden beri üye olan diğer yetkililer
+    // (kendi katılım tarihleri daha eski olduğu için) görmeye devam eder.
+    val joinCutoffMillis = remember(currentUser?.workspaceId, currentUser?.role, currentUser?.workspaceJoinedAt) {
+        workspaceJoinCutoff(currentUser)
+    }
+
+    val leaveRequestsFiltered = remember(leaveRequests, registeredUsersFiltered, currentUser, joinCutoffMillis) {
         val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
         val curMail = currentUser?.email?.lowercase()
         leaveRequests.filter { req ->
             val m = req.workerEmail.lowercase()
-            m in emails || (curMail != null && m == curMail)
+            (m in emails || (curMail != null && m == curMail)) && req.createdAt >= joinCutoffMillis
         }
     }
 
-    val receiptsFiltered = remember(receipts, registeredUsersFiltered, currentUser) {
+    val receiptsFiltered = remember(receipts, registeredUsersFiltered, currentUser, joinCutoffMillis) {
         val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
         val curMail = currentUser?.email?.lowercase()
         receipts.filter { r ->
             val m = r.uploaderEmail.lowercase()
-            m in emails || (curMail != null && m == curMail)
+            (m in emails || (curMail != null && m == curMail)) && r.createdAt >= joinCutoffMillis
         }
+    }
+
+    // Görevler: aynı kesim kuralı — MainLayout'a bu filtrelenmiş liste geçilir (bkz. aşağıdaki
+    // MainLayout çağrısı). Ham 'tasks' state'i bildirim üretimi gibi iç hesaplamalarda değişmeden kalır.
+    val tasksFiltered = remember(tasks, joinCutoffMillis) {
+        if (joinCutoffMillis <= 0L) tasks else tasks.filter { it.createdAt >= joinCutoffMillis }
     }
 
     // Gün değişince (veya açılışta) bugüne ait olmayan eski olayları temizle → veri birikmez.
@@ -304,7 +301,7 @@ fun App() {
         //  2) bugünün akışında kişinin KENDİ "şantiyeye eklendi" kaydı (targetEmail = kendi e-postası)
         //     — aynı gün içinde, eklenmeden HEMEN önceki olayları da güvenle gizler.
         val joinedAtMillis = if (currentUser?.role == "boss") 0L else {
-            val fieldStamp = currentUser?.let { it.workspaceJoinedAt[it.workspaceId] } ?: 0L
+            val fieldStamp = workspaceJoinCutoff(currentUser)
             val feedStamp = if (curMail != null) {
                 activityEventsRaw
                     .filter { it.dayKey == todayKey && it.kind == "worker_approved" && it.targetEmail.lowercase() == curMail }
@@ -385,7 +382,6 @@ fun App() {
                                 createdWorkspaceName = ws.name
                                 createdWorkspaceCode = ws.inviteCode
                                 currentWorkspace = ws
-                                inviteCodesByWorkspaceId = inviteCodesByWorkspaceId + (ws.id to ws.inviteCode)
                             }
                         }
                     },
@@ -452,7 +448,7 @@ fun App() {
                     }
                 }
 
-                val myNotifications = remember(leaveRequestsFiltered, registeredUsersFiltered, tasks, currentUser, readNotificationIds, deletedNotificationIds, activityEventsRaw) {
+                val myNotifications = remember(leaveRequestsFiltered, registeredUsersFiltered, tasksFiltered, currentUser, readNotificationIds, deletedNotificationIds, activityEventsRaw) {
                     val cu = currentUser ?: return@remember emptyList<AppNotification>()
                     // Müdür (boss) alt-rütbe işlem bildirimleri ALMAZ; işleri Dashboard/akıştan izler.
                     if (cu.role == "boss") return@remember emptyList<AppNotification>()
@@ -583,7 +579,7 @@ fun App() {
                     }
 
                     // 4. Tasks -> "task_new", "task_review", "task_blocked"
-                    tasks.forEach { task ->
+                    tasksFiltered.forEach { task ->
                         if (task.assigneeEmail.equals(cu.email, ignoreCase = true)) {
                             if (task.status == "pending") {
                                 list.add(
@@ -675,15 +671,12 @@ fun App() {
 
                 val unreadCount = remember(myNotifications) { myNotifications.count { !it.read } }
 
-                val workspacesWithInviteCodes = remember(workspaces, inviteCodesByWorkspaceId) {
-                    workspaces.map { it.copy(inviteCode = inviteCodesByWorkspaceId[it.id] ?: "") }
-                }
                 com.astrag.mobile.web.presentation.navigation.MainLayout(
                     currentUser = currentUser!!,
                     lang = currentLanguage,
-                    workspaces = workspacesWithInviteCodes,
+                    workspaces = workspaces,
                     registeredUsers = registeredUsers,
-                    tasks = tasks,
+                    tasks = tasksFiltered,
                     leaveRequestsFiltered = leaveRequestsFiltered,
                     receiptsFiltered = receiptsFiltered,
                     receiptErrors = receiptsRepo.receiptErrors,
@@ -818,12 +811,17 @@ fun App() {
                             }
                         }
                     },
-                    onRemoveUserFromAllWorkspaces = { person ->
+                    getRemovalReason = { email, onResult -> usersRepo.getRemovalReason(email, onResult) },
+                    onRemoveUserFromAllWorkspaces = { person, reason ->
                         val workspaceIds = person.workspaceIds.split(",").filter { it.isNotBlank() }
                         fun proceedWithRemoval() {
-                            usersRepo.removeUserFromAllWorkspaces(person.email) { ok, _ ->
+                            usersRepo.removeUserFromAllWorkspaces(person.email, reason) { ok, _ ->
                                 if (ok) {
-                                    logActivity("worker_removed", "${person.name} ${person.surname} sistemden tamamen silindi", currentUser!!.email)
+                                    val msg = if (reason.isNotBlank())
+                                        "${person.name} ${person.surname} sistemden tamamen silindi (Sebep: $reason)"
+                                    else
+                                        "${person.name} ${person.surname} sistemden tamamen silindi"
+                                    logActivity("worker_removed", msg, currentUser!!.email)
                                 }
                             }
                         }
@@ -876,7 +874,6 @@ fun App() {
                     onDeleteWorkspace = { id ->
                         workspaceRepo.deleteWorkspace(id, workspaces.firstOrNull { it.id == id }?.name ?: id) { ok, _ ->
                             if (ok) {
-                                inviteCodesByWorkspaceId = inviteCodesByWorkspaceId - id
                                 // Şantiye tamamen siliniyor; olayı YAZACAK geçerli bir akış (kendi akışı
                                 // artık yok) kalmıyor. Aktif şantiyenin akışına yazmak yanlış olurdu
                                 // (o şantiyenin üyelerini ilgilendirmeyen, alakasız bir bildirim) —
@@ -893,7 +890,6 @@ fun App() {
                                 // Firestore doküman ID'si asla değişmez; currentUser.workspaceId'ye
                                 // dokunulmaz. Yalnız görünen ad/davet kodu güncellenir.
                                 currentWorkspace = currentWorkspace?.let { applyWorkspaceRename(it, id, name, inviteCode) }
-                                inviteCodesByWorkspaceId = inviteCodesByWorkspaceId + (id to inviteCode.trim())
                                 // workspaceIdOverride = id: yeniden adlandırılan şantiye, yöneticinin
                                 // O ANDA aktif olduğu şantiye olmayabilir (Şantiyeler ekranından başka
                                 // bir şantiyeyi düzenliyor olabilir) — olay HER ZAMAN düzenlenen şantiyenin

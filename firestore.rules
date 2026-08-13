@@ -84,6 +84,15 @@ service cloud.firestore {
       );
     }
 
+    // ---- Çalışanlardan TAMAMEN silinen kişilerin gerekçesi ----
+    // Kullanıcılar/{email} silinince kaybolur; bu yüzden gerekçe ayrı saklanır — kişi tekrar
+    // başvurup bir şantiyeye onaya düşünce onaylayacak yetkili bunu görsün diye okuma girişe açık
+    // (Kullanıcılar/{email}'in kendi "allow read: if signedIn()" kuralıyla aynı seviye).
+    match /SilinenÇalışanlar/{email} {
+      allow read: if signedIn();
+      allow write: if signedIn();
+    }
+
     // ---- Ad -> ID indeksi (Storage kurallarının workspaceName'den gerçek ID'ye ulaşması için) ----
     // Yalnız WorkspaceRepository.android.kt'nin writeNameIndex/deleteNameIndex çağrıları buraya
     // yazar (şantiye oluşturma/yeniden adlandırma/silme sırasında) — bu yüzden yazma yetkisi,
@@ -91,16 +100,6 @@ service cloud.firestore {
     // bu koleksiyonu firestore.get()/exists() ile okur; bu çağrılar Firestore kurallarını atlar,
     // yani buraya ayrı bir "allow read" eklemeye gerek yok.
     match /ŞantiyeAdIndeksi/{name} {
-      allow write: if signedIn() && (myRole() == 'boss' || myRole() == 'manager');
-    }
-
-    // ---- Kod -> ID indeksi (davet koduyla katılma) ----
-    // "get" (tek doküman, kodu ZATEN BİLEN biri) serbest; "list" KAPALI — aksi halde herhangi bir
-    // oturum açmış kullanıcı tüm şirketlerin davet kodlarını topluca çekebilirdi. Yalnız
-    // WorkspaceRepository.android.kt'nin writeInviteCodeIndex/deleteInviteCodeIndex çağrıları yazar.
-    match /ŞantiyeKodları/{code} {
-      allow get: if signedIn();
-      allow list: if false;
       allow write: if signedIn() && (myRole() == 'boss' || myRole() == 'manager');
     }
 
@@ -118,14 +117,6 @@ service cloud.firestore {
         allow write: if signedIn() && (memberEmail == myEmail() || memberOf(wsId));
       }
 
-      // ---- Davet kodu (gerçek değer burada saklanır, ana dokümanda DEĞİL) ----
-      // Ana Şantiyeler/{wsId} dokümanı herkese açık okunur (şantiye listesi için); kod bu yüzden
-      // oraya YAZILMAZ. Yalnız kod yönetebilecek roller (workspace doc'unun kendi create/update/
-      // delete yetkisiyle birebir aynı — boss/manager) okuyup yazabilir.
-      match /Gizli/{docId} {
-        allow read, write: if signedIn() && (myRole() == 'boss' || myRole() == 'manager');
-      }
-
       // ---- Diğer şantiye verisi: yalnız o şantiyenin ONAYLI üyeleri (+ Müdür) ----
       match /İzinler/{document=**}          { allow read, write: if signedIn() && memberOf(wsId); }
       match /Fişler/{document=**}           { allow read, write: if signedIn() && memberOf(wsId); }
@@ -133,62 +124,63 @@ service cloud.firestore {
       match /BekleyenFişler/{document=**}   { allow read, write: if signedIn() && memberOf(wsId); }
       match /CanlıAkış/{document=**}        { allow read, write: if signedIn() && memberOf(wsId); }
       match /Görevler/{document=**}         { allow read, write: if signedIn() && memberOf(wsId); }
-      // Kategori belgeleri: onaylı üye herkes OKUYUP gezinebilir; oluşturma/silme/rename
-      // yalnız Yönetici/Mühendis/Müdür — uygulamanın kendi "Kategori Ekle" ve proje/kategori
-      // ⋮ menüsüyle aynı yetki seviyesi (Formen ve İşçi yalnız var olanlar arasında gezinir).
-      match /GörevKategorileri/{catId} {
+      // ---- GörevKategorileri = PROJE belgeleri (gerçek iç içe klasör yapısı) ----
+      // Onaylı üye herkes OKUYUP gezinebilir; oluşturma/silme/rename yalnız Yönetici/
+      // Mühendis/Müdür — uygulamanın kendi "Proje Ekle" ve proje ⋮ menüsüyle aynı yetki
+      // seviyesi (Formen ve İşçi yalnız var olan projeler arasında gezinir).
+      match /GörevKategorileri/{projectId} {
         allow read: if signedIn() && memberOf(wsId);
         allow write: if signedIn() && memberOf(wsId)
           && (myRole() == 'boss' || myRole() == 'manager' || myRole() == 'engineer');
-      }
 
-      // Proje belgeleri: kategorilerden BAĞIMSIZ kalıcı kayıt (bir projenin son kategorisi
-      // silindiğinde proje listede kaybolmasın diye) — kategori belgeleriyle aynı yetki.
-      match /Projeler/{projId} {
-        allow read: if signedIn() && memberOf(wsId);
-        allow write: if signedIn() && memberOf(wsId)
-          && (myRole() == 'boss' || myRole() == 'manager' || myRole() == 'engineer');
-      }
+        // Kategori belgeleri: bir PROJENİN altındaki Kategoriler alt-koleksiyonu — aynı
+        // yetki seviyesi (oluşturma/silme/rename Yönetici/Mühendis/Müdür).
+        match /Kategoriler/{catId} {
+          allow read: if signedIn() && memberOf(wsId);
+          allow write: if signedIn() && memberOf(wsId)
+            && (myRole() == 'boss' || myRole() == 'manager' || myRole() == 'engineer');
 
-      // Görev dokümanları (Aktif ve Tamamlanan, aynı kural):
-      //  - Oluşturma/silme: yalnız canAssignRole (Yönetici/Mühendis/Formen/Müdür) — uygulamanın
-      //    kendi "Görev Ver" ve silme butonlarıyla aynı yetki seviyesi.
-      //  - Güncelleme: canAssignRole HER ALANI değiştirebilir; görevin kendi ATANANI (assigneeEmail
-      //    kendi e-postasıysa) yalnız şu alanları değiştirebilir: status, note, currentValue,
-      //    assignees, startedAt, evidencePhotoUrl, resolvedByName, resolvedByEmail, resolvedAt,
-      //    blockedReason, completedAt.
-      match /GörevKategorileri/{catId}/{status}/{taskId} {
-        allow read: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
-        allow create: if signedIn() && memberOf(wsId) && canAssignRole(myRole())
-          && (status == 'Aktif' || status == 'Tamamlanan');
-        // Silme: gerçek bir doküman varsa yalnız canAssignRole. saveTask() her kaydında
-        // hedef olmayan koleksiyona da eşlik eden bir delete gönderir (atomik batch); o
-        // doküman orada hiç var olmamışsa (resource == null) bu zararsız bir no-op'tur ve
-        // canAssignRole olmayan bir atanan (worker) için de engellenmemelidir.
-        allow delete: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
-          && (canAssignRole(myRole()) || resource == null);
-        allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan') && (
-          canAssignRole(myRole())
-          ||
-          (
-            (myEmail() in resource.data.get('activeAssigneeEmails', []))
-            ||
-            (resource.data.get('activeAssigneeEmails', []).size() == 0
-              && resource.data.get('assigneeEmail', '') == myEmail())
-          )
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                 'status', 'note', 'currentValue', 'assignees', 'startedAt',
-                 'evidencePhotoUrl', 'resolvedByName', 'resolvedByEmail', 'resolvedAt',
-                 'blockedReason', 'completedAt', 'revisionNote'
-               ])
-        );
-      }
+          // Görev dokümanları (Aktif ve Tamamlanan, aynı kural):
+          //  - Oluşturma/silme: yalnız canAssignRole (Yönetici/Mühendis/Formen/Müdür) —
+          //    uygulamanın kendi "Görev Ver" ve silme butonlarıyla aynı yetki seviyesi.
+          //  - Güncelleme: canAssignRole HER ALANI değiştirebilir; görevin kendi ATANANI
+          //    (assigneeEmail kendi e-postasıysa) yalnız şu alanları değiştirebilir: status,
+          //    note, currentValue, assignees, startedAt, evidencePhotoUrl, resolvedByName,
+          //    resolvedByEmail, resolvedAt, blockedReason, completedAt.
+          match /{status}/{taskId} {
+            allow read: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
+            allow create: if signedIn() && memberOf(wsId) && canAssignRole(myRole())
+              && (status == 'Aktif' || status == 'Tamamlanan');
+            // Silme: gerçek bir doküman varsa yalnız canAssignRole. saveTask() her kaydında
+            // hedef olmayan koleksiyona da eşlik eden bir delete gönderir (atomik batch); o
+            // doküman orada hiç var olmamışsa (resource == null) bu zararsız bir no-op'tur ve
+            // canAssignRole olmayan bir atanan (worker) için de engellenmemelidir.
+            allow delete: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
+              && (canAssignRole(myRole()) || resource == null);
+            allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan') && (
+              canAssignRole(myRole())
+              ||
+              (
+                (myEmail() in resource.data.get('activeAssigneeEmails', []))
+                ||
+                (resource.data.get('activeAssigneeEmails', []).size() == 0
+                  && resource.data.get('assigneeEmail', '') == myEmail())
+              )
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                     'status', 'note', 'currentValue', 'assignees', 'startedAt',
+                     'evidencePhotoUrl', 'resolvedByName', 'resolvedByEmail', 'resolvedAt',
+                     'blockedReason', 'completedAt', 'revisionNote'
+                   ])
+            );
+          }
 
-      // Görev konuşması (Aktif|Tamamlanan/{taskId}/Mesajlar/{msgId}): onaylı üye herkes
-      // okuyup mesaj yazabilir/silebilir (tamamlanan görev konuşmasını temizleme dahil —
-      // uygulama tarafında bu zaten yalnız yönetici/mühendise gösteriliyor).
-      match /GörevKategorileri/{catId}/{status}/{taskId}/Mesajlar/{msgId} {
-        allow read, write: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
+          // Görev konuşması (Aktif|Tamamlanan/{taskId}/Mesajlar/{msgId}): onaylı üye herkes
+          // okuyup mesaj yazabilir/silebilir (tamamlanan görev konuşmasını temizleme dahil —
+          // uygulama tarafında bu zaten yalnız yönetici/mühendise gösteriliyor).
+          match /{status}/{taskId}/Mesajlar/{msgId} {
+            allow read, write: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
+          }
+        }
       }
     }
   }

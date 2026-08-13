@@ -20,11 +20,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.astrag.mobile.web.domain.model.Task
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.Workspace
 import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.navigation.Localization
+
+/** Bu kişiye ait, henüz tamamlanmamış aktif görevler (tekli veya çoklu atama, eski/yeni alan uyumlu). */
+private fun activeTasksOf(tasks: List<Task>, email: String): List<Task> = tasks.filter { t ->
+    t.status != "completed" &&
+        (t.assignees.any { it.isActive && it.email.equals(email, ignoreCase = true) } ||
+            (t.assignees.none { it.isActive } && t.assigneeEmail.equals(email, ignoreCase = true)))
+}
 
 private fun rank(role: String): Int = when (role) {
     "boss" -> 6; "manager" -> 5; "hr" -> 4; "engineer" -> 3; "foreman" -> 2; "worker" -> 1; else -> 0
@@ -51,8 +59,9 @@ fun WorkersScreen(
     user: User,
     allUsers: List<User>,
     workspaces: List<Workspace>,
+    tasks: List<Task> = emptyList(),
     lang: String,
-    onRemoveUserFromAllWorkspaces: (User) -> Unit
+    onRemoveUserFromAllWorkspaces: (User, String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
 
@@ -172,30 +181,51 @@ fun WorkersScreen(
                         p.workspaceIds.split(",").filter { scopeWsIds.contains(it) }.mapNotNull { wsName[it] }
                     }
                     var showDeleteConfirm by remember { mutableStateOf(false) }
+                    var deleteReason by remember { mutableStateOf("") }
                     val canDelete = rank(p.role) < viewerRank
+                    val activeTasks = remember(tasks, p.email) { activeTasksOf(tasks, p.email) }
 
                     if (showDeleteConfirm) {
                         AlertDialog(
-                            onDismissRequest = { showDeleteConfirm = false },
+                            onDismissRequest = { showDeleteConfirm = false; deleteReason = "" },
                             title = { Text(Localization.t("Kullanıcıyı Sil", lang), fontWeight = FontWeight.Bold) },
                             text = {
-                                Text(
-                                    "${p.name} ${p.surname} ${Localization.t("adlı kullanıcının kaydı TÜM ŞANTİYELERDEN ve sistemden tamamen silinecek. Bu işlem geri alınamaz. Emin misiniz?", lang)}"
-                                )
+                                Column {
+                                    Text(
+                                        "${p.name} ${p.surname} ${Localization.t("adlı kullanıcının kaydı TÜM ŞANTİYELERDEN ve sistemden tamamen silinecek. Bu işlem geri alınamaz. Emin misiniz?", lang)}"
+                                    )
+                                    if (activeTasks.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "⚠️ ${p.name} ${Localization.t("üzerinde", lang)} ${activeTasks.size} ${Localization.t("aktif görev var — silinince bu görevlerle bağlantısı kesilecek ve görevler atanmamış duruma düşecek.", lang)}",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    OutlinedTextField(
+                                        value = deleteReason,
+                                        onValueChange = { deleteReason = it },
+                                        label = { Text(Localization.t("Silinme Nedeni (opsiyonel)", lang)) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        minLines = 2
+                                    )
+                                }
                             },
                             confirmButton = {
                                 Button(
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                                     onClick = {
                                         showDeleteConfirm = false
-                                        onRemoveUserFromAllWorkspaces(p)
+                                        onRemoveUserFromAllWorkspaces(p, deleteReason.trim())
+                                        deleteReason = ""
                                     }
                                 ) {
                                     Text(Localization.t("Sil", lang))
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showDeleteConfirm = false }) {
+                                TextButton(onClick = { showDeleteConfirm = false; deleteReason = "" }) {
                                     Text(Localization.t("İptal", lang))
                                 }
                             }

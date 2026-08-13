@@ -82,6 +82,7 @@ fun WorkspacesScreen(
     onDeleteWorkspace: (String) -> Unit,
     onAddUserToWorkspace: (User, String, String, String) -> Unit, // (user, workspaceId, role, note)
     onRemoveUserFromWorkspace: (User, String, String) -> Unit, // (user, workspaceId, reason)
+    getRemovalReason: (String, (String?) -> Unit) -> Unit = { _, onResult -> onResult(null) },
     onApproveUser: (User, String) -> Unit, // (user, role)
     onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> } // (id, name, inviteCode)
 ) {
@@ -102,6 +103,7 @@ fun WorkspacesScreen(
             onBack = { viewModel.selectWorkspaceForDetail(null) },
             onAddUserToWorkspace = onAddUserToWorkspace,
             onRemoveUserFromWorkspace = onRemoveUserFromWorkspace,
+            getRemovalReason = getRemovalReason,
             onApproveUser = onApproveUser,
             onUpdateWorkspace = onUpdateWorkspace
         )
@@ -353,18 +355,13 @@ private fun WorkspacesList(
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    // Davet kodu yalnız CARİ KULLANICININ yetkili olduğu şantiyeler için
-                                    // dolu gelir (bkz. App.kt inviteCodesByWorkspaceId) — boşsa hiç
-                                    // gösterme (aksi halde herkese "Davet Kodu: " boş etiketi görünür).
-                                    if (ws.inviteCode.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = "${Localization.t("Davet Kodu", lang)}: ${ws.inviteCode}",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "${Localization.t("Davet Kodu", lang)}: ${ws.inviteCode}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = "${Localization.t("Çalışan Sayısı", lang)}: $workerCount",
@@ -427,6 +424,7 @@ private fun WorkspaceDetailCatalog(
     onBack: () -> Unit,
     onAddUserToWorkspace: (User, String, String, String) -> Unit,
     onRemoveUserFromWorkspace: (User, String, String) -> Unit,
+    getRemovalReason: (String, (String?) -> Unit) -> Unit = { _, onResult -> onResult(null) },
     onApproveUser: (User, String) -> Unit,
     onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
@@ -675,6 +673,7 @@ private fun WorkspaceDetailCatalog(
                         currentUser = user,
                         workspaceId = workspace.id,
                         lang = lang,
+                        getRemovalReason = getRemovalReason,
                         onApprove = onApproveUser,
                         onRemove = { u, reason -> onRemoveUserFromWorkspace(u, workspace.id, reason) }
                     )
@@ -710,6 +709,7 @@ private fun PersonCard(
     currentUser: User,
     workspaceId: String,
     lang: String,
+    getRemovalReason: (String, (String?) -> Unit) -> Unit = { _, onResult -> onResult(null) },
     onApprove: (User, String) -> Unit,
     onRemove: (User, String) -> Unit
 ) {
@@ -862,6 +862,38 @@ private fun PersonCard(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "${Localization.t("Sebep", lang)}: $banReason",
+                            fontSize = 12.sp,
+                            color = Color(0xFFC62828)
+                        )
+                    }
+                }
+            }
+
+            // Bu kişi daha önce Çalışanlardan TAMAMEN silinmiş miydi? (bkz. WorkersScreen'deki
+            // "Kullanıcıyı Sil" — hesap izi kalmadığı için gerekçe ayrı bir koleksiyondan okunur.)
+            var fullRemovalReason by remember(person.email) { mutableStateOf<String?>(null) }
+            LaunchedEffect(person.email) {
+                getRemovalReason(person.email) { fullRemovalReason = it }
+            }
+            if (isPending && fullRemovalReason != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFFFEBEE), RoundedCornerShape(8.dp))
+                        .border(1.dp, Color(0xFFEF5350), RoundedCornerShape(8.dp))
+                        .padding(10.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "⚠️ ${Localization.t("Bu kişi daha önce Çalışanlardan tamamen silindi", lang)}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFC62828)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "${Localization.t("Sebep", lang)}: $fullRemovalReason",
                             fontSize = 12.sp,
                             color = Color(0xFFC62828)
                         )

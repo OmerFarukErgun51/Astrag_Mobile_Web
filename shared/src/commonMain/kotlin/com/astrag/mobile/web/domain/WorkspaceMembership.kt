@@ -58,3 +58,16 @@ fun applyWorkspaceBan(user: User, workspaceId: String, reason: String): User =
 
 /** Kullanıcının belirli bir şantiyeden daha önce atılıp atılmadığını ve varsa sebebini döner. */
 fun banReasonFor(user: User, workspaceId: String): String? = user.bannedWorkspaces[workspaceId]
+
+/**
+ * Kullanıcının aktif şantiyesine EN SON onaylandığı an (epoch ms) — bundan ÖNCEKİ verileri
+ * (izin, fiş, görev, canlı akış) kendi görünümünden gizlemek için kullanılır. Bir çalışan
+ * şantiyeden atılıp tekrar katılınca bu değer YENİLENİR; böylece atılmadan önceki geçmişi
+ * kendi ekranında görmez, ama diğer yetkililer (kendi eski katılım tarihleri daha eski
+ * olduğu için) o veriyi görmeye devam eder. Müdür için her zaman 0 (kısıtlama yok); kayıt
+ * yoksa (eski üyeler, ilk kurucu) da 0 kabul edilir.
+ */
+fun workspaceJoinCutoff(user: User?): Long {
+    if (user == null || user.role == "boss") return 0L
+    return user.workspaceJoinedAt[user.workspaceId] ?: 0L
+}

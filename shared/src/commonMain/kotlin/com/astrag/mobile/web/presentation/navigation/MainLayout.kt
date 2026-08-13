@@ -76,7 +76,10 @@ fun MainLayout(
     onPayReceipt: (Receipt) -> Unit,
     onAddUserToWorkspace: (User, String, String, String) -> Unit,
     onRemoveUserFromWorkspace: (User, String, String) -> Unit,
-    onRemoveUserFromAllWorkspaces: (User) -> Unit,
+    onRemoveUserFromAllWorkspaces: (User, String) -> Unit,
+    // Bir e-postanın daha önce Çalışanlardan TAMAMEN silinip silinmediğini ve gerekçesini okur
+    // (bkz. UsersRepository.getRemovalReason) — onay bekleyen bir başvuruda gösterilir.
+    getRemovalReason: (String, (String?) -> Unit) -> Unit,
     onApproveUser: (User, String) -> Unit,
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
@@ -444,6 +447,7 @@ fun MainLayout(
                                         allUsers = registeredUsers,
                                         onAddUserToWorkspace = onAddUserToWorkspace,
                                         onRemoveUserFromWorkspace = onRemoveUserFromWorkspace,
+                                        getRemovalReason = getRemovalReason,
                                         onApproveUser = onApproveUser,
                                         onCreateWorkspace = onCreateWorkspace,
                                         onDeleteWorkspace = onDeleteWorkspace,
@@ -453,6 +457,7 @@ fun MainLayout(
                                         user = currentUser,
                                         allUsers = registeredUsers,
                                         workspaces = workspaces,
+                                        tasks = tasks,
                                         lang = lang,
                                         onRemoveUserFromAllWorkspaces = onRemoveUserFromAllWorkspaces
                                     )

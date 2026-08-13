@@ -36,8 +36,13 @@ class UsersRepository(
     val removeUserFromWorkspace: (email: String, workspaceId: String, reason: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Çalışanlar ekranından TAM SİLME: kullanıcıyı üye olduğu TÜM şantiyelerin alt-koleksiyon
     // kayıtlarından çıkarır VE global /Kullanıcılar/{email} kaydını tamamen siler. Hesap izi kalmaz;
-    // kişi tekrar girmek isterse sıfırdan kayıt olup davet koduyla onay bekler.
-    val removeUserFromAllWorkspaces: (email: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // kişi tekrar girmek isterse sıfırdan kayıt olup davet koduyla onay bekler. reason doluysa,
+    // silme gerekçesi ayrı bir kayıtta (bkz. getRemovalReason) saklanır — kişi tekrar başvurup
+    // bir şantiyeye onaya düşünce, onaylayacak yetkili neden tamamen silindiğini görebilsin diye.
+    val removeUserFromAllWorkspaces: (email: String, reason: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Bir e-postanın daha önce Çalışanlardan TAMAMEN silinip silinmediğini ve varsa gerekçesini okur.
+    // Hiç silinmemişse veya okunamazsa null döner.
+    val getRemovalReason: (email: String, onResult: (String?) -> Unit) -> Unit,
     // Buluttan ANLIK kontrol: sistemde en az bir "boss" (Müdür) var mı? Kurucu (founder) kararı
     // bellekteki (bayat olabilen) listeye değil, buna göre verilir → "herkes yönetici oluyor" biter.
     // Okuma başarısızsa güvenli taraf: true (var say) → kimse otomatik Müdür olmaz.
