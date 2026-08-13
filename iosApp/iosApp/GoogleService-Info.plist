@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>364606190020-090c3jbe9mav8teo8ukl2truce2unkbr.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.364606190020-090c3jbe9mav8teo8ukl2truce2unkbr</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>364606190020-3jbitbq7i1sb87dvnq6ajb7aag90ak96.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyANpCN-Sm_LQhFeUuC_E2gJG6dzHKEULqA</string>
+	<key>GCM_SENDER_ID</key>
+	<string>364606190020</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.astrag.mobile.web.AstragUygulama</string>
+	<key>PROJECT_ID</key>
+	<string>astrag-4768a</string>
+	<key>STORAGE_BUCKET</key>
+	<string>astrag-4768a.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:364606190020:ios:34a29227258cd09acbb491</string>
+</dict>
+</plist>

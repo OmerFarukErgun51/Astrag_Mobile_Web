@@ -1,0 +1,149 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package com.astrag.mobile.web.presentation.receipts
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.astrag.mobile.web.presentation.dashboard.components.currentDate
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.NSDate
+import platform.Foundation.NSDocumentDirectory
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.NSUserDomainMask
+import platform.Foundation.NSFileManager
+import platform.Foundation.timeIntervalSince1970
+import platform.UIKit.*
+import platform.Vision.VNImageRequestHandler
+import platform.Vision.VNRecognizeTextRequest
+import platform.Vision.VNRecognizedText
+import platform.Vision.VNRecognizedTextObservation
+import platform.darwin.NSObject
+
+private fun getDocumentsDirectory(): String? {
+    val paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true)
+    return paths.firstOrNull() as? String
+}
+
+private fun saveImageToDisk(image: UIImage, prefix: String): String? {
+    val documentsDir = getDocumentsDirectory() ?: return null
+    val imageData = UIImageJPEGRepresentation(image, 0.8) ?: return null
+    val timeStamp = NSDate().timeIntervalSince1970.toLong()
+    val fileName = "${prefix}_$timeStamp.jpg"
+    val filePath = "$documentsDir/$fileName"
+    val fileManager = NSFileManager.defaultManager
+    return if (fileManager.createFileAtPath(filePath, imageData, null)) filePath else null
+}
+
+private fun presentViewController(viewController: UIViewController) {
+    val root = UIApplication.sharedApplication.keyWindow?.rootViewController
+        ?: UIApplication.sharedApplication.windows.firstOrNull()?.let { (it as? UIWindow)?.rootViewController }
+    
+    var topController = root
+    while (topController?.presentedViewController != null) {
+        topController = topController.presentedViewController
+    }
+    topController?.presentViewController(viewController, animated = true, completion = null)
+}
+
+private class ImagePickerDelegate(
+    private val onImageSelected: (UIImage?) -> Unit
+) : NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
+    
+    override fun imagePickerController(
+        picker: UIImagePickerController,
+        didFinishPickingMediaWithInfo: Map<Any?, *>
+    ) {
+        val image = didFinishPickingMediaWithInfo[UIImagePickerControllerOriginalImage] as? UIImage
+        onImageSelected(image)
+        picker.dismissViewControllerAnimated(true, completion = null)
+    }
+
+    override fun imagePickerControllerDidCancel(picker: UIImagePickerController) {
+        onImageSelected(null)
+        picker.dismissViewControllerAnimated(true, completion = null)
+    }
+}
+
+@Composable
+actual fun rememberReceiptScanner(
+    onResult: (ReceiptOcrResult?) -> Unit
+): () -> Unit {
+    val delegate = remember {
+        ImagePickerDelegate { image ->
+            if (image == null) {
+                onResult(null)
+                return@ImagePickerDelegate
+            }
+            
+            val savedPath = saveImageToDisk(image, "receipt")
+            val cgImage = image.CGImage
+            if (cgImage == null) {
+                onResult(ReceiptOcrResult(vendor = null, date = null, amount = null, rawText = "", imagePath = savedPath))
+                return@ImagePickerDelegate
+            }
+            
+            val request = VNRecognizeTextRequest { request, error ->
+                if (error != null) {
+                    onResult(ReceiptOcrResult(vendor = null, date = null, amount = null, rawText = "", imagePath = savedPath))
+                    return@VNRecognizeTextRequest
+                }
+                
+                val results = request?.results as? List<VNRecognizedTextObservation>
+                val recognizedText = results?.mapNotNull { observation ->
+                    val candidate = observation.topCandidates(1u).firstOrNull() as? VNRecognizedText
+                    candidate?.string
+                }?.joinToString("\n") ?: ""
+                
+                val ocrResult = parseReceiptText(recognizedText, currentDate().first)
+                onResult(ocrResult.copy(imagePath = savedPath))
+            }
+            
+            try {
+                val handler = VNImageRequestHandler(cGImage = cgImage, options = emptyMap<Any?, Any?>())
+                handler.performRequests(listOf(request), error = null)
+            } catch (e: Exception) {
+                onResult(ReceiptOcrResult(vendor = null, date = null, amount = null, rawText = "", imagePath = savedPath))
+            }
+        }
+    }
+    
+    return {
+        val picker = UIImagePickerController().apply {
+            this.delegate = delegate
+            this.sourceType = if (UIImagePickerController.isSourceTypeAvailable(UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera)) {
+                UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
+            } else {
+                UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypePhotoLibrary
+            }
+        }
+        presentViewController(picker)
+    }
+}
+
+@Composable
+actual fun rememberCameraLauncher(
+    onResult: (String?) -> Unit
+): () -> Unit {
+    val delegate = remember {
+        ImagePickerDelegate { image ->
+            if (image == null) {
+                onResult(null)
+                return@ImagePickerDelegate
+            }
+            val savedPath = saveImageToDisk(image, "photo")
+            onResult(savedPath)
+        }
+    }
+    
+    return {
+        val picker = UIImagePickerController().apply {
+            this.delegate = delegate
+            this.sourceType = if (UIImagePickerController.isSourceTypeAvailable(UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera)) {
+                UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
+            } else {
+                UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypePhotoLibrary
+            }
+        }
+        presentViewController(picker)
+    }
+}
