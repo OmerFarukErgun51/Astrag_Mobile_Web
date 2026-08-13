@@ -118,8 +118,14 @@ fun DashboardScreen(
         if (canManageWorkers(user.role)) {
             Spacer(modifier = Modifier.height(16.dp))
             val feedEvents = activityEvents.filter { ev ->
-                // Özel olay (targetEmail dolu) YALNIZ hedefe görünür (ör. Müdür'ün yönetici ataması).
-                val visibleToMe = ev.targetEmail.isBlank() || ev.targetEmail.equals(user.email, ignoreCase = true)
+                // Özel olay (targetEmail dolu) YALNIZ hedefe görünür (ör. Müdür'ün yönetici ataması,
+                // ya da "worker_removed_by_other" — asıl onaylayana giden çakışan yetki bildirimi).
+                // İSTİSNA: "worker_approved"da targetEmail YALNIZ join-cutoff hesaplaması için
+                // dolduruluyor (bkz. App.kt targetEmail = person.email yorumu) — bu olay hem yeni
+                // katılan kişiye ÖZEL bir bildirim, hem de yöneticiler için GENEL bir akış kaydı
+                // olmalı; targetEmail'in varlığı onu diğerlerinden gizlememeli.
+                val visibleToMe = ev.kind == "worker_approved" ||
+                    ev.targetEmail.isBlank() || ev.targetEmail.equals(user.email, ignoreCase = true)
                 // Kişi kendi yaptığı olayı kendi akışında görmez.
                 val notMyOwnAction = !(ev.actorEmail.isNotBlank() && ev.actorEmail.equals(user.email, ignoreCase = true))
                 visibleToMe && notMyOwnAction
