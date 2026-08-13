@@ -10,7 +10,10 @@ class WorkspaceRepository(
     val observeWorkspaces: (onUpdate: (List<Workspace>) -> Unit) -> Unit,
     val deleteWorkspace: (id: String, name: String, onDone: (Boolean, String) -> Unit) -> Unit,
     // Şantiye adı ve/veya davet kodunu günceller. Storage klasörü de yeni isimle taşınır.
-    val updateWorkspace: (id: String, name: String, inviteCode: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    val updateWorkspace: (id: String, name: String, inviteCode: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Bir şantiyenin GÜNCEL davet kodunu okur (Gizli/kod alt dokümanından — bkz. firestore.rules,
+    // yalnız boss/manager okuyabilir). Yetkisiz/okunamayan durumda "" döner.
+    val getInviteCode: (workspaceId: String, onResult: (String) -> Unit) -> Unit
 )
 
 @Composable

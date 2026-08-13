@@ -92,6 +92,10 @@ fun App() {
     var activityCounter by remember { mutableStateOf(0) }
     var currentWorkspace by remember { mutableStateOf<Workspace?>(null) }
     var workspaces by remember { mutableStateOf<List<Workspace>>(emptyList()) }
+    // wsId -> gerçek davet kodu. Yalnız CARİ KULLANICININ yetkili olduğu (boss ya da onaylı üyesi
+    // olduğu) şantiyeler için doldurulur — bkz. WorkspacesScreen'in davet kodunu yalnız bu haritada
+    // karşılığı varsa (boş değilse) göstermesi.
+    var inviteCodesByWorkspaceId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     var leaveRequests by remember { mutableStateOf<List<LeaveRequest>>(emptyList()) }
     var receipts by remember { mutableStateOf<List<Receipt>>(emptyList()) }
@@ -116,6 +120,20 @@ fun App() {
     LaunchedEffect(refreshTrigger) {
         usersRepo.observeGlobalUsers { registeredUsers = it; usersLoaded = true }
         workspaceRepo.observeWorkspaces { workspaces = it }
+    }
+
+    // Yetkili olunan şantiyelerin GERÇEK davet kodunu ayrıca çeker (bkz. WorkspaceRepository.
+    // getInviteCode — ana Şantiyeler dokümanında artık kod YOK, kısıtlı bir alt dokümanda).
+    LaunchedEffect(workspaces, currentUser?.email, currentUser?.role) {
+        val cu = currentUser ?: return@LaunchedEffect
+        workspaces.forEach { ws ->
+            val authorized = cu.role == "boss" || cu.approvedWorkspaceIds.split(",").contains(ws.id)
+            if (authorized) {
+                workspaceRepo.getInviteCode(ws.id) { code ->
+                    inviteCodesByWorkspaceId = inviteCodesByWorkspaceId + (ws.id to code)
+                }
+            }
+        }
     }
 
     // Aktif şantiyeye göre veriler: üyeler, izinler, canlı akış, şantiye bilgisi, görevler.
@@ -367,6 +385,7 @@ fun App() {
                                 createdWorkspaceName = ws.name
                                 createdWorkspaceCode = ws.inviteCode
                                 currentWorkspace = ws
+                                inviteCodesByWorkspaceId = inviteCodesByWorkspaceId + (ws.id to ws.inviteCode)
                             }
                         }
                     },
@@ -656,11 +675,15 @@ fun App() {
 
                 val unreadCount = remember(myNotifications) { myNotifications.count { !it.read } }
 
+                val workspacesWithInviteCodes = remember(workspaces, inviteCodesByWorkspaceId) {
+                    workspaces.map { it.copy(inviteCode = inviteCodesByWorkspaceId[it.id] ?: "") }
+                }
                 com.astrag.mobile.web.presentation.navigation.MainLayout(
                     currentUser = currentUser!!,
                     lang = currentLanguage,
-                    workspaces = workspaces,
+                    workspaces = workspacesWithInviteCodes,
                     registeredUsers = registeredUsers,
+                    tasks = tasks,
                     leaveRequestsFiltered = leaveRequestsFiltered,
                     receiptsFiltered = receiptsFiltered,
                     receiptErrors = receiptsRepo.receiptErrors,
@@ -853,6 +876,7 @@ fun App() {
                     onDeleteWorkspace = { id ->
                         workspaceRepo.deleteWorkspace(id, workspaces.firstOrNull { it.id == id }?.name ?: id) { ok, _ ->
                             if (ok) {
+                                inviteCodesByWorkspaceId = inviteCodesByWorkspaceId - id
                                 // Şantiye tamamen siliniyor; olayı YAZACAK geçerli bir akış (kendi akışı
                                 // artık yok) kalmıyor. Aktif şantiyenin akışına yazmak yanlış olurdu
                                 // (o şantiyenin üyelerini ilgilendirmeyen, alakasız bir bildirim) —
@@ -869,6 +893,7 @@ fun App() {
                                 // Firestore doküman ID'si asla değişmez; currentUser.workspaceId'ye
                                 // dokunulmaz. Yalnız görünen ad/davet kodu güncellenir.
                                 currentWorkspace = currentWorkspace?.let { applyWorkspaceRename(it, id, name, inviteCode) }
+                                inviteCodesByWorkspaceId = inviteCodesByWorkspaceId + (id to inviteCode.trim())
                                 // workspaceIdOverride = id: yeniden adlandırılan şantiye, yöneticinin
                                 // O ANDA aktif olduğu şantiye olmayabilir (Şantiyeler ekranından başka
                                 // bir şantiyeyi düzenliyor olabilir) — olay HER ZAMAN düzenlenen şantiyenin

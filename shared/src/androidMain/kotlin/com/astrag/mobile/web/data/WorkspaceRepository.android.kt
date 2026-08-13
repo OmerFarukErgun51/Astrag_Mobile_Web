@@ -12,6 +12,10 @@ import java.util.concurrent.atomic.AtomicInteger
 
 private const val WORKSPACES = "Şantiyeler"
 private const val AD_INDEKSI = "ŞantiyeAdIndeksi"
+private const val KOD_INDEKSI = "ŞantiyeKodları"
+private const val GIZLI = "Gizli"
+private const val KOD_DOC = "kod"
+private const val KOD_ALANI = "code"
 
 private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
     if (!doc.exists()) return null
@@ -24,7 +28,6 @@ private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
     return Workspace(
         id = doc.getString("id") ?: doc.id,  // 'id' alanı sabit kalır, path değişmez
         name = doc.getString("name") ?: "",
-        inviteCode = doc.getString("inviteCode") ?: "",
         creatorEmail = doc.getString("creatorEmail") ?: "",
         createdAt = createdAtMillis,
         isMigrating = doc.getBoolean("isMigrating") ?: false
@@ -57,7 +60,6 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                 val data = hashMapOf(
                     "id" to docId,
                     "name" to displayName,
-                    "inviteCode" to inviteCode,
                     "creatorEmail" to creatorEmail,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
@@ -65,7 +67,11 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     .set(data)
                     .addOnSuccessListener {
                         writeNameIndex(db, displayName, docId) {
-                            onDone(Workspace(docId, displayName, inviteCode, creatorEmail, System.currentTimeMillis()), null)
+                            writeInviteCode(db, docId, inviteCode) {
+                                writeInviteCodeIndex(db, inviteCode, docId) {
+                                    onDone(Workspace(docId, displayName, inviteCode, creatorEmail, System.currentTimeMillis()), null)
+                                }
+                            }
                         }
                     }
                     .addOnFailureListener { e ->
@@ -73,16 +79,17 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     }
             },
             getWorkspaceByInviteCode = { code, onResult ->
-                db.collection(WORKSPACES)
-                    .whereEqualTo("inviteCode", code.trim().uppercase())
-                    .get()
-                    .addOnSuccessListener { querySnapshot ->
-                        val doc = querySnapshot.documents.firstOrNull()
-                        if (doc != null) {
-                            onResult(docToWorkspace(doc), null)
-                        } else {
+                val normalizedCode = code.trim().uppercase()
+                db.collection(KOD_INDEKSI).document(normalizedCode).get()
+                    .addOnSuccessListener { indexDoc ->
+                        val workspaceId = indexDoc.getString("id")
+                        if (workspaceId.isNullOrBlank()) {
                             onResult(null, null)
+                            return@addOnSuccessListener
                         }
+                        db.collection(WORKSPACES).document(workspaceId).get()
+                            .addOnSuccessListener { wsDoc -> onResult(docToWorkspace(wsDoc), null) }
+                            .addOnFailureListener { e -> onResult(null, e.message) }
                     }
                     .addOnFailureListener { e ->
                         onResult(null, e.message)
@@ -113,13 +120,17 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
             deleteWorkspace = { id, name, onDone ->
                 // Storage klasörü isim tabanlı (Şantiyeler/{name}/), belge ID’si değil.
                 deleteWorkspaceStorage(name) {
-                    deleteWorkspaceFirestore(db, id) {
-                        clearWorkspaceReferencesFromAllUsers(db, id) {
-                            deleteNameIndex(db, name) {
-                                db.collection(WORKSPACES).document(id)
-                                    .delete()
-                                    .addOnSuccessListener { onDone(true, "") }
-                                    .addOnFailureListener { e -> onDone(false, e.message ?: "Bilinmeyen hata") }
+                    readInviteCode(db, id) { code ->
+                        deleteWorkspaceFirestore(db, id) {
+                            clearWorkspaceReferencesFromAllUsers(db, id) {
+                                deleteNameIndex(db, name) {
+                                    deleteInviteCodeIndex(db, code) {
+                                        db.collection(WORKSPACES).document(id)
+                                            .delete()
+                                            .addOnSuccessListener { onDone(true, "") }
+                                            .addOnFailureListener { e -> onDone(false, e.message ?: "Bilinmeyen hata") }
+                                    }
+                                }
                             }
                         }
                     }
@@ -127,38 +138,57 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
             },
             updateWorkspace = { id, name, inviteCode, onDone ->
                 val newName = name.trim()
+                val newCode = inviteCode.trim()
                 val wsRef = db.collection(WORKSPACES).document(id)
                 wsRef.get()
                     .addOnSuccessListener { doc ->
                         val oldStorageName = doc.getString("name")?.trim() ?: id
                         val migrateStorage = oldStorageName != newName
-                        val updateFields = mapOf("name" to newName, "inviteCode" to inviteCode.trim())
+                        val updateFields = mapOf("name" to newName)
+
+                        fun swapCodeThenFinish(onFinished: () -> Unit) {
+                            readInviteCode(db, id) { oldCode ->
+                                if (oldCode == newCode) { onFinished(); return@readInviteCode }
+                                writeInviteCode(db, id, newCode) {
+                                    writeInviteCodeIndex(db, newCode, id) {
+                                        deleteInviteCodeIndex(db, oldCode, onFinished)
+                                    }
+                                }
+                            }
+                        }
 
                         if (migrateStorage) {
                             wsRef.update("isMigrating", true).addOnCompleteListener {
                                 migrateStorageFolder(oldStorageName, newName, context) {
                                     writeNameIndex(db, newName, id) {
                                         deleteNameIndex(db, oldStorageName) {
-                                            wsRef.update(updateFields)
-                                                .addOnSuccessListener {
-                                                    clearMigratingFlag(wsRef)
-                                                    onDone(true, null)
-                                                }
-                                                .addOnFailureListener { e ->
-                                                    clearMigratingFlag(wsRef)
-                                                    onDone(false, e.message)
-                                                }
+                                            swapCodeThenFinish {
+                                                wsRef.update(updateFields)
+                                                    .addOnSuccessListener {
+                                                        clearMigratingFlag(wsRef)
+                                                        onDone(true, null)
+                                                    }
+                                                    .addOnFailureListener { e ->
+                                                        clearMigratingFlag(wsRef)
+                                                        onDone(false, e.message)
+                                                    }
+                                            }
                                         }
                                     }
                                 }
                             }
                         } else {
-                            wsRef.update(updateFields)
-                                .addOnSuccessListener { onDone(true, null) }
-                                .addOnFailureListener { e -> onDone(false, e.message) }
+                            swapCodeThenFinish {
+                                wsRef.update(updateFields)
+                                    .addOnSuccessListener { onDone(true, null) }
+                                    .addOnFailureListener { e -> onDone(false, e.message) }
+                            }
                         }
                     }
                     .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+            getInviteCode = { workspaceId, onResult ->
+                readInviteCode(db, workspaceId, onResult)
             }
         )
     }
@@ -185,6 +215,38 @@ private fun deleteNameIndex(db: FirebaseFirestore, name: String, onComplete: () 
     db.collection(AD_INDEKSI).document(name)
         .delete()
         .addOnCompleteListener { onComplete() }
+}
+
+/** Şantiyenin GÜNCEL davet kodunu, gerçek Firestore doküman ID'sine eşleyen indeks kaydını
+ *  yazar/günceller. "Davet koduyla katıl" akışı bunu bir get() ile (list DEĞİL) çözer. */
+private fun writeInviteCodeIndex(db: FirebaseFirestore, code: String, workspaceId: String, onComplete: () -> Unit) {
+    db.collection(KOD_INDEKSI).document(code)
+        .set(mapOf("id" to workspaceId))
+        .addOnCompleteListener { onComplete() }
+}
+
+/** Eski kod indeks kaydını siler (kod değişince veya şantiye silinince çağrılır). */
+private fun deleteInviteCodeIndex(db: FirebaseFirestore, code: String, onComplete: () -> Unit) {
+    if (code.isBlank()) { onComplete(); return }
+    db.collection(KOD_INDEKSI).document(code)
+        .delete()
+        .addOnCompleteListener { onComplete() }
+}
+
+/** Şantiyenin gerçek davet kodunu ana dokümanın DIŞINDA, kısıtlı bir alt dokümanda saklar
+ *  (bkz. firestore.rules: yalnız boss/manager okuyup yazabilir). */
+private fun writeInviteCode(db: FirebaseFirestore, workspaceId: String, code: String, onComplete: () -> Unit) {
+    db.collection(WORKSPACES).document(workspaceId).collection(GIZLI).document(KOD_DOC)
+        .set(mapOf(KOD_ALANI to code))
+        .addOnCompleteListener { onComplete() }
+}
+
+/** Şantiyenin güncel davet kodunu okur. Yetkisiz/okunamaz/hiç yazılmamışsa "" döner. */
+private fun readInviteCode(db: FirebaseFirestore, workspaceId: String, onResult: (String) -> Unit) {
+    db.collection(WORKSPACES).document(workspaceId).collection(GIZLI).document(KOD_DOC)
+        .get()
+        .addOnSuccessListener { doc -> onResult(doc.getString(KOD_ALANI) ?: "") }
+        .addOnFailureListener { onResult("") }
 }
 
 /** Şantiye isim değişince Storage klasörünü eski → yeni isime taşır ve eskiyi siler. */
@@ -360,7 +422,7 @@ private fun deleteWorkspaceFirestore(
     onComplete: () -> Unit
 ) {
     // 1) Düz koleksiyonlar
-    val flatCollections = listOf("ilerlemeler", "CanlıAkış", "İzinler", "Kullanıcılar")
+    val flatCollections = listOf("ilerlemeler", "CanlıAkış", "İzinler", "Kullanıcılar", "Gizli")
     // 2) GörevKategorileri (alt koleksiyonlu: Aktif, Tamamlanan)
     // 3) Fişler (alt koleksiyonlu: fuel/meal/transport/material > ay klasörleri)
 

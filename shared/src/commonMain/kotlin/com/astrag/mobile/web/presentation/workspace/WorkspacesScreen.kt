@@ -353,13 +353,18 @@ private fun WorkspacesList(
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "${Localization.t("Davet Kodu", lang)}: ${ws.inviteCode}",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    // Davet kodu yalnız CARİ KULLANICININ yetkili olduğu şantiyeler için
+                                    // dolu gelir (bkz. App.kt inviteCodesByWorkspaceId) — boşsa hiç
+                                    // gösterme (aksi halde herkese "Davet Kodu: " boş etiketi görünür).
+                                    if (ws.inviteCode.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "${Localization.t("Davet Kodu", lang)}: ${ws.inviteCode}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = "${Localization.t("Çalışan Sayısı", lang)}: $workerCount",
