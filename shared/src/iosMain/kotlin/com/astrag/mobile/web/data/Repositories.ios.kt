@@ -4,7 +4,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.*
 
-// Bellek içi (in-memory) veri deposu. iOS simülatöründe gerçekçi test yapabilmek için.
+// Swift tarafından geçilecek gerçek Firebase repository implementasyonlarını tutan küresel kayıt noktası
+object IosRepositoryRegistry {
+    var activityRepository: ActivityRepository? = null
+    var leavesRepository: LeavesRepository? = null
+    var receiptsRepository: ReceiptsRepository? = null
+    var tasksRepository: TasksRepository? = null
+    var usersRepository: UsersRepository? = null
+    var workspaceRepository: WorkspaceRepository? = null
+}
+
+// Bellek içi (in-memory) veri deposu. iOS simülatöründe gerçekçi test yapabilmek için fallback olarak kullanılır.
 private object IosDatabase {
     val workspaces = mutableListOf<Workspace>()
     val users = mutableListOf<User>()
@@ -12,16 +22,10 @@ private object IosDatabase {
     val receipts = mutableListOf<Receipt>()
     val activities = mutableListOf<ActivityEvent>()
     
-    // Kategori listesi: workspaceId -> List<TaskCategory>
     val categories = mutableMapOf<String, MutableList<TaskCategory>>()
-    
-    // Görev listesi: categoryId -> List<Task>
     val tasks = mutableMapOf<String, MutableList<Task>>()
-    
-    // Görev Mesajları: taskId -> List<ProgressUpdate>
     val progressUpdates = mutableMapOf<String, MutableList<ProgressUpdate>>()
 
-    // Aktif dinleyiciler
     val categoryListeners = mutableListOf<(String, (List<TaskCategory>) -> Unit) -> Unit>()
     val taskListeners = mutableListOf<(String, String, (List<Task>) -> Unit) -> Unit>()
     val allTasksListeners = mutableListOf<(String, (List<Task>) -> Unit) -> Unit>()
@@ -31,16 +35,11 @@ private object IosDatabase {
     val receiptMonthListeners = mutableListOf<(String, String, (List<Receipt>) -> Unit) -> Unit>()
     val pendingReceiptListeners = mutableListOf<(String, (List<Receipt>) -> Unit) -> Unit>()
     val activityListeners = mutableListOf<(String, (List<ActivityEvent>) -> Unit) -> Unit>()
-
-    fun notifyCategories(workspaceId: String) {
-        val list = categories[workspaceId] ?: mutableListOf()
-        // Dinleyicileri tetikle
-    }
 }
 
 @Composable
 actual fun rememberActivityRepository(): ActivityRepository = remember {
-    ActivityRepository(
+    IosRepositoryRegistry.activityRepository ?: ActivityRepository(
         logActivity = { workspaceId, event, onDone ->
             IosDatabase.activities.add(event)
             onDone(true, null)
@@ -54,7 +53,7 @@ actual fun rememberActivityRepository(): ActivityRepository = remember {
 
 @Composable
 actual fun rememberLeavesRepository(): LeavesRepository = remember {
-    LeavesRepository(
+    IosRepositoryRegistry.leavesRepository ?: LeavesRepository(
         saveLeave = { workspaceId, leave, onDone ->
             IosDatabase.leaves.removeAll { it.id == leave.id }
             IosDatabase.leaves.add(leave)
@@ -72,7 +71,7 @@ actual fun rememberLeavesRepository(): LeavesRepository = remember {
 
 @Composable
 actual fun rememberReceiptsRepository(): ReceiptsRepository = remember {
-    ReceiptsRepository(
+    IosRepositoryRegistry.receiptsRepository ?: ReceiptsRepository(
         saveReceipt = { workspaceId, workspaceName, receipt, onDone ->
             IosDatabase.receipts.removeAll { it.id == receipt.id }
             IosDatabase.receipts.add(receipt)
@@ -88,7 +87,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository = remember {
         payReceipt = { workspaceId, id, category, monthFolder, onDone ->
             val index = IosDatabase.receipts.indexOfFirst { it.id == id }
             if (index != -1) {
-                // Fişi ödendi olarak güncelle (amount veya durum değişikliği UI tarafından beklenir)
+                // Fişi ödendi olarak güncelle
             }
             onDone(true, null)
         },
@@ -104,7 +103,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository = remember {
 
 @Composable
 actual fun rememberTasksRepository(): TasksRepository = remember {
-    TasksRepository(
+    IosRepositoryRegistry.tasksRepository ?: TasksRepository(
         observeCategories = { workspaceId, onUpdate ->
             val list = IosDatabase.categories.getOrPut(workspaceId) { mutableListOf() }
             onUpdate(list)
@@ -203,7 +202,7 @@ actual fun rememberTasksRepository(): TasksRepository = remember {
 
 @Composable
 actual fun rememberUsersRepository(): UsersRepository = remember {
-    UsersRepository(
+    IosRepositoryRegistry.usersRepository ?: UsersRepository(
         saveUser = { user, onDone ->
             IosDatabase.users.removeAll { it.email.lowercase() == user.email.lowercase() }
             IosDatabase.users.add(user)
@@ -241,13 +240,12 @@ actual fun rememberUsersRepository(): UsersRepository = remember {
             if (user != null) {
                 onResult(user, null)
             } else {
-                // İlk girişte kolaylık olması için varsayılan bir "Müdür" hesabı oluşturalım
                 val defaultUser = User(
                     username = email.substringBefore("@"),
                     email = email,
                     name = "Mac",
                     surname = "Test",
-                    role = "boss",
+                    role = "foreman",
                     hireDate = "12.08.2026",
                     workspaceId = "test_shantiye",
                     workspaceStatus = "approved",
@@ -302,7 +300,7 @@ actual fun rememberUsersRepository(): UsersRepository = remember {
 
 @Composable
 actual fun rememberWorkspaceRepository(): WorkspaceRepository = remember {
-    WorkspaceRepository(
+    IosRepositoryRegistry.workspaceRepository ?: WorkspaceRepository(
         createWorkspace = { name, creatorEmail, onDone ->
             val id = "ws_${(100000..999999).random()}"
             val workspace = Workspace(id = id, name = name, inviteCode = "INV-${(1000..9999).random()}", creatorEmail = creatorEmail)
