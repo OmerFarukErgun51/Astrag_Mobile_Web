@@ -50,6 +50,8 @@ import com.astrag.mobile.web.data.rememberLocalStore
 import com.astrag.mobile.web.domain.model.Task
 import com.astrag.mobile.web.domain.model.TaskAssignee
 import com.astrag.mobile.web.domain.model.TaskCategory
+import com.astrag.mobile.web.domain.model.Project
+import com.astrag.mobile.web.domain.model.parseProjectCategory
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.ProgressUpdate
 import com.astrag.mobile.web.domain.roleLevel
@@ -129,12 +131,19 @@ fun TasksScreen(
 
     // ── State ────────────────────────────────────────────────────────────────
     var categories          by remember { mutableStateOf<List<TaskCategory>>(emptyList()) }
+    // Kategorilerden BAĞIMSIZ kalıcı proje kayıtları (bkz. Project.kt) — bir projenin son
+    // kategorisi silinse bile proje listede kaybolmasın diye.
+    var projectDocs          by remember { mutableStateOf<List<Project>>(emptyList()) }
+    // Seçili PROJE adı (kategori adının "/" öncesi kısmı — bkz. parseProjectCategory).
+    var selectedProject     by remember { mutableStateOf("") }
     var selectedCategoryId  by remember { mutableStateOf("all") }
     var tasks               by remember { mutableStateOf<List<Task>>(emptyList()) }
     var allTasks            by remember { mutableStateOf<List<Task>>(emptyList()) }
     var activeTab           by remember { mutableIntStateOf(0) } // 0=Aktif, 1=Tamamlanan
     var showCategoryDropdown by remember { mutableStateOf(false) }
+    var showProjectDropdown  by remember { mutableStateOf(false) }
 
+    var showAddProject      by remember { mutableStateOf(false) }
     var showAddCategory     by remember { mutableStateOf(false) }
     var showCreateTask      by remember { mutableStateOf(false) }
     var showNoCategoryWarning by remember { mutableStateOf(false) }
@@ -146,8 +155,16 @@ fun TasksScreen(
     var categoryToDelete    by remember { mutableStateOf<TaskCategory?>(null) }
     var categoryToRename    by remember { mutableStateOf<TaskCategory?>(null) }
     var catContextMenuId    by remember { mutableStateOf<String?>(null) } // hangi kat için ⋮ menüsü açık
+    // Proje yönetimi (proje adının kendisi — gerçek bir doküman değil, kategorilerin ortak öneki)
+    var projectToDelete     by remember { mutableStateOf<String?>(null) }
+    var projectToRename     by remember { mutableStateOf<String?>(null) }
+    var projContextMenuName by remember { mutableStateOf<String?>(null) } // hangi proje için ⋮ menüsü açık
 
     val canAssign = user.role == "manager" || user.role == "engineer" || user.role == "foreman"
+    // Proje/kategori OLUŞTURMA-DÜZENLEME-SİLME yetkisi canAssign'dan (görev verme yetkisi) AYRI:
+    // Formen görev verebilir ama proje/kategori ekleyemez/silemez/adlandıramaz — yalnız üst
+    // rütbelilerin oluşturduğu projeler/kategoriler arasında gezinir (bkz. kullanıcı isteği).
+    val canManageProjects = user.role == "manager" || user.role == "engineer"
     val canExport = user.role == "manager" || user.role == "engineer"
 
     // ── Eksporter ─────────────────────────────────────────────────────────────
@@ -162,7 +179,11 @@ fun TasksScreen(
         snackMessage = null
     }
 
-    // ── Kategori dinleyicisi ──────────────────────────────────────────────────
+    DisposableEffect(workspaceId, refreshKey) {
+        val dispose = repo.observeProjects(workspaceId) { projs -> projectDocs = projs }
+        onDispose { dispose() }
+    }
+
     DisposableEffect(workspaceId, refreshKey) {
         val dispose = repo.observeCategories(workspaceId) { cats: List<TaskCategory> ->
             categories = cats
@@ -174,13 +195,16 @@ fun TasksScreen(
                     repo.renameCategory(workspaceId, cat.id, cat.name) { _, _ -> }
                 }
             }
-
-            // İlk yüklemede seçili kategori yoksa ilkini otomatik seç
-            if (selectedCategoryId == "all" && cats.isNotEmpty()) {
-                selectedCategoryId = cats.first().id
-            }
         }
         onDispose { dispose() }
+    }
+
+    // Proje seçimi değişince, o projeye ait OLMAYAN seçili kategoriyi "Tümü"ne sıfırla.
+    LaunchedEffect(selectedProject, categories) {
+        val inProject = categories.filter { parseProjectCategory(it.name).first == selectedProject }
+        if (selectedCategoryId != "all" && inProject.none { it.id == selectedCategoryId }) {
+            selectedCategoryId = "all"
+        }
     }
 
     // ── Seçili kategorinin görev dinleyicisi ──────────────────────────────────
@@ -214,10 +238,49 @@ fun TasksScreen(
         }
     }
 
+    // Şantiyedeki tüm proje adları: kalıcı proje kayıtları ∪ kategori adlarından türetilenler
+    // (bir proje henüz kategorisiz de olabilir, ya da kategorisi varken proje kaydı hiç
+    // oluşmamış eski/legacy bir proje olabilir — ikisi birden dikkate alınır).
+    val projects = remember(projectDocs, categories) {
+        (projectDocs.map { it.name } + categories.map { parseProjectCategory(it.name).first }).distinct().sorted()
+    }
+
+    // Seçili proje artık listede yoksa (silindi/hiç seçilmediyse) ilk projeyi otomatik seç.
+    LaunchedEffect(projects) {
+        if (selectedProject.isBlank() || selectedProject !in projects) {
+            selectedProject = projects.firstOrNull() ?: ""
+        }
+    }
+
+    // Geriye dönük onarım: kategorilerden türetilen bir proje adının kalıcı Projeler kaydı
+    // YOKSA (eski/legacy proje, ya da henüz backfill olmamış) sessizce oluşturur — SADECE proje
+    // kaydı, kategori EKLEMEZ (bkz. addProject: "Genel" kategorisi otomatik açılmıyor). Bu sayede
+    // bir projenin SON kategorisi silinse bile proje artık listede kaybolmaz.
+    LaunchedEffect(categories, projectDocs) {
+        val existingProjectNames = projectDocs.map { it.name }.toSet()
+        val derivedNames = categories.map { parseProjectCategory(it.name).first }.distinct()
+        // "Genel Projeler" gerçek bir proje değil, "/" içermeyen kategorilerin ortak kovası —
+        // kalıcı kayıt verilmez; son legacy kategori de göçünce/silinince doğal olarak kaybolsun.
+        derivedNames.filter { it !in existingProjectNames && it != "Genel Projeler" }.forEach { name ->
+            repo.addProject(workspaceId, name) { _, _ -> }
+        }
+    }
+
+    // Seçili PROJEYE ait kategoriler — dropdown, "Görev Ver" ve "Kategori Ekle" bununla sınırlı.
+    val categoriesInProject = remember(categories, selectedProject) {
+        categories.filter { parseProjectCategory(it.name).first == selectedProject }
+    }
+
+    // Seçili projenin görevleri (kategori bazında değil, "Tümü" seçiliyken kullanılır).
+    val allTasksInProject = remember(resolvedAllTasks, categoriesInProject) {
+        val idsInProject = categoriesInProject.map { it.id }.toSet()
+        resolvedAllTasks.filter { it.categoryId in idsInProject }
+    }
+
     // ── Filtrelenmiş görevler ─────────────────────────────────────────────────
-    val filteredTasks: List<Task> = remember(resolvedTasks, resolvedAllTasks, user.email, user.role, activeTab, selectedCategoryId) {
+    val filteredTasks: List<Task> = remember(resolvedTasks, allTasksInProject, user.email, user.role, activeTab, selectedCategoryId) {
         val source = if (selectedCategoryId.isBlank() || selectedCategoryId == "all") {
-            resolvedAllTasks
+            allTasksInProject
         } else {
             resolvedTasks
         }
@@ -226,7 +289,7 @@ fun TasksScreen(
             task.assignees.any { it.isActive && it.email.equals(user.email, ignoreCase = true) } ||
             (task.assignees.none { it.isActive } && task.assigneeEmail.equals(user.email, ignoreCase = true))
         }
-        
+
         when (activeTab) {
             0    -> base.filter { it.status != "completed" }
             1    -> base.filter { it.status == "completed" }
@@ -234,19 +297,31 @@ fun TasksScreen(
         }
     }
 
-    val displayCategories = remember(categories) {
-        listOf(TaskCategory(id = "all", name = Localization.t("Tümü", lang))) + categories
+    val displayCategories = remember(categoriesInProject) {
+        listOf(TaskCategory(id = "all", name = Localization.t("Tümü", lang))) + categoriesInProject
     }
 
-    val selectedCategory = remember(categories, selectedCategoryId) {
-        categories.firstOrNull { it.id == selectedCategoryId }
+    val selectedCategory = remember(categoriesInProject, selectedCategoryId) {
+        categoriesInProject.firstOrNull { it.id == selectedCategoryId }
     }
 
     // ── Dialoglar ─────────────────────────────────────────────────────────────
+    if (showAddProject) {
+        AddProjectDialog(
+            lang      = lang,
+            onAdd     = { name ->
+                repo.addProject(workspaceId, name) { ok, _ ->
+                    if (ok) selectedProject = name.trim()
+                }
+            },
+            onDismiss = { showAddProject = false }
+        )
+    }
+
     if (showAddCategory) {
         AddCategoryDialog(
             lang      = lang,
-            onAdd     = { name -> repo.addCategory(workspaceId, name) { _, _ -> } },
+            onAdd     = { name -> repo.addCategory(workspaceId, "$selectedProject / $name") { _, _ -> } },
             onDismiss = { showAddCategory = false }
         )
     }
@@ -276,7 +351,7 @@ fun TasksScreen(
         CreateTaskDialog(
             workspaceUsers    = workspaceUsers,
             currentUser       = user,
-            categories        = categories,
+            categories        = categoriesInProject,
             selectedCategoryId = selectedCategoryId,
             lang              = lang,
             onDismiss         = { showCreateTask = false },
@@ -369,6 +444,88 @@ fun TasksScreen(
         )
     }
 
+    // ── Proje Sil onay dialogu ───────────────────────────────────────────────
+    // Projenin TÜM kategorilerini ve o kategorilerin TÜM görevlerini (kanıt/sohbet fotoğrafları
+    // dahil) kalıcı olarak siler — deleteCategoryWithTasks, projenin her kategorisi için ayrı çağrılır.
+    projectToDelete?.let { projName ->
+        val catsToDelete = remember(categories, projName) {
+            categories.filter { parseProjectCategory(it.name).first == projName }
+        }
+        AlertDialog(
+            onDismissRequest = { projectToDelete = null },
+            title   = { Text("Projeyi Sil") },
+            text    = { Text("\"$projName\" projesini, altındaki TÜM kategorileri ve görevleri kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ids = catsToDelete.map { it.id }
+                    var remaining = ids.size
+                    var anyFailed = false
+                    repo.deleteProject(workspaceId, projName.trim().replace("/", "-")) { _, _ -> }
+                    if (ids.isEmpty()) {
+                        snackMessage = "\"$projName\" silindi."
+                    } else {
+                        ids.forEach { catId ->
+                            repo.deleteCategoryWithTasks(workspaceId, catId) { ok, _ ->
+                                if (!ok) anyFailed = true
+                                remaining--
+                                if (remaining <= 0) {
+                                    snackMessage = if (anyFailed) "\"$projName\" kısmen silindi — bazı kategoriler silinemedi." else "\"$projName\" silindi."
+                                }
+                            }
+                        }
+                    }
+                    if (selectedProject == projName) selectedProject = ""
+                    projectToDelete = null
+                }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { projectToDelete = null }) { Text("İptal") }
+            }
+        )
+    }
+
+    // ── Proje Yeniden Adlandır dialogu ────────────────────────────────────────
+    // Projenin her kategorisini, aynı alt-kategori adını koruyarak yeni proje ön ekiyle yeniden
+    // adlandırır (mevcut renameCategory tek tek çağrılır — görev taşıma mantığı zaten orada var).
+    projectToRename?.let { projName ->
+        var newProjName by remember(projName) { mutableStateOf(projName) }
+        val catsToRename = remember(categories, projName) {
+            categories.filter { parseProjectCategory(it.name).first == projName }
+        }
+        AlertDialog(
+            onDismissRequest = { projectToRename = null },
+            title   = { Text("Projeyi Adlandır") },
+            text    = {
+                OutlinedTextField(
+                    value         = newProjName,
+                    onValueChange = { newProjName = it },
+                    label         = { Text("Yeni İsim") },
+                    singleLine    = true,
+                    modifier      = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newProjName.isNotBlank() && newProjName.trim() != projName,
+                    onClick = {
+                        val trimmedNew = newProjName.trim()
+                        repo.renameProject(workspaceId, projName.trim().replace("/", "-"), trimmedNew) { _, _ -> }
+                        catsToRename.forEach { cat ->
+                            val subName = parseProjectCategory(cat.name).second
+                            repo.renameCategory(workspaceId, cat.id, "$trimmedNew / $subName") { _, _ -> }
+                        }
+                        if (selectedProject == projName) selectedProject = trimmedNew
+                        snackMessage = "\"$projName\" → \"$trimmedNew\" olarak güncellendi."
+                        projectToRename = null
+                    }
+                ) { Text("Kaydet") }
+            },
+            dismissButton = {
+                TextButton(onClick = { projectToRename = null }) { Text("İptal") }
+            }
+        )
+    }
+
     // ── Ana düzen ─────────────────────────────────────────────────────────────
     Scaffold(snackbarHost = { SnackbarHost(snackState) }) { _ ->
         Column(
@@ -384,10 +541,13 @@ fun TasksScreen(
                 verticalAlignment     = Alignment.CenterVertically
             ) {
                 Text(
-                    text       = Localization.t("Görevlendirmeler", lang),
+                    text       = if (selectedProject.isNotBlank()) selectedProject else Localization.t("Görevlendirmeler", lang),
                     fontSize   = 23.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color      = MaterialTheme.colorScheme.primary
+                    color      = MaterialTheme.colorScheme.primary,
+                    maxLines   = 1,
+                    overflow   = TextOverflow.Ellipsis,
+                    modifier   = Modifier.weight(1f)
                 )
                 if (canExport) {
                     OutlinedButton(
@@ -403,6 +563,143 @@ fun TasksScreen(
                     }
                 }
             }
+
+            // ── Proje Seçim Satırı ──────────────────────────────────────────────
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    OutlinedButton(
+                        onClick        = { showProjectDropdown = true },
+                        shape          = RoundedCornerShape(8.dp),
+                        modifier       = Modifier.height(38.dp).widthIn(max = 180.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text     = if (selectedProject.isNotBlank()) selectedProject else Localization.t("Proje Seç", lang),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector        = Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            modifier           = Modifier.size(18.dp)
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded         = showProjectDropdown,
+                        onDismissRequest = { showProjectDropdown = false }
+                    ) {
+                        projects.forEach { proj ->
+                            val isSelected = proj == selectedProject
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        modifier              = Modifier.fillMaxWidth(),
+                                        verticalAlignment     = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment     = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector        = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    modifier           = Modifier.size(16.dp),
+                                                    tint               = MaterialTheme.colorScheme.primary
+                                                )
+                                            } else {
+                                                Spacer(Modifier.width(16.dp))
+                                            }
+                                            Text(proj, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                        }
+                                        if (canManageProjects) {
+                                            Box {
+                                                IconButton(
+                                                    onClick  = { projContextMenuName = proj },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.MoreVert,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                                DropdownMenu(
+                                                    expanded         = projContextMenuName == proj,
+                                                    onDismissRequest = { projContextMenuName = null }
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        text    = { Text("Yeniden Adlandır", fontSize = 13.sp) },
+                                                        onClick = {
+                                                            projContextMenuName = null
+                                                            showProjectDropdown = false
+                                                            projectToRename     = proj
+                                                        },
+                                                        leadingIcon = {
+                                                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text    = { Text("Sil", fontSize = 13.sp, color = MaterialTheme.colorScheme.error) },
+                                                        onClick = {
+                                                            projContextMenuName = null
+                                                            showProjectDropdown = false
+                                                            projectToDelete     = proj
+                                                        },
+                                                        leadingIcon = {
+                                                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    selectedProject = proj
+                                    showProjectDropdown = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (canManageProjects) {
+                    OutlinedButton(
+                        onClick        = { showAddProject = true },
+                        shape          = RoundedCornerShape(8.dp),
+                        modifier       = Modifier.height(38.dp).width(130.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(Localization.t("Proje Ekle", lang), fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+            }
+
+            if (selectedProject.isBlank()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text     = Localization.t("Henüz proje yok. \"Proje Ekle\" ile projenizi oluşturun.", lang),
+                        color    = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(24.dp)
+                    )
+                }
+            } else {
 
             // ── Kategori ve İşlem Satırı ──────────────────────────────────────
             Row(
@@ -480,7 +777,7 @@ fun TasksScreen(
                                                 Text(cat.name, fontSize = 14.sp, modifier = Modifier.weight(1f))
                                             }
                                             // Gerçek kategori → ⋮ menüsü
-                                            if (isReal && canAssign) {
+                                            if (isReal && canManageProjects) {
                                                 Box {
                                                     IconButton(
                                                         onClick  = { catContextMenuId = cat.id },
@@ -532,7 +829,7 @@ fun TasksScreen(
                         }
                     }
 
-                    if (canAssign) {
+                    if (canManageProjects) {
                         OutlinedButton(
                             onClick        = { showCategoryDropdown = false; showAddCategory = true },
                             shape          = RoundedCornerShape(8.dp),
@@ -551,7 +848,7 @@ fun TasksScreen(
                     Button(
                         onClick        = {
                             showCategoryDropdown = false
-                            if (categories.isEmpty()) showNoCategoryWarning = true else showCreateTask = true
+                            if (categoriesInProject.isEmpty()) showNoCategoryWarning = true else showCreateTask = true
                         },
                         shape          = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -599,8 +896,8 @@ fun TasksScreen(
                 selectedCategoryId.isBlank() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text  = if (categories.isEmpty())
-                                Localization.t("Henüz görev kategorisi yok. Yöneticinizden kategori oluşturmasını isteyin.", lang)
+                            text  = if (categoriesInProject.isEmpty())
+                                Localization.t("Bu projede henüz kategori yok. Yöneticinizden kategori oluşturmasını isteyin.", lang)
                             else
                                 Localization.t("Bir kategori seçin.", lang),
                             color   = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -645,6 +942,7 @@ fun TasksScreen(
                     }
                 }
             }
+            } // selectedProject.isNotBlank() else bloğu sonu
         }
     }
 }
@@ -654,7 +952,7 @@ fun TasksScreen(
 // ════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun TaskCard(
+internal fun TaskCard(
     task        : Task,
     currentUser : User,
     lang        : String,
@@ -1970,6 +2268,33 @@ private fun TaskSorunDialog(
 // ════════════════════════════════════════════════════════════════════════════
 
 @Composable
+private fun AddProjectDialog(lang: String, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title            = { Text(Localization.t("Proje Ekle", lang), fontWeight = FontWeight.Bold) },
+        text             = {
+            OutlinedTextField(
+                value         = name,
+                onValueChange = { name = it },
+                label         = { Text(Localization.t("Proje Adı", lang)) },
+                singleLine    = true,
+                modifier      = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick  = { if (name.isNotBlank()) { onAdd(name.trim()); onDismiss() } },
+                enabled  = name.isNotBlank()
+            ) { Text(Localization.t("Ekle", lang)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(Localization.t("İptal", lang)) }
+        }
+    )
+}
+
+@Composable
 private fun AddCategoryDialog(lang: String, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
@@ -2096,7 +2421,15 @@ private fun CreateTaskDialog(
     var title          by remember { mutableStateOf("") }
     var description    by remember { mutableStateOf("") }
     var location        by remember { mutableStateOf("") }
-    var catId          by remember { mutableStateOf(selectedCategoryId) }
+    // "Tümü" (selectedCategoryId == "all") ya da geçersiz bir kategoriyle açılırsa ilk GERÇEK
+    // kategoriye düş — aksi halde görev sahte "all" kategorisinin altına yazılıp hiçbir yerde
+    // görünmezdi (bkz. aşağıdaki "Kaydet" butonunun enabled koşulu — ikinci bir güvenlik önlemi).
+    var catId          by remember {
+        mutableStateOf(
+            if (categories.any { it.id == selectedCategoryId }) selectedCategoryId
+            else categories.firstOrNull()?.id ?: ""
+        )
+    }
     var selectedUsers  by remember { mutableStateOf(setOf<User>()) }  // Çoklu seçim
     var priority       by remember { mutableStateOf("medium") }
     var deadline       by remember { mutableStateOf("") }
@@ -2354,7 +2687,7 @@ private fun CreateTaskDialog(
                         )
                         onSave(task, catId)
                     },
-                    enabled = title.isNotBlank() && catId.isNotBlank() && selectedUsers.isNotEmpty()
+                    enabled = title.isNotBlank() && categories.any { it.id == catId } && selectedUsers.isNotEmpty()
                 ) { Text(Localization.t("Kaydet", lang)) }
             }
         }

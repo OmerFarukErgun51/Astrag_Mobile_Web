@@ -3,6 +3,7 @@ package com.astrag.mobile.web.data
 import androidx.compose.runtime.Composable
 import com.astrag.mobile.web.domain.model.Task
 import com.astrag.mobile.web.domain.model.TaskCategory
+import com.astrag.mobile.web.domain.model.Project
 import com.astrag.mobile.web.domain.model.ProgressUpdate
 
 /**
@@ -23,6 +24,18 @@ class TasksRepository(
     val addCategory: (workspaceId: String, name: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     val deleteCategory: (workspaceId: String, categoryId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     val renameCategory: (workspaceId: String, categoryId: String, newName: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Kategoriyi VE altındaki TÜM görevlerini (Aktif+Tamamlanan, kanıt/sohbet fotoğrafları dahil)
+    // kalıcı olarak siler — deleteCategory'den farkı: görevler Firestore'da yetim KALMAZ.
+    // Proje silme akışı (bkz. TasksScreen), projenin her kategorisi için bunu ayrı ayrı çağırır.
+    val deleteCategoryWithTasks: (workspaceId: String, categoryId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+
+    // Proje işlemleri — kategorilerden BAĞIMSIZ kalıcı kayıt (bkz. Project.kt): bir projenin
+    // son kategorisi silinse bile proje listede kaybolmasın diye. TasksScreen, proje listesini
+    // bu kayıtlarla kategori adlarından türetilen proje adlarının BİRLEŞİMİ olarak gösterir.
+    val observeProjects: (workspaceId: String, onUpdate: (List<Project>) -> Unit) -> () -> Unit,
+    val addProject: (workspaceId: String, name: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val deleteProject: (workspaceId: String, projectId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val renameProject: (workspaceId: String, projectId: String, newName: String, onDone: (Boolean, String?) -> Unit) -> Unit,
 
     // Görev işlemleri — kategori kapsamlı
     val observeTasks: (workspaceId: String, categoryId: String, onUpdate: (List<Task>) -> Unit) -> () -> Unit,

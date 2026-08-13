@@ -37,6 +37,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import kotlinx.coroutines.launch
 
+/** Sekme etiketi — rol bazlı istisna: Yönetici/Mühendis'te "Görevler" yerine "Projeler" görünür
+ *  (Görevlendirmeler ekranına artık proje katmanı eklendiği için); İşçi/Formen'de değişmez. */
+private fun tabDisplayTitle(tab: ScreenTab, role: String): String = when (tab) {
+    ScreenTab.TASKS -> if (role == "manager" || role == "engineer") "Projeler" else tab.title
+    else -> tab.title
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainLayout(
@@ -44,6 +51,7 @@ fun MainLayout(
     lang: String,
     workspaces: List<Workspace>,
     registeredUsers: List<User>,
+    tasks: List<Task> = emptyList(),
     leaveRequestsFiltered: List<LeaveRequest>,
     receiptsFiltered: List<Receipt>,
     receiptErrors: Map<String, String>,
@@ -168,7 +176,7 @@ fun MainLayout(
                     visibleTabs.forEach { tab ->
                         val isSelected = activeTab == tab
                         NavigationDrawerItem(
-                            label = { Text(Localization.t(tab.title, lang), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+                            label = { Text(Localization.t(tabDisplayTitle(tab, currentUser.role), lang), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                             selected = isSelected,
                             icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(24.dp)) },
                             onClick = {
@@ -240,7 +248,7 @@ fun MainLayout(
                                 ScreenTab.RECEIPTS -> Localization.t("Fişler", lang)
                                 ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", lang)
                                 ScreenTab.WORKERS -> Localization.t("Çalışanlar", lang)
-                                ScreenTab.TASKS -> Localization.t("Görevler", lang)
+                                ScreenTab.TASKS -> Localization.t(tabDisplayTitle(ScreenTab.TASKS, currentUser.role), lang)
                                 ScreenTab.SETTINGS -> Localization.t("Ayarlar", lang)
                             }
                             var showTopWsSwitcher by remember { mutableStateOf(false) }
@@ -399,11 +407,13 @@ fun MainLayout(
                                         activityEvents = activityEvents,
                                         registeredUsers = registeredUsersFiltered,
                                         receipts = pendingReceiptsAllTime,
+                                        tasks = tasks,
                                         allWorkspaces = workspaces,
                                         bossReceiptsByWorkspace = bossReceiptsByWorkspace,
                                         expenseYear = expenseYear,
                                         expenseMonth = expenseMonth,
-                                        onExpenseMonthChange = onExpenseMonthChange
+                                        onExpenseMonthChange = onExpenseMonthChange,
+                                        onLogActivity = onLogActivity
                                     )
                                     ScreenTab.LEAVES -> LeavesScreen(
                                         user = currentUser,

@@ -14,15 +14,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.presentation.navigation.Localization
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.domain.model.Task
+import com.astrag.mobile.web.domain.model.Workspace
+import com.astrag.mobile.web.domain.model.TaskCategory
+import com.astrag.mobile.web.data.rememberTasksRepository
 
 @Composable
 fun ManagerPanel(
     lang: String,
     viewerRole: String = "manager",
     registeredUsers: List<User> = emptyList(),
-    receipts: List<Receipt> = emptyList()
+    receipts: List<Receipt> = emptyList(),
+    tasks: List<Task> = emptyList(),
+    currentUser: User? = null,
+    allWorkspaces: List<Workspace> = emptyList(),
+    onLogActivity: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     // Aktif (onaylı) personel sayısı — yalnız bakan kişinin RÜTBESİNE göre görebildiği roller.
     fun countOf(role: String) = registeredUsers.count { it.workspaceStatus == "approved" && it.role == role }
@@ -77,6 +91,36 @@ fun ManagerPanel(
                     color = Color(0xFFFFA726)
                 )
             }
+        }
+
+        // İK'nın görev/proje ile işi yok — bu bölüm yalnız yönetici/mühendise gösterilir.
+        if (currentUser != null && viewerRole != "hr") {
+            val workspaceId = currentUser.workspaceId ?: ""
+            val activeWs = allWorkspaces.firstOrNull { it.id == workspaceId }
+            val workspaceName = activeWs?.name ?: workspaceId
+
+            val repo = rememberTasksRepository()
+
+            var observedCategories by remember { mutableStateOf<List<TaskCategory>>(emptyList()) }
+            DisposableEffect(workspaceId) {
+                val dispose = repo.observeCategories(workspaceId) { cats -> observedCategories = cats }
+                onDispose { dispose() }
+            }
+
+            ProjectTaskStatsCard(lang = lang, workspaceId = workspaceId, tasks = tasks)
+
+            ProjectTaskBoard(
+                lang = lang,
+                categories = observedCategories,
+                tasks = tasks,
+                currentUser = currentUser,
+                repo = repo,
+                workspaceId = workspaceId,
+                workspaceName = workspaceName,
+                canAssign = viewerRole == "manager" || viewerRole == "engineer",
+                workspaceUsers = registeredUsers,
+                onLogActivity = onLogActivity
+            )
         }
 
         // Yöneticinin de artık kendi not alabileceği premium takvim

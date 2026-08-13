@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream
 // Firestore koleksiyon sabitleri
 private const val SANTIYELER        = "Şantiyeler"
 private const val GOREV_KATEGORILERI = "GörevKategorileri"
+private const val PROJELER           = "Projeler"
 private const val GOREVLER           = "Görevler"
 private const val GOREV_KANITI       = "GörevKanıtı"
 private const val AKTIF_GOVERLER     = "Aktif"
@@ -265,6 +266,84 @@ actual fun rememberTasksRepository(): TasksRepository {
                     .delete()
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+
+            // ── Kategori VE tüm görevlerini sil (proje silme akışı bunu kullanır) ──
+            deleteCategoryWithTasks = { workspaceId, categoryId, onDone ->
+                deleteCategoryAndAllTasks(db, workspaceId, categoryId, onDone)
+            },
+
+            // ── Projeleri dinle (kategorilerden BAĞIMSIZ kalıcı kayıt) ──────────
+            observeProjects = { workspaceId, onUpdate ->
+                val reg = db.collection(SANTIYELER).document(workspaceId)
+                    .collection(PROJELER)
+                    .addSnapshotListener { snap, err ->
+                        if (err != null || snap == null) { onUpdate(emptyList()); return@addSnapshotListener }
+                        val projs = snap.documents.mapNotNull { doc ->
+                            val id = doc.getString("id") ?: return@mapNotNull null
+                            com.astrag.mobile.web.domain.model.Project(
+                                id        = id,
+                                name      = doc.getString("name") ?: "",
+                                order     = doc.getLong("order")?.toInt() ?: 0,
+                                createdAt = doc.getLong("createdAt") ?: 0L
+                            )
+                        }.sortedBy { it.order }
+                        onUpdate(projs)
+                    }
+                ({ reg.remove() })
+            },
+
+            // ── Proje ekle ───────────────────────────────────────────────────
+            addProject = { workspaceId, name, onDone ->
+                val projId = name.trim().replace("/", "-")
+                val data = mapOf(
+                    "id"        to projId,
+                    "name"      to name.trim(),
+                    "order"     to System.currentTimeMillis().toInt(),
+                    "createdAt" to System.currentTimeMillis()
+                )
+                db.collection(SANTIYELER).document(workspaceId)
+                    .collection(PROJELER).document(projId)
+                    .set(data)
+                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+
+            // ── Proje sil (yalnız proje kaydı — kategori/görev silme ayrı çağrılır) ──
+            deleteProject = { workspaceId, projectId, onDone ->
+                db.collection(SANTIYELER).document(workspaceId)
+                    .collection(PROJELER).document(projectId)
+                    .delete()
+                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+
+            // ── Proje yeniden adlandır ──────────────────────────────────────────
+            renameProject = { workspaceId, projectId, newName, onDone ->
+                val newProjectId = newName.trim().replace("/", "-")
+                val oldRef = db.collection(SANTIYELER).document(workspaceId).collection(PROJELER).document(projectId)
+                val newRef = db.collection(SANTIYELER).document(workspaceId).collection(PROJELER).document(newProjectId)
+
+                if (newProjectId == projectId) {
+                    // Yalnız isim düzeltmesi — doküman yoksa (eski/kategoriden türetilmiş proje) da
+                    // merge ile oluşturur, .update() gibi "bulunamadı" hatası vermez.
+                    oldRef.set(mapOf("id" to projectId, "name" to newName.trim()), com.google.firebase.firestore.SetOptions.merge())
+                        .addOnSuccessListener { onDone(true, null) }
+                        .addOnFailureListener { e -> onDone(false, e.message) }
+                } else {
+                    val data = mapOf(
+                        "id"        to newProjectId,
+                        "name"      to newName.trim(),
+                        "order"     to System.currentTimeMillis().toInt(),
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                    val batch = db.batch()
+                    batch.set(newRef, data)
+                    batch.delete(oldRef)
+                    batch.commit()
+                        .addOnSuccessListener { onDone(true, null) }
+                        .addOnFailureListener { e -> onDone(false, e.message) }
+                }
             },
 
             // ── Kategori yeniden adlandır ──────────────────────────────────────────
@@ -779,6 +858,54 @@ private fun migrateTaskMessages(
         }
         batch.commit()
     }
+}
+
+// ── Yardımcı: Bir kategoriyi VE altındaki (Aktif+Tamamlanan) tüm görevlerini, kanıt/sohbet
+// fotoğrafları dahil kalıcı olarak siler. Storage temizliği best-effort'tur (Firestore silme
+// işlemini bekletmez) — deleteTask'taki aynı desen, tek görev yerine kategorinin TÜM görevleri için. ──
+private fun deleteCategoryAndAllTasks(
+    db: FirebaseFirestore,
+    workspaceId: String,
+    categoryId: String,
+    onDone: (Boolean, String?) -> Unit
+) {
+    val refCat = db.collection(SANTIYELER).document(workspaceId)
+        .collection(GOREV_KATEGORILERI).document(categoryId)
+    val storage = FirebaseStorage.getInstance()
+
+    fun deleteStorageUrl(url: String) {
+        if (url.isBlank()) return
+        try {
+            storage.getReferenceFromUrl(url).delete()
+        } catch (e: Exception) {
+            // Görmezden gel — url biçimi bozuksa bile silme akışı devam etsin
+        }
+    }
+
+    refCat.collection(AKTIF_GOVERLER).get().addOnSuccessListener { activeSnap ->
+        refCat.collection(TAMAMLANAN_GOVERLER).get().addOnSuccessListener { completedSnap ->
+            val allTaskDocs = activeSnap.documents + completedSnap.documents
+
+            // Storage'daki kanıt fotoğrafları ve sohbet mesajlarındaki fotoğraflar — best-effort.
+            allTaskDocs.forEach { doc ->
+                deleteStorageUrl(doc.getString("evidencePhotoUrl") ?: "")
+                doc.reference.collection(MESAJLAR).get().addOnSuccessListener { msgsSnap ->
+                    if (msgsSnap.isEmpty) return@addOnSuccessListener
+                    msgsSnap.documents.forEach { msgDoc -> deleteStorageUrl(msgDoc.getString("photoUrl") ?: "") }
+                    val msgBatch = db.batch()
+                    msgsSnap.documents.forEach { msgBatch.delete(it.reference) }
+                    msgBatch.commit()
+                }
+            }
+
+            val batch = db.batch()
+            allTaskDocs.forEach { batch.delete(it.reference) }
+            batch.delete(refCat)
+            batch.commit()
+                .addOnSuccessListener { onDone(true, null) }
+                .addOnFailureListener { e -> onDone(false, e.message) }
+        }.addOnFailureListener { e -> onDone(false, e.message) }
+    }.addOnFailureListener { e -> onDone(false, e.message) }
 }
 
 // ── Yardımcı: Bir görevin belirli koleksiyondaki (Aktif/Tamamlanan) Mesajlar'ını sil ──

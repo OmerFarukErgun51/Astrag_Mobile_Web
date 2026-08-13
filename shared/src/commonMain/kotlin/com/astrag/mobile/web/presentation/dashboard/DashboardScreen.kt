@@ -30,12 +30,14 @@ import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.dashboard.components.ActivityFeedCard
+import com.astrag.mobile.web.presentation.dashboard.components.WeeklyTaskStatsCard
 import com.astrag.mobile.web.presentation.dashboard.components.ManagerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.WorkerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.ForemanPanel
 import com.astrag.mobile.web.presentation.dashboard.components.EngineerPanel
 
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.domain.model.Task
 
 @Composable
 fun DashboardScreen(
@@ -44,12 +46,14 @@ fun DashboardScreen(
     activityEvents: List<ActivityEvent>,
     registeredUsers: List<User> = emptyList(),
     receipts: List<Receipt> = emptyList(),
+    tasks: List<Task> = emptyList(),
     // Müdür gider panosu için:
     allWorkspaces: List<com.astrag.mobile.web.domain.model.Workspace> = emptyList(),
     bossReceiptsByWorkspace: Map<String, List<Receipt>> = emptyMap(),
     expenseYear: Int = 0,
     expenseMonth: Int = 1,
-    onExpenseMonthChange: (Int, Int) -> Unit = { _, _ -> }
+    onExpenseMonthChange: (Int, Int) -> Unit = { _, _ -> },
+    onLogActivity: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     Column(
         modifier = Modifier
@@ -99,7 +103,11 @@ fun DashboardScreen(
                 lang = lang,
                 viewerRole = user.role,
                 registeredUsers = registeredUsers,
-                receipts = receipts
+                receipts = receipts,
+                tasks = tasks,
+                currentUser = user,
+                allWorkspaces = allWorkspaces,
+                onLogActivity = onLogActivity
             )
             "foreman" -> ForemanPanel(user = user, lang = lang)
             else -> WorkerPanel(user = user, lang = lang)
@@ -117,6 +125,12 @@ fun DashboardScreen(
                 visibleToMe && notMyOwnAction
             }
             ActivityFeedCard(events = feedEvents, lang = lang)
+
+            // İK'nın görev/proje ile işi yok — bu kart yalnız yönetici/mühendise gösterilir.
+            if (user.role != "hr") {
+                Spacer(modifier = Modifier.height(16.dp))
+                WeeklyTaskStatsCard(tasks = tasks, lang = lang)
+            }
         }
     }
 }

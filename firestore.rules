@@ -84,6 +84,26 @@ service cloud.firestore {
       );
     }
 
+    // ---- Ad -> ID indeksi (Storage kurallarının workspaceName'den gerçek ID'ye ulaşması için) ----
+    // Yalnız WorkspaceRepository.android.kt'nin writeNameIndex/deleteNameIndex çağrıları buraya
+    // yazar (şantiye oluşturma/yeniden adlandırma/silme sırasında) — bu yüzden yazma yetkisi,
+    // şantiye dokümanının kendisiyle (create/update/delete) aynı role kısıtlanır. Storage kuralları
+    // bu koleksiyonu firestore.get()/exists() ile okur; bu çağrılar Firestore kurallarını atlar,
+    // yani buraya ayrı bir "allow read" eklemeye gerek yok.
+    match /ŞantiyeAdIndeksi/{name} {
+      allow write: if signedIn() && (myRole() == 'boss' || myRole() == 'manager');
+    }
+
+    // ---- Kod -> ID indeksi (davet koduyla katılma) ----
+    // "get" (tek doküman, kodu ZATEN BİLEN biri) serbest; "list" KAPALI — aksi halde herhangi bir
+    // oturum açmış kullanıcı tüm şirketlerin davet kodlarını topluca çekebilirdi. Yalnız
+    // WorkspaceRepository.android.kt'nin writeInviteCodeIndex/deleteInviteCodeIndex çağrıları yazar.
+    match /ŞantiyeKodları/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow write: if signedIn() && (myRole() == 'boss' || myRole() == 'manager');
+    }
+
     // ---- Şantiye dokümanı: /Şantiyeler/{ws} ----
     match /Şantiyeler/{wsId} {
       // Listeleme / davet kodu ile katılma için okuma girişe açık (ad + kod; hassas değil).
@@ -98,6 +118,14 @@ service cloud.firestore {
         allow write: if signedIn() && (memberEmail == myEmail() || memberOf(wsId));
       }
 
+      // ---- Davet kodu (gerçek değer burada saklanır, ana dokümanda DEĞİL) ----
+      // Ana Şantiyeler/{wsId} dokümanı herkese açık okunur (şantiye listesi için); kod bu yüzden
+      // oraya YAZILMAZ. Yalnız kod yönetebilecek roller (workspace doc'unun kendi create/update/
+      // delete yetkisiyle birebir aynı — boss/manager) okuyup yazabilir.
+      match /Gizli/{docId} {
+        allow read, write: if signedIn() && (myRole() == 'boss' || myRole() == 'manager');
+      }
+
       // ---- Diğer şantiye verisi: yalnız o şantiyenin ONAYLI üyeleri (+ Müdür) ----
       match /İzinler/{document=**}          { allow read, write: if signedIn() && memberOf(wsId); }
       match /Fişler/{document=**}           { allow read, write: if signedIn() && memberOf(wsId); }
@@ -105,9 +133,21 @@ service cloud.firestore {
       match /BekleyenFişler/{document=**}   { allow read, write: if signedIn() && memberOf(wsId); }
       match /CanlıAkış/{document=**}        { allow read, write: if signedIn() && memberOf(wsId); }
       match /Görevler/{document=**}         { allow read, write: if signedIn() && memberOf(wsId); }
-      // Kategori belgeleri: onaylı üye herkes okuyup yazabilir (kategori oluşturma/silme/rename).
+      // Kategori belgeleri: onaylı üye herkes OKUYUP gezinebilir; oluşturma/silme/rename
+      // yalnız Yönetici/Mühendis/Müdür — uygulamanın kendi "Kategori Ekle" ve proje/kategori
+      // ⋮ menüsüyle aynı yetki seviyesi (Formen ve İşçi yalnız var olanlar arasında gezinir).
       match /GörevKategorileri/{catId} {
-        allow read, write: if signedIn() && memberOf(wsId);
+        allow read: if signedIn() && memberOf(wsId);
+        allow write: if signedIn() && memberOf(wsId)
+          && (myRole() == 'boss' || myRole() == 'manager' || myRole() == 'engineer');
+      }
+
+      // Proje belgeleri: kategorilerden BAĞIMSIZ kalıcı kayıt (bir projenin son kategorisi
+      // silindiğinde proje listede kaybolmasın diye) — kategori belgeleriyle aynı yetki.
+      match /Projeler/{projId} {
+        allow read: if signedIn() && memberOf(wsId);
+        allow write: if signedIn() && memberOf(wsId)
+          && (myRole() == 'boss' || myRole() == 'manager' || myRole() == 'engineer');
       }
 
       // Görev dokümanları (Aktif ve Tamamlanan, aynı kural):
