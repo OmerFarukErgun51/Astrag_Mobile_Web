@@ -1,5 +1,5 @@
 #!/bin/sh
-
+export JAVA_HOME="/Users/a1/Developer/jdk-17.0.20+8/Contents/Home"
 #
 # Copyright © 2015 the original authors.
 #

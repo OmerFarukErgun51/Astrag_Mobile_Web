@@ -1,0 +1,341 @@
+package com.astrag.mobile.web.data
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.astrag.mobile.web.domain.model.*
+
+// Bellek içi (in-memory) veri deposu. iOS simülatöründe gerçekçi test yapabilmek için.
+private object IosDatabase {
+    val workspaces = mutableListOf<Workspace>()
+    val users = mutableListOf<User>()
+    val leaves = mutableListOf<LeaveRequest>()
+    val receipts = mutableListOf<Receipt>()
+    val activities = mutableListOf<ActivityEvent>()
+    
+    // Kategori listesi: workspaceId -> List<TaskCategory>
+    val categories = mutableMapOf<String, MutableList<TaskCategory>>()
+    
+    // Görev listesi: categoryId -> List<Task>
+    val tasks = mutableMapOf<String, MutableList<Task>>()
+    
+    // Görev Mesajları: taskId -> List<ProgressUpdate>
+    val progressUpdates = mutableMapOf<String, MutableList<ProgressUpdate>>()
+
+    // Aktif dinleyiciler
+    val categoryListeners = mutableListOf<(String, (List<TaskCategory>) -> Unit) -> Unit>()
+    val taskListeners = mutableListOf<(String, String, (List<Task>) -> Unit) -> Unit>()
+    val allTasksListeners = mutableListOf<(String, (List<Task>) -> Unit) -> Unit>()
+    val userListeners = mutableListOf<((List<User>) -> Unit) -> Unit>()
+    val workspaceUserListeners = mutableListOf<(String, (List<User>) -> Unit) -> Unit>()
+    val leaveListeners = mutableListOf<(String, (List<LeaveRequest>) -> Unit) -> Unit>()
+    val receiptMonthListeners = mutableListOf<(String, String, (List<Receipt>) -> Unit) -> Unit>()
+    val pendingReceiptListeners = mutableListOf<(String, (List<Receipt>) -> Unit) -> Unit>()
+    val activityListeners = mutableListOf<(String, (List<ActivityEvent>) -> Unit) -> Unit>()
+
+    fun notifyCategories(workspaceId: String) {
+        val list = categories[workspaceId] ?: mutableListOf()
+        // Dinleyicileri tetikle
+    }
+}
+
+@Composable
+actual fun rememberActivityRepository(): ActivityRepository = remember {
+    ActivityRepository(
+        logActivity = { workspaceId, event, onDone ->
+            IosDatabase.activities.add(event)
+            onDone(true, null)
+        },
+        observeActivity = { workspaceId, onEvents ->
+            onEvents(IosDatabase.activities)
+        },
+        purgeOldEvents = { _, _ -> }
+    )
+}
+
+@Composable
+actual fun rememberLeavesRepository(): LeavesRepository = remember {
+    LeavesRepository(
+        saveLeave = { workspaceId, leave, onDone ->
+            IosDatabase.leaves.removeAll { it.id == leave.id }
+            IosDatabase.leaves.add(leave)
+            onDone(true, null)
+        },
+        observeLeaves = { workspaceId, onLeaves ->
+            onLeaves(IosDatabase.leaves)
+        },
+        deleteLeave = { workspaceId, id, onDone ->
+            IosDatabase.leaves.removeAll { it.id == id }
+            onDone(true, null)
+        }
+    )
+}
+
+@Composable
+actual fun rememberReceiptsRepository(): ReceiptsRepository = remember {
+    ReceiptsRepository(
+        saveReceipt = { workspaceId, workspaceName, receipt, onDone ->
+            IosDatabase.receipts.removeAll { it.id == receipt.id }
+            IosDatabase.receipts.add(receipt)
+            onDone(true, null)
+        },
+        observeReceiptsForMonth = { workspaceId, monthFolder, onReceipts ->
+            onReceipts(IosDatabase.receipts)
+        },
+        deleteReceipt = { workspaceId, id, category, monthFolder, deleteStorage, onDone ->
+            IosDatabase.receipts.removeAll { it.id == id }
+            onDone(true, null)
+        },
+        payReceipt = { workspaceId, id, category, monthFolder, onDone ->
+            val index = IosDatabase.receipts.indexOfFirst { it.id == id }
+            if (index != -1) {
+                // Fişi ödendi olarak güncelle (amount veya durum değişikliği UI tarafından beklenir)
+            }
+            onDone(true, null)
+        },
+        observePendingReceipts = { workspaceId, onReceipts ->
+            onReceipts(IosDatabase.receipts)
+        },
+        fetchReceiptsForWorkspacesMonth = { workspaceIds, monthFolder, onResult ->
+            onResult(workspaceIds.associateWith { IosDatabase.receipts })
+        },
+        receiptErrors = emptyMap()
+    )
+}
+
+@Composable
+actual fun rememberTasksRepository(): TasksRepository = remember {
+    TasksRepository(
+        observeCategories = { workspaceId, onUpdate ->
+            val list = IosDatabase.categories.getOrPut(workspaceId) { mutableListOf() }
+            onUpdate(list)
+            val listener: (String, (List<TaskCategory>) -> Unit) -> Unit = { wId, cb ->
+                if (wId == workspaceId) cb(IosDatabase.categories[workspaceId] ?: emptyList())
+            }
+            IosDatabase.categoryListeners.add(listener)
+            val cancel: () -> Unit = {
+                IosDatabase.categoryListeners.remove(listener)
+            }
+            cancel
+        },
+        addCategory = { workspaceId, name, onDone ->
+            val list = IosDatabase.categories.getOrPut(workspaceId) { mutableListOf() }
+            val id = "cat_${(100000..999999).random()}"
+            list.add(TaskCategory(id = id, name = name))
+            IosDatabase.categoryListeners.forEach { it(workspaceId) {} }
+            onDone(true, null)
+        },
+        deleteCategory = { workspaceId, categoryId, onDone ->
+            val list = IosDatabase.categories[workspaceId]
+            list?.removeAll { it.id == categoryId }
+            IosDatabase.categoryListeners.forEach { it(workspaceId) {} }
+            onDone(true, null)
+        },
+        renameCategory = { workspaceId, categoryId, newName, onDone ->
+            val list = IosDatabase.categories[workspaceId]
+            val index = list?.indexOfFirst { it.id == categoryId } ?: -1
+            if (index != -1) {
+                list!![index] = list[index].copy(name = newName)
+            }
+            IosDatabase.categoryListeners.forEach { it(workspaceId) {} }
+            onDone(true, null)
+        },
+        observeTasks = { workspaceId, categoryId, onUpdate ->
+            val list = IosDatabase.tasks.getOrPut(categoryId) { mutableListOf() }
+            onUpdate(list)
+            val listener: (String, String, (List<Task>) -> Unit) -> Unit = { wId, cId, cb ->
+                if (wId == workspaceId && cId == categoryId) cb(IosDatabase.tasks[categoryId] ?: emptyList())
+            }
+            IosDatabase.taskListeners.add(listener)
+            val cancel: () -> Unit = {
+                IosDatabase.taskListeners.remove(listener)
+            }
+            cancel
+        },
+        observeAllTasks = { workspaceId, onUpdate ->
+            val all = IosDatabase.tasks.values.flatten()
+            onUpdate(all)
+        },
+        saveTask = { workspaceId, categoryId, task, onDone ->
+            val list = IosDatabase.tasks.getOrPut(categoryId) { mutableListOf() }
+            list.removeAll { it.id == task.id }
+            list.add(task)
+            IosDatabase.taskListeners.forEach { it(workspaceId, categoryId) {} }
+            onDone(true, null)
+        },
+        deleteTask = { workspaceId, categoryId, taskId, onDone ->
+            val list = IosDatabase.tasks[categoryId]
+            list?.removeAll { it.id == taskId }
+            IosDatabase.taskListeners.forEach { it(workspaceId, categoryId) {} }
+            onDone(true, null)
+        },
+        uploadEvidencePhoto = { _, _, _, _, _, _, _, onDone ->
+            onDone("https://picsum.photos/200/300", null)
+        },
+        deleteEvidencePhoto = { _, _, _, _, onDone ->
+            onDone(true, null)
+        },
+        observeProgressUpdates = { workspaceId, categoryId, taskId, taskStatus, onUpdate ->
+            val list = IosDatabase.progressUpdates.getOrPut(taskId) { mutableListOf() }
+            onUpdate(list)
+            val cancel: () -> Unit = {}
+            cancel
+        },
+        addProgressUpdate = { workspaceId, categoryId, taskId, taskStatus, update, senderRole, onDone ->
+            val list = IosDatabase.progressUpdates.getOrPut(taskId) { mutableListOf() }
+            list.add(update)
+            onDone(true, null)
+        },
+        newMessageId = { _, _, _, _ -> "msg_${(100000..999999).random()}" },
+        clearTaskConversation = { workspaceId, categoryId, taskId, taskStatus, onDone ->
+            IosDatabase.progressUpdates[taskId]?.clear()
+            onDone(true, null)
+        },
+        uploadProgressPhoto = { _, _, _, _, _, _, _, onDone ->
+            onDone("https://picsum.photos/200/300", null)
+        },
+        unassignUserFromActiveTasks = { _, _, onDone ->
+            onDone(0, null)
+        },
+        taskErrors = emptyMap(),
+        messageErrors = emptyMap()
+    )
+}
+
+@Composable
+actual fun rememberUsersRepository(): UsersRepository = remember {
+    UsersRepository(
+        saveUser = { user, onDone ->
+            IosDatabase.users.removeAll { it.email.lowercase() == user.email.lowercase() }
+            IosDatabase.users.add(user)
+            onDone(true, null)
+        },
+        observeUsers = { workspaceId, onUsers ->
+            onUsers(IosDatabase.users.filter { it.workspaceId == workspaceId })
+        },
+        observeGlobalUsers = { onUsers ->
+            onUsers(IosDatabase.users)
+        },
+        setStatus = { email, status, onDone ->
+            val index = IosDatabase.users.indexOfFirst { it.email.lowercase() == email.lowercase() }
+            if (index != -1) {
+                IosDatabase.users[index] = IosDatabase.users[index].copy(workspaceStatus = status)
+            }
+            onDone(true, null)
+        },
+        approveUser = { email, role, approverEmail, onDone ->
+            val index = IosDatabase.users.indexOfFirst { it.email.lowercase() == email.lowercase() }
+            if (index != -1) {
+                IosDatabase.users[index] = IosDatabase.users[index].copy(
+                    workspaceStatus = "approved",
+                    role = role
+                )
+            }
+            onDone(true, null)
+        },
+        deleteUser = { email, onDone ->
+            IosDatabase.users.removeAll { it.email.lowercase() == email.lowercase() }
+            onDone(true, null)
+        },
+        getUser = { email, onResult ->
+            val user = IosDatabase.users.find { it.email.lowercase() == email.lowercase() }
+            if (user != null) {
+                onResult(user, null)
+            } else {
+                // İlk girişte kolaylık olması için varsayılan bir "Müdür" hesabı oluşturalım
+                val defaultUser = User(
+                    username = email.substringBefore("@"),
+                    email = email,
+                    name = "Mac",
+                    surname = "Test",
+                    role = "boss",
+                    hireDate = "12.08.2026",
+                    workspaceId = "test_shantiye",
+                    workspaceStatus = "approved",
+                    workspaceIds = "test_shantiye",
+                    approvedWorkspaceIds = "test_shantiye"
+                )
+                IosDatabase.users.add(defaultUser)
+                onResult(defaultUser, null)
+            }
+        },
+        migrateUser = { oldEmail, newUser, onDone ->
+            IosDatabase.users.removeAll { it.email.lowercase() == oldEmail.lowercase() }
+            IosDatabase.users.removeAll { it.email.lowercase() == newUser.email.lowercase() }
+            IosDatabase.users.add(newUser)
+            onDone(true, null)
+        },
+        updateUserWorkspace = { email, workspaceId, status, onDone ->
+            val index = IosDatabase.users.indexOfFirst { it.email.lowercase() == email.lowercase() }
+            if (index != -1) {
+                IosDatabase.users[index] = IosDatabase.users[index].copy(
+                    workspaceId = workspaceId,
+                    workspaceStatus = status
+                )
+            }
+            onDone(true, null)
+        },
+        removeUserFromWorkspace = { email, workspaceId, reason, onDone ->
+            val index = IosDatabase.users.indexOfFirst { it.email.lowercase() == email.lowercase() }
+            if (index != -1) {
+                IosDatabase.users[index] = IosDatabase.users[index].copy(
+                    workspaceId = "",
+                    workspaceStatus = ""
+                )
+            }
+            onDone(true, null)
+        },
+        removeUserFromAllWorkspaces = { email, onDone ->
+            val index = IosDatabase.users.indexOfFirst { it.email.lowercase() == email.lowercase() }
+            if (index != -1) {
+                IosDatabase.users[index] = IosDatabase.users[index].copy(
+                    workspaceId = "",
+                    workspaceStatus = ""
+                )
+            }
+            onDone(true, null)
+        },
+        bossExists = { onResult ->
+            onResult(IosDatabase.users.any { it.role == "boss" })
+        }
+    )
+}
+
+@Composable
+actual fun rememberWorkspaceRepository(): WorkspaceRepository = remember {
+    WorkspaceRepository(
+        createWorkspace = { name, creatorEmail, onDone ->
+            val id = "ws_${(100000..999999).random()}"
+            val workspace = Workspace(id = id, name = name, inviteCode = "INV-${(1000..9999).random()}", creatorEmail = creatorEmail)
+            IosDatabase.workspaces.add(workspace)
+            onDone(workspace, null)
+        },
+        getWorkspaceByInviteCode = { code, onResult ->
+            val ws = IosDatabase.workspaces.find { it.inviteCode == code }
+            onResult(ws, if (ws != null) null else "Workspace not found")
+        },
+        getWorkspaceById = { id, onResult ->
+            val ws = IosDatabase.workspaces.find { it.id == id }
+            if (ws == null && id == "test_shantiye") {
+                val defaultWs = Workspace(id = "test_shantiye", name = "Test Şantiyesi", inviteCode = "INV-TEST", creatorEmail = "")
+                IosDatabase.workspaces.add(defaultWs)
+                onResult(defaultWs, null)
+            } else {
+                onResult(ws, if (ws != null) null else "Workspace not found")
+            }
+        },
+        observeWorkspaces = { onUpdate ->
+            onUpdate(IosDatabase.workspaces)
+        },
+        deleteWorkspace = { id, name, onDone ->
+            IosDatabase.workspaces.removeAll { it.id == id }
+            onDone(true, "")
+        },
+        updateWorkspace = { id, name, inviteCode, onDone ->
+            val index = IosDatabase.workspaces.indexOfFirst { it.id == id }
+            if (index != -1) {
+                IosDatabase.workspaces[index] = IosDatabase.workspaces[index].copy(name = name, inviteCode = inviteCode)
+            }
+            onDone(true, null)
+        }
+    )
+}

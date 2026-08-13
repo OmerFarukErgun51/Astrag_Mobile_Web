@@ -48,6 +48,7 @@ import com.astrag.mobile.web.data.TasksRepository
 import com.astrag.mobile.web.data.rememberTasksRepository
 import com.astrag.mobile.web.data.rememberLocalStore
 import com.astrag.mobile.web.domain.model.Task
+import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 import com.astrag.mobile.web.domain.model.TaskAssignee
 import com.astrag.mobile.web.domain.model.TaskCategory
 import com.astrag.mobile.web.domain.model.User
@@ -99,7 +100,7 @@ internal fun effectiveProgress(t: Task): Int {
     return t.progressPercent.coerceIn(0, 100)
 }
 
-private fun newTaskId(): String = "${System.currentTimeMillis()}_${(100000..999999).random()}"
+private fun newTaskId(): String = "${nowMillis()}_${(100000..999999).random()}"
 
 // ════════════════════════════════════════════════════════════════════════════
 // TasksScreen — Ana ekran
