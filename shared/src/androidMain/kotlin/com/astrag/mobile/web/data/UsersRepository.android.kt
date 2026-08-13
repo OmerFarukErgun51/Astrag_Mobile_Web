@@ -405,8 +405,6 @@ actual fun rememberUsersRepository(): UsersRepository {
                         onDone(false, "Kullanıcı bulunamadı")
                         return@addOnSuccessListener
                     }
-                    val workspaceIds = (doc.getString("workspaceIds") ?: "")
-                        .split(",").filter { it.isNotBlank() }
 
                     fun deleteGlobalRecord() {
                         docRef.delete()
@@ -414,23 +412,32 @@ actual fun rememberUsersRepository(): UsersRepository {
                             .addOnFailureListener { e -> onDone(false, e.message) }
                     }
 
-                    if (workspaceIds.isEmpty()) {
-                        deleteGlobalRecord()
-                        return@addOnSuccessListener
-                    }
+                    // KÖK NEDEN (kullanıcı bildirimi: "sildim ama hâlâ her şantiyede kayıt var"):
+                    // önceden bu döngü yalnız kullanıcının KENDİ workspaceIds alanına güveniyordu —
+                    // o alan gerçek durumu yansıtmıyorsa (eskimiş/senkron dışı), o şantiyedeki kopya
+                    // hiç silinmeye ÇALIŞILMIYORDU bile, global kayıt yine de silinip "tamam" gibi
+                    // görünüyordu. Artık workspaceIds'e güvenmek yerine TÜM şantiyeler taranır; her
+                    // birinde bu e-postaya ait bir kopya varsa silinir (yoksa zararsız no-op).
+                    db.collection(SANTIYELER).get().addOnSuccessListener { wsSnap ->
+                        val allWorkspaceIds = wsSnap.documents.map { it.id }
+                        if (allWorkspaceIds.isEmpty()) {
+                            deleteGlobalRecord()
+                            return@addOnSuccessListener
+                        }
 
-                    // Her şantiyenin üye alt-koleksiyon kaydı BAĞIMSIZ silinir (bir tanesi
-                    // başarısız olsa bile diğerleri etkilenmez); hepsi bitince global kayıt silinir.
-                    val remaining = AtomicInteger(workspaceIds.size)
-                    fun subDone() {
-                        if (remaining.decrementAndGet() <= 0) deleteGlobalRecord()
-                    }
-                    workspaceIds.forEach { wsId ->
-                        db.collection(SANTIYELER).document(wsId)
-                            .collection(KULLANICILAR).document(email.lowercase())
-                            .delete()
-                            .addOnCompleteListener { subDone() }
-                    }
+                        // Her şantiyenin üye alt-koleksiyon kaydı BAĞIMSIZ silinir (bir tanesi
+                        // başarısız olsa bile diğerleri etkilenmez); hepsi bitince global kayıt silinir.
+                        val remaining = AtomicInteger(allWorkspaceIds.size)
+                        fun subDone() {
+                            if (remaining.decrementAndGet() <= 0) deleteGlobalRecord()
+                        }
+                        allWorkspaceIds.forEach { wsId ->
+                            db.collection(SANTIYELER).document(wsId)
+                                .collection(KULLANICILAR).document(email.lowercase())
+                                .delete()
+                                .addOnCompleteListener { subDone() }
+                        }
+                    }.addOnFailureListener { e -> onDone(false, e.message) }
                 }.addOnFailureListener { e -> onDone(false, e.message) }
             },
             bossExists = { onResult ->
