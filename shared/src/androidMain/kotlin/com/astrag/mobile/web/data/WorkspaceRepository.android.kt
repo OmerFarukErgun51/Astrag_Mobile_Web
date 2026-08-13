@@ -10,8 +10,9 @@ import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageReference
 import java.util.concurrent.atomic.AtomicInteger
 
-private const val WORKSPACES = "Şantiyeler"
-private const val AD_INDEKSI = "ŞantiyeAdIndeksi"
+// NOT: Firestore/Storage Security Rules dili literal yol segmentlerinde Türkçe karakter
+// desteklemiyor (derleme hatası) — koleksiyon adları ASCII'ye sadeleştirildi.
+private const val WORKSPACES = "Santiyeler"
 
 private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
     if (!doc.exists()) return null
@@ -26,29 +27,20 @@ private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
         name = doc.getString("name") ?: "",
         inviteCode = doc.getString("inviteCode") ?: "",
         creatorEmail = doc.getString("creatorEmail") ?: "",
-        createdAt = createdAtMillis,
-        isMigrating = doc.getBoolean("isMigrating") ?: false
+        createdAt = createdAtMillis
     )
-}
-
-/** isMigrating bayrağını false'a çeker; ilk deneme başarısız olursa bir kez daha dener
- *  (nadir ağ hatasında bayrak kalıcı takılı kalmasın diye). */
-private fun clearMigratingFlag(wsRef: com.google.firebase.firestore.DocumentReference) {
-    wsRef.update("isMigrating", false)
-        .addOnFailureListener {
-            wsRef.update("isMigrating", false)
-        }
 }
 
 @Composable
 actual fun rememberWorkspaceRepository(): WorkspaceRepository {
     val db = remember { FirebaseFirestore.getInstance() }
-    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
-    return remember(db, context) {
+    return remember(db) {
         WorkspaceRepository(
             createWorkspace = { name, creatorEmail, onDone ->
                 // Doküman kimliği = şantiyenin adı (ilk oluşturmada sabitlenir, sonradan değişmez).
+                // Storage klasörü de bu SABİT ID'yi kullanır (bkz. Storage kuralları) — isim
+                // sonradan değişse bile Storage yolu değişmez, ayrı bir ad→ID indeksine gerek yok.
                 val displayName = name.trim()
                 val docId = displayName.replace("/", "-").replace("\\", "-")
                 val randomDigits = (1000..9999).random().toString()
@@ -64,9 +56,7 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                 db.collection(WORKSPACES).document(docId)
                     .set(data)
                     .addOnSuccessListener {
-                        writeNameIndex(db, displayName, docId) {
-                            onDone(Workspace(docId, displayName, inviteCode, creatorEmail, System.currentTimeMillis()), null)
-                        }
+                        onDone(Workspace(docId, displayName, inviteCode, creatorEmail, System.currentTimeMillis()), null)
                     }
                     .addOnFailureListener { e ->
                         onDone(null, e.message)
@@ -111,16 +101,14 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     }
             },
             deleteWorkspace = { id, name, onDone ->
-                // Storage klasörü isim tabanlı (Şantiyeler/{name}/), belge ID’si değil.
-                deleteWorkspaceStorage(name) {
+                // Storage klasörü de belge ID'si tabanlı (Santiyeler/{id}/).
+                deleteWorkspaceStorage(id) {
                     deleteWorkspaceFirestore(db, id) {
                         clearWorkspaceReferencesFromAllUsers(db, id) {
-                            deleteNameIndex(db, name) {
-                                db.collection(WORKSPACES).document(id)
-                                    .delete()
-                                    .addOnSuccessListener { onDone(true, "") }
-                                    .addOnFailureListener { e -> onDone(false, e.message ?: "Bilinmeyen hata") }
-                            }
+                            db.collection(WORKSPACES).document(id)
+                                .delete()
+                                .addOnSuccessListener { onDone(true, "") }
+                                .addOnFailureListener { e -> onDone(false, e.message ?: "Bilinmeyen hata") }
                         }
                     }
                 }
@@ -128,36 +116,11 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
             updateWorkspace = { id, name, inviteCode, onDone ->
                 val newName = name.trim()
                 val wsRef = db.collection(WORKSPACES).document(id)
-                wsRef.get()
-                    .addOnSuccessListener { doc ->
-                        val oldStorageName = doc.getString("name")?.trim() ?: id
-                        val migrateStorage = oldStorageName != newName
-                        val updateFields = mapOf("name" to newName, "inviteCode" to inviteCode.trim())
-
-                        if (migrateStorage) {
-                            wsRef.update("isMigrating", true).addOnCompleteListener {
-                                migrateStorageFolder(oldStorageName, newName, context) {
-                                    writeNameIndex(db, newName, id) {
-                                        deleteNameIndex(db, oldStorageName) {
-                                            wsRef.update(updateFields)
-                                                .addOnSuccessListener {
-                                                    clearMigratingFlag(wsRef)
-                                                    onDone(true, null)
-                                                }
-                                                .addOnFailureListener { e ->
-                                                    clearMigratingFlag(wsRef)
-                                                    onDone(false, e.message)
-                                                }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            wsRef.update(updateFields)
-                                .addOnSuccessListener { onDone(true, null) }
-                                .addOnFailureListener { e -> onDone(false, e.message) }
-                        }
-                    }
+                // Storage klasörü ID tabanlı (isim değil), bu yüzden isim değişikliği Storage
+                // taşıması gerektirmez — yalnız Firestore alanları güncellenir.
+                val updateFields = mapOf("name" to newName, "inviteCode" to inviteCode.trim())
+                wsRef.update(updateFields)
+                    .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             }
         )
@@ -166,87 +129,9 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
 
 // ─── Firebase Storage: şantiyeye ait tüm dosyaları sil ───────────────────────
 
-private fun deleteWorkspaceStorage(workspaceName: String, onComplete: () -> Unit) {
-    val ref = FirebaseStorage.getInstance().reference.child("Şantiyeler/$workspaceName")
+private fun deleteWorkspaceStorage(workspaceId: String, onComplete: () -> Unit) {
+    val ref = FirebaseStorage.getInstance().reference.child("Santiyeler/$workspaceId")
     deleteStorageRef(ref) { onComplete() }
-}
-
-/** Şantiyenin GÜNCEL adını, gerçek Firestore doküman ID'sine eşleyen indeks kaydını yazar/günceller.
- *  Storage Rules bu indeksi kullanarak "Şantiyeler/{ad}/..." yolundaki AD'den gerçek ID'ye ulaşır
- *  (Storage kuralları sorgu çalıştıramaz, yalnız doğrudan yol okuyabilir). */
-private fun writeNameIndex(db: FirebaseFirestore, name: String, workspaceId: String, onComplete: () -> Unit) {
-    db.collection(AD_INDEKSI).document(name)
-        .set(mapOf("id" to workspaceId))
-        .addOnCompleteListener { onComplete() }
-}
-
-/** Eski ad indeks kaydını siler (isim değişince veya şantiye silinince çağrılır). */
-private fun deleteNameIndex(db: FirebaseFirestore, name: String, onComplete: () -> Unit) {
-    db.collection(AD_INDEKSI).document(name)
-        .delete()
-        .addOnCompleteListener { onComplete() }
-}
-
-/** Şantiye isim değişince Storage klasörünü eski → yeni isime taşır ve eskiyi siler. */
-private fun migrateStorageFolder(oldName: String, newName: String, context: android.content.Context, onComplete: () -> Unit) {
-    val storage = FirebaseStorage.getInstance()
-    val oldRef = storage.reference.child("Şantiyeler/$oldName")
-    migrateStorageRef(storage, oldRef, "Şantiyeler/$oldName", "Şantiyeler/$newName", context) {
-        onComplete()
-    }
-}
-
-private fun migrateStorageRef(
-    storage: com.google.firebase.storage.FirebaseStorage,
-    ref: StorageReference,
-    oldBase: String,
-    newBase: String,
-    context: android.content.Context,
-    onComplete: () -> Unit
-) {
-    ref.listAll()
-        .addOnSuccessListener { result ->
-            val total = result.items.size + result.prefixes.size
-            if (total == 0) {
-                // Klasör boş veya yok — eski referansı silmeye gerek yok
-                onComplete()
-                return@addOnSuccessListener
-            }
-            val counter = AtomicInteger(0)
-            fun checkDone() { if (counter.incrementAndGet() >= total) onComplete() }
-
-            // Dosyaları kopyala → sonra eski dosyayı sil. RAM'e tüm dosyayı çekmek yerine
-            // (OOM riski) cihazın geçici klasörüne indirilip oradan yüklenir, sonra temizlenir.
-            result.items.forEach { item ->
-                val tempFile = try {
-                    java.io.File.createTempFile("wsmigrate_", ".tmp", context.cacheDir)
-                } catch (e: java.io.IOException) {
-                    checkDone()
-                    return@forEach
-                }
-                item.getFile(tempFile).addOnSuccessListener {
-                    val newPath = item.path.replaceFirst(oldBase, newBase)
-                    val newRef = storage.reference.child(newPath)
-                    newRef.putFile(android.net.Uri.fromFile(tempFile))
-                        .addOnSuccessListener {
-                            tempFile.delete()
-                            item.delete().addOnCompleteListener { checkDone() }
-                        }
-                        .addOnFailureListener {
-                            tempFile.delete()
-                            checkDone()
-                        }
-                }.addOnFailureListener {
-                    tempFile.delete()
-                    checkDone()
-                }
-            }
-            // Alt klasörleri özyinelemeli aktar
-            result.prefixes.forEach { prefix ->
-                migrateStorageRef(storage, prefix, oldBase, newBase, context) { checkDone() }
-            }
-        }
-        .addOnFailureListener { onComplete() }
 }
 
 private fun deleteStorageRef(ref: StorageReference, onComplete: () -> Unit) {
@@ -303,7 +188,7 @@ private fun commitChunkedDeletes(
  * reddi diğerlerini etkilemez.
  */
 private fun clearWorkspaceReferencesFromAllUsers(db: FirebaseFirestore, workspaceId: String, onComplete: () -> Unit) {
-    db.collection("Kullanıcılar").get()
+    db.collection("Kullanicilar").get()
         .addOnSuccessListener { snap ->
             val affected = snap.documents.filter { doc ->
                 val wsId = doc.getString("workspaceId") ?: ""
@@ -360,7 +245,7 @@ private fun deleteWorkspaceFirestore(
     onComplete: () -> Unit
 ) {
     // 1) Düz koleksiyonlar
-    val flatCollections = listOf("ilerlemeler", "CanlıAkış", "İzinler", "Kullanıcılar")
+    val flatCollections = listOf("ilerlemeler", "CanliAkis", "Izinler", "Kullanicilar")
     // 2) GörevKategorileri (alt koleksiyonlu: Aktif, Tamamlanan)
     // 3) Fişler (alt koleksiyonlu: fuel/meal/transport/material > ay klasörleri)
 
@@ -401,7 +286,7 @@ private fun deleteGorevKategorileri(
     workspaceId: String,
     onComplete: () -> Unit
 ) {
-    val catCol = db.collection(WORKSPACES).document(workspaceId).collection("GörevKategorileri")
+    val catCol = db.collection(WORKSPACES).document(workspaceId).collection("GorevKategorileri")
     catCol.get()
         .addOnSuccessListener { catSnap ->
             if (catSnap.isEmpty) { onComplete(); return@addOnSuccessListener }
@@ -455,7 +340,7 @@ private fun deleteFisler(
     fun jobDone() {
         if (done.incrementAndGet() >= totalJobs) {
             val catRefs = categories.map {
-                db.collection(WORKSPACES).document(workspaceId).collection("Fişler").document(it)
+                db.collection(WORKSPACES).document(workspaceId).collection("Fisler").document(it)
             }
             commitChunkedDeletes(db, catRefs, onComplete)
         }
@@ -464,7 +349,7 @@ private fun deleteFisler(
     for (cat in categories) {
         for (month in months) {
             db.collection(WORKSPACES).document(workspaceId)
-                .collection("Fişler").document(cat).collection(month)
+                .collection("Fisler").document(cat).collection(month)
                 .get()
                 .addOnSuccessListener { snap ->
                     if (snap.isEmpty) { jobDone(); return@addOnSuccessListener }

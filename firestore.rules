@@ -5,27 +5,35 @@ service cloud.firestore {
     // =========================================================================
     //  ASTRAG — ROL BAZLI GÜVENLİK KURALLARI (hiyerarşik yapı)
     //
+    //  NOT: Firestore Security Rules dili, match yollarındaki SABİT (literal)
+    //  segmentlerde Türkçe karakter (ı, ş, ç, ö, İ, Ş, Ç) desteklemiyor — derleme
+    //  hatası verir. Bu yüzden koleksiyon adları burada ASCII'ye sadeleştirildi
+    //  (Kullanicilar, Santiyeler, Izinler, Fisler, CanliAkis, GorevKategorileri,
+    //  SantiyeAdIndeksi, SilinenCalisanlar, BekleyenFisler). Uygulamanın kendi
+    //  arayüzündeki Türkçe metinler ETKİLENMEDİ — yalnız bu dahili Firestore yol
+    //  sabitleri değişti (bkz. ilgili *.android.kt repository dosyaları).
+    //
     //  Yapı:
-    //    /Kullanıcılar/{email}                                (global kimlik)
-    //    /Şantiyeler/{ws}                                     (şantiye dokümanı)
-    //    /Şantiyeler/{ws}/Kullanıcılar/{email}                (şantiye üyeleri)
-    //    /Şantiyeler/{ws}/İzinler/{id}
-    //    /Şantiyeler/{ws}/Fişler/{kategori}/{Ay_Yıl}/{id}
-    //    /Şantiyeler/{ws}/CanlıAkış/{id}
-    //    /Şantiyeler/{ws}/Görevler | GörevKategorileri/...
+    //    /Kullanicilar/{email}                                (global kimlik)
+    //    /Santiyeler/{ws}                                     (şantiye dokümanı)
+    //    /Santiyeler/{ws}/Kullanicilar/{email}                (şantiye üyeleri)
+    //    /Santiyeler/{ws}/Izinler/{id}
+    //    /Santiyeler/{ws}/Fisler/{kategori}/{Ay_Yıl}/{id}
+    //    /Santiyeler/{ws}/CanliAkis/{id}
+    //    /Santiyeler/{ws}/GorevKategorileri/...
     //
     //  İlkeler:
     //   - Bir şantiyenin ALT verisini yalnız o şantiyenin ONAYLI üyeleri (+ Müdür) görür/yazar.
     //   - Kimse KENDİ rolünü değiştiremez; rol yalnız ÜST rütbe tarafından ve yalnız
     //     kendi rütbesinin ALTINA atanabilir (yönetici, yönetici atayamaz; Müdür atar).
-    //   - Global /Kullanıcılar OKUMA'sı girişe açık (uygulama giriş/kurucu için tüm listeyi dinler).
+    //   - Global /Kullanicilar OKUMA'sı girişe açık (uygulama giriş/kurucu için tüm listeyi dinler).
     //
     //  ⚠️ YAYINLAMADAN ÖNCE Firebase Console → Rules Playground'da TEST ET.
     // =========================================================================
 
     function signedIn() { return request.auth != null && request.auth.token.email != null; }
     function myEmail()  { return request.auth.token.email.lower(); }
-    function userDoc(email) { return /databases/$(database)/documents/Kullanıcılar/$(email); }
+    function userDoc(email) { return /databases/$(database)/documents/Kullanicilar/$(email); }
 
     function myRole() {
       return exists(userDoc(myEmail()))
@@ -56,8 +64,8 @@ service cloud.firestore {
       return role == 'boss' || role == 'manager' || role == 'engineer' || role == 'foreman';
     }
 
-    // ---- Global kimlik: /Kullanıcılar/{email} ----
-    match /Kullanıcılar/{email} {
+    // ---- Global kimlik: /Kullanicilar/{email} ----
+    match /Kullanicilar/{email} {
       // Giriş / kurucu tespiti için okuma girişe açık (uygulama tüm listeyi dinler).
       allow read: if signedIn();
 
@@ -85,26 +93,16 @@ service cloud.firestore {
     }
 
     // ---- Çalışanlardan TAMAMEN silinen kişilerin gerekçesi ----
-    // Kullanıcılar/{email} silinince kaybolur; bu yüzden gerekçe ayrı saklanır — kişi tekrar
+    // Kullanicilar/{email} silinince kaybolur; bu yüzden gerekçe ayrı saklanır — kişi tekrar
     // başvurup bir şantiyeye onaya düşünce onaylayacak yetkili bunu görsün diye okuma girişe açık
-    // (Kullanıcılar/{email}'in kendi "allow read: if signedIn()" kuralıyla aynı seviye).
-    match /SilinenÇalışanlar/{email} {
+    // (Kullanicilar/{email}'in kendi "allow read: if signedIn()" kuralıyla aynı seviye).
+    match /SilinenCalisanlar/{email} {
       allow read: if signedIn();
       allow write: if signedIn();
     }
 
-    // ---- Ad -> ID indeksi (Storage kurallarının workspaceName'den gerçek ID'ye ulaşması için) ----
-    // Yalnız WorkspaceRepository.android.kt'nin writeNameIndex/deleteNameIndex çağrıları buraya
-    // yazar (şantiye oluşturma/yeniden adlandırma/silme sırasında) — bu yüzden yazma yetkisi,
-    // şantiye dokümanının kendisiyle (create/update/delete) aynı role kısıtlanır. Storage kuralları
-    // bu koleksiyonu firestore.get()/exists() ile okur; bu çağrılar Firestore kurallarını atlar,
-    // yani buraya ayrı bir "allow read" eklemeye gerek yok.
-    match /ŞantiyeAdIndeksi/{name} {
-      allow write: if signedIn() && (myRole() == 'boss' || myRole() == 'manager');
-    }
-
-    // ---- Şantiye dokümanı: /Şantiyeler/{ws} ----
-    match /Şantiyeler/{wsId} {
+    // ---- Şantiye dokümanı: /Santiyeler/{ws} ----
+    match /Santiyeler/{wsId} {
       // Listeleme / davet kodu ile katılma için okuma girişe açık (ad + kod; hassas değil).
       allow read: if signedIn();
       // Kur / sil / düzenle: yalnız Müdür veya Yönetici.
@@ -112,23 +110,22 @@ service cloud.firestore {
         && (myRole() == 'boss' || myRole() == 'manager');
 
       // ---- Üyeler: kendi üyelik kopyanı yazabilirsin (katılma/pending); okuma üyelere ----
-      match /Kullanıcılar/{memberEmail} {
+      match /Kullanicilar/{memberEmail} {
         allow read: if signedIn() && memberOf(wsId);
         allow write: if signedIn() && (memberEmail == myEmail() || memberOf(wsId));
       }
 
       // ---- Diğer şantiye verisi: yalnız o şantiyenin ONAYLI üyeleri (+ Müdür) ----
-      match /İzinler/{document=**}          { allow read, write: if signedIn() && memberOf(wsId); }
-      match /Fişler/{document=**}           { allow read, write: if signedIn() && memberOf(wsId); }
+      match /Izinler/{document=**}          { allow read, write: if signedIn() && memberOf(wsId); }
+      match /Fisler/{document=**}           { allow read, write: if signedIn() && memberOf(wsId); }
       // Ödenmemiş fişlerin ay-bağımsız aynası (Yönetim Paneli'nin "Onay Bekleyen" sayacı için).
-      match /BekleyenFişler/{document=**}   { allow read, write: if signedIn() && memberOf(wsId); }
-      match /CanlıAkış/{document=**}        { allow read, write: if signedIn() && memberOf(wsId); }
-      match /Görevler/{document=**}         { allow read, write: if signedIn() && memberOf(wsId); }
-      // ---- GörevKategorileri = PROJE belgeleri (gerçek iç içe klasör yapısı) ----
+      match /BekleyenFisler/{document=**}   { allow read, write: if signedIn() && memberOf(wsId); }
+      match /CanliAkis/{document=**}        { allow read, write: if signedIn() && memberOf(wsId); }
+      // ---- GorevKategorileri = PROJE belgeleri (gerçek iç içe klasör yapısı) ----
       // Onaylı üye herkes OKUYUP gezinebilir; oluşturma/silme/rename yalnız Yönetici/
       // Mühendis/Müdür — uygulamanın kendi "Proje Ekle" ve proje ⋮ menüsüyle aynı yetki
       // seviyesi (Formen ve İşçi yalnız var olan projeler arasında gezinir).
-      match /GörevKategorileri/{projectId} {
+      match /GorevKategorileri/{projectId} {
         allow read: if signedIn() && memberOf(wsId);
         allow write: if signedIn() && memberOf(wsId)
           && (myRole() == 'boss' || myRole() == 'manager' || myRole() == 'engineer');

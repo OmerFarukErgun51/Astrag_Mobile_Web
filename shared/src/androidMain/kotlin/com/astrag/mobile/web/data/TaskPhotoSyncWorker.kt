@@ -16,8 +16,8 @@ import kotlinx.coroutines.tasks.await
 
 // Firestore koleksiyon sabitleri — TasksRepository.android.kt'deki private sabitlerle
 // birebir aynı Türkçe değerler (o dosyadaki sabitler private olduğundan burada tekrarlanır).
-private const val SANTIYELER          = "Şantiyeler"
-private const val GOREV_KATEGORILERI  = "GörevKategorileri"
+private const val SANTIYELER          = "Santiyeler"
+private const val GOREV_KATEGORILERI  = "GorevKategorileri"
 private const val AKTIF_GOVERLER      = "Aktif"
 private const val TAMAMLANAN_GOVERLER = "Tamamlanan"
 private const val MESAJLAR            = "Mesajlar"

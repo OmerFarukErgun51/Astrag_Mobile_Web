@@ -5,11 +5,14 @@ service firebase.storage {
     // =========================================================================
     //  ASTRAG — Storage erişimi: yalnız o şantiyenin ONAYLI üyesi (+ Müdür)
     //
-    //  Şantiyeler/{workspaceName}/... yolu, şantiyenin GÜNCEL (değişebilen) görünen
-    //  adını kullanır — Firestore doküman ID'si değil. Bu kural, Firestore'daki
-    //  ŞantiyeAdIndeksi/{workspaceName} indeksini okuyarak adı gerçek (sabit) ID'ye
-    //  çevirir, sonra o ID'nin çağıran kullanıcının approvedWorkspaceIds listesinde
-    //  olup olmadığına bakar.
+    //  NOT: Firestore/Storage Security Rules dili literal yol segmentlerinde
+    //  Türkçe karakter desteklemiyor — bu yüzden "Santiyeler", "Kullanicilar"
+    //  ASCII kullanılıyor (uygulama arayüzündeki Türkçe metinler etkilenmedi,
+    //  yalnız bu dahili yol sabitleri).
+    //
+    //  Santiyeler/{workspaceId}/... yolu şantiyenin SABİT Firestore doküman
+    //  ID'sini kullanır (görünen adını DEĞİL) — isim değişse bile Storage yolu
+    //  aynı kalır, ayrı bir ad→ID indeksine gerek kalmaz.
     //
     //  ⚠️ YAYINLAMADAN ÖNCE Firebase Console → Storage → Rules → Rules Playground'da TEST ET.
     // =========================================================================
@@ -23,8 +26,8 @@ service firebase.storage {
     }
 
     function myUserDoc() {
-      return firestore.exists(/databases/(default)/documents/Kullanıcılar/$(myEmail()))
-        ? firestore.get(/databases/(default)/documents/Kullanıcılar/$(myEmail())).data
+      return firestore.exists(/databases/(default)/documents/Kullanicilar/$(myEmail()))
+        ? firestore.get(/databases/(default)/documents/Kullanicilar/$(myEmail())).data
         : {};
     }
 
@@ -32,19 +35,13 @@ service firebase.storage {
       return signedIn() && myUserDoc().get('role', '') == 'boss';
     }
 
-    // workspaceName -> gerçek şantiye ID'si (indeks yoksa null döner, aşağıda kontrol edilir).
-    function workspaceIdFor(workspaceName) {
-      return firestore.get(/databases/(default)/documents/ŞantiyeAdIndeksi/$(workspaceName)).data.get('id', '');
-    }
-
-    function isApprovedMember(workspaceName) {
+    function isApprovedMember(workspaceId) {
       return signedIn() &&
-        firestore.exists(/databases/(default)/documents/ŞantiyeAdIndeksi/$(workspaceName)) &&
-        workspaceIdFor(workspaceName) in myUserDoc().get('approvedWorkspaceIds', '').split(',');
+        workspaceId in myUserDoc().get('approvedWorkspaceIds', '').split(',');
     }
 
-    match /Şantiyeler/{workspaceName}/{allPaths=**} {
-      allow read, write: if isBoss() || isApprovedMember(workspaceName);
+    match /Santiyeler/{workspaceId}/{allPaths=**} {
+      allow read, write: if isBoss() || isApprovedMember(workspaceId);
     }
   }
 }

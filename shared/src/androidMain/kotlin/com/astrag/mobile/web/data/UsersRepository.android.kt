@@ -14,12 +14,16 @@ import java.util.concurrent.atomic.AtomicInteger
 // Hiyerarşik yapı:
 //  - Global kullanıcılar: /Kullanıcılar/{email}
 //  - Şantiye üyeleri:     /Şantiyeler/{workspaceId}/Kullanıcılar/{email}
-private const val KULLANICILAR = "Kullanıcılar"
-private const val SANTIYELER = "Şantiyeler"
-// Çalışanlar ekranından TAMAMEN silinen kişilerin gerekçesini saklar — global /Kullanıcılar
+// NOT: Firestore Security Rules dili, match yollarındaki SABİT (literal) segmentlerde
+// Türkçe karakter (ı, ş, ç, ö, İ, Ş, Ç) desteklemiyor — derleme hatası veriyor. Bu yüzden
+// koleksiyon adları ASCII'ye sadeleştirildi (görüntülenen metinler etkilenmez, yalnız bu
+// dahili Firestore yol sabitleri).
+private const val KULLANICILAR = "Kullanicilar"
+private const val SANTIYELER = "Santiyeler"
+// Çalışanlar ekranından TAMAMEN silinen kişilerin gerekçesini saklar — global /Kullanicilar
 // kaydı silme sırasında yok olduğu için bu bilgi ayrı bir koleksiyonda tutulur (bkz.
 // removeUserFromAllWorkspaces/getRemovalReason).
-private const val SILINEN_CALISANLAR = "SilinenÇalışanlar"
+private const val SILINEN_CALISANLAR = "SilinenCalisanlar"
 
 private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr"))
 

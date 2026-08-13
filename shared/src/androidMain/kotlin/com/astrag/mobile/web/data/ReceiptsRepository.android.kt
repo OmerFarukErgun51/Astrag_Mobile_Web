@@ -25,12 +25,12 @@ import android.media.ExifInterface
 import java.io.ByteArrayOutputStream
 
 // Hiyerarşik yapı: /Şantiyeler/{workspaceId}/Fişler/{kategori}/{Ay_Yıl}/{id}
-private const val SANTIYELER = "Şantiyeler"
-private const val FISLER = "Fişler"
-// Ödenmemiş fişlerin AY BAĞIMSIZ düz aynası: /Şantiyeler/{workspaceId}/BekleyenFişler/{id}.
+private const val SANTIYELER = "Santiyeler"
+private const val FISLER = "Fisler"
+// Ödenmemiş fişlerin AY BAĞIMSIZ düz aynası: /Santiyeler/{workspaceId}/BekleyenFisler/{id}.
 // Fişler koleksiyonu her ay için AYRI bir alt-koleksiyon adı kullandığından (Ay_Yıl), collectionGroup
 // ile aylar arası tek sorguda toplanamaz — bu yüzden ödenmemiş fişler ayrıca burada tutulur.
-private const val BEKLEYEN_FISLER = "BekleyenFişler"
+private const val BEKLEYEN_FISLER = "BekleyenFisler"
 private val RECEIPT_CATEGORIES = listOf("fuel", "meal", "transport", "material")
 
 /** Kategori klasör/doküman adı (boşsa "diger"). */

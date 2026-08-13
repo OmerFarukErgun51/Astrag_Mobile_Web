@@ -26,8 +26,8 @@ import java.util.concurrent.atomic.AtomicInteger
 //   /Şantiyeler/{workspaceId}/GörevKategorileri/{projectId}                                   ← PROJE belgesi
 //   /Şantiyeler/{workspaceId}/GörevKategorileri/{projectId}/Kategoriler/{categoryId}           ← kategori belgesi
 //   /Şantiyeler/{workspaceId}/GörevKategorileri/{projectId}/Kategoriler/{categoryId}/Aktif|Tamamlanan/{taskId}
-private const val SANTIYELER        = "Şantiyeler"
-private const val GOREV_KATEGORILERI = "GörevKategorileri"
+private const val SANTIYELER        = "Santiyeler"
+private const val GOREV_KATEGORILERI = "GorevKategorileri"
 private const val KATEGORILER        = "Kategoriler"
 private const val GOREV_KANITI       = "GörevKanıtı"
 private const val AKTIF_GOVERLER     = "Aktif"
@@ -437,7 +437,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                 // docPath artık burada dondurulmuyor: görev, kuyruğa alma ile worker'ın gerçekten
                 // çalışması arasında Aktif↔Tamamlanan taşınmış olabilir. Worker, hangi koleksiyonda
                 // gerçekten var olduğunu çalışma anında kontrol edip oraya yazacak (bkz. TaskPhotoSyncWorker).
-                val storagePath = "$SANTIYELER/$workspaceName/$GOREV_KANITI/$subfolder/$projectId/$categoryId/$taskId.jpg"
+                val storagePath = "$SANTIYELER/$workspaceId/$GOREV_KANITI/$subfolder/$projectId/$categoryId/$taskId.jpg"
 
                 val syncData = androidx.work.workDataOf(
                     "localPath" to localPath,
@@ -565,7 +565,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                 // docPath artık burada dondurulmuyor — bkz. uploadEvidencePhoto'daki aynı gerekçe;
                 // mesajın ait olduğu görev de kuyruklama ile çalışma arasında taşınmış olabilir.
                 val fileName = "${System.currentTimeMillis()}.jpg"
-                val storagePath = "$SANTIYELER/$workspaceName/$GOREV_KANITI/ilerlemeler/$projectId/$categoryId/$taskId/$fileName"
+                val storagePath = "$SANTIYELER/$workspaceId/$GOREV_KANITI/ilerlemeler/$projectId/$categoryId/$taskId/$fileName"
 
                 val syncData = androidx.work.workDataOf(
                     "localPath" to localPath,

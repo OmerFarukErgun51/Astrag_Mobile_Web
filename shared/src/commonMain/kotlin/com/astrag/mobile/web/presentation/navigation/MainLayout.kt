@@ -369,13 +369,6 @@ fun MainLayout(
                     ) {
                         OfflineBanner(lang)
                     }
-                    AnimatedVisibility(
-                        visible = currentWorkspace?.isMigrating == true,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
-                    ) {
-                        MigratingBanner(lang)
-                    }
                     Box(modifier = Modifier.fillMaxSize().weight(1f)) {
                         var refreshing by remember { mutableStateOf(false) }
                         LaunchedEffect(refreshing) {
@@ -543,25 +536,3 @@ fun OfflineBanner(lang: String) {
     }
 }
 
-@Composable
-fun MigratingBanner(lang: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color(0xFFE3F2FD))
-            .padding(vertical = 8.dp, horizontal = 16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color(0xFF1565C0))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = if (lang == "en") "Workspace is updating, please wait a moment before saving"
-                       else "Şantiye güncelleniyor, kaydetmeden önce birkaç saniye bekleyin",
-                color = Color(0xFF1565C0),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}

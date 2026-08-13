@@ -25,8 +25,6 @@ class ReceiptSyncWorker(
         }
         val id = inputData.getString("id") ?: return Result.failure()
         val workspaceId = inputData.getString("workspaceId") ?: return Result.failure()
-        // Storage klasörü için görünür isim kullanılır; yoksa belge ID'sine düşer (geriye dönük uyumluluk).
-        val workspaceName = inputData.getString("workspaceName")?.takeIf { it.isNotBlank() } ?: workspaceId
         val category = inputData.getString("category") ?: return Result.failure()
         val date = inputData.getString("date") ?: return Result.failure()
         val photoPath = inputData.getString("photoPath") ?: return Result.failure()
@@ -37,7 +35,7 @@ class ReceiptSyncWorker(
 
         val isHttp = photoPath.startsWith("http://") || photoPath.startsWith("https://")
         val monthFolder = receiptMonthFolder(date)
-        val expectedStoragePath = "Şantiyeler/$workspaceName/Fişler/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
+        val expectedStoragePath = "Santiyeler/$workspaceId/Fisler/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
 
         if (isHttp) {
             // Klasör kayması (kategori/tarih/şantiye değişimi) kontrolü.
@@ -61,9 +59,9 @@ class ReceiptSyncWorker(
                 
                 // 3. Firestore'daki yeni dokümanın photoPath alanını yeni URL ile güncelle
                 val db = FirebaseFirestore.getInstance()
-                db.collection("Şantiyeler")
+                db.collection("Santiyeler")
                     .document(workspaceId)
-                    .collection("Fişler")
+                    .collection("Fisler")
                     .document(category.ifBlank { "diger" })
                     .collection(monthFolder)
                     .document(id)
@@ -100,9 +98,9 @@ class ReceiptSyncWorker(
             
             // 4. Firestore dokümanındaki yerel yolu internet linkiyle güncelle
             val db = FirebaseFirestore.getInstance()
-            db.collection("Şantiyeler")
+            db.collection("Santiyeler")
                 .document(workspaceId)
-                .collection("Fişler")
+                .collection("Fisler")
                 .document(category.ifBlank { "diger" })
                 .collection(monthFolder)
                 .document(id)

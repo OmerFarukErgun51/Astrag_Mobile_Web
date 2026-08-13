@@ -7,8 +7,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 
 // Hiyerarşik yapı: /Şantiyeler/{workspaceId}/CanlıAkış/{id}
-private const val SANTIYELER = "Şantiyeler"
-private const val CANLI_AKIS = "CanlıAkış"
+private const val SANTIYELER = "Santiyeler"
+private const val CANLI_AKIS = "CanliAkis"
 
 private fun docToEvent(doc: DocumentSnapshot): ActivityEvent? {
     val id = doc.getString("id") ?: return null

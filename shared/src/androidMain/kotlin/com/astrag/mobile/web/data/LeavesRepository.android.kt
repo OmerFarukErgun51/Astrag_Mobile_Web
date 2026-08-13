@@ -6,8 +6,8 @@ import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.google.firebase.firestore.FirebaseFirestore
 
 // Hiyerarşik yapı: /Şantiyeler/{workspaceId}/İzinler/{id}
-private const val SANTIYELER = "Şantiyeler"
-private const val IZINLER = "İzinler"
+private const val SANTIYELER = "Santiyeler"
+private const val IZINLER = "Izinler"
 
 @Composable
 actual fun rememberLeavesRepository(): LeavesRepository {

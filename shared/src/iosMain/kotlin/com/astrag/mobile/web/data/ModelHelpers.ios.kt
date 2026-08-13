@@ -60,15 +60,13 @@ fun createWorkspaceIos(
     name: String = "",
     inviteCode: String = "",
     creatorEmail: String = "",
-    createdAt: Long = 0L,
-    isMigrating: Boolean = false
+    createdAt: Long = 0L
 ): Workspace = Workspace(
     id = id,
     name = name,
     inviteCode = inviteCode,
     creatorEmail = creatorEmail,
-    createdAt = createdAt,
-    isMigrating = isMigrating
+    createdAt = createdAt
 )
 
 fun createLeaveRequestIos(
