@@ -14,17 +14,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.presentation.navigation.Localization
 
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.DisposableEffect
-
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.domain.model.Task
 import com.astrag.mobile.web.domain.model.Workspace
-import com.astrag.mobile.web.domain.model.TaskCategory
 import com.astrag.mobile.web.data.rememberTasksRepository
 
 @Composable
@@ -101,17 +94,10 @@ fun ManagerPanel(
 
             val repo = rememberTasksRepository()
 
-            var observedCategories by remember { mutableStateOf<List<TaskCategory>>(emptyList()) }
-            DisposableEffect(workspaceId) {
-                val dispose = repo.observeCategories(workspaceId) { cats -> observedCategories = cats }
-                onDispose { dispose() }
-            }
-
             ProjectTaskStatsCard(lang = lang, workspaceId = workspaceId, tasks = tasks)
 
             ProjectTaskBoard(
                 lang = lang,
-                categories = observedCategories,
                 tasks = tasks,
                 currentUser = currentUser,
                 repo = repo,

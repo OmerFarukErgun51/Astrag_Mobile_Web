@@ -28,19 +28,19 @@ fun SyncBadge(
 ) {
     val (icon, color) = when {
         errorMessage != null -> "❗" to Color(0xFFC62828)
-        isPending -> "🕐" to Color(0xFFFFA726)
+        isPending -> "🕐" to Color(0xFFFB8C00)
         else -> "☁️" to Color(0xFF2E7D32)
     }
     Box(
         modifier = modifier
-            .size(18.dp)
+            .size(20.dp)
             .clip(CircleShape)
-            .background(color.copy(alpha = 0.18f))
+            .background(color)
             .then(
                 if (errorMessage != null) Modifier.clickable { onTapError() } else Modifier
             ),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = icon, fontSize = 10.sp)
+        Text(text = icon, fontSize = 11.sp)
     }
 }

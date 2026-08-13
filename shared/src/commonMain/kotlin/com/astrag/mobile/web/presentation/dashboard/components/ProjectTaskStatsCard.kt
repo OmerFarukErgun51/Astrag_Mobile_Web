@@ -21,8 +21,6 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.data.rememberTasksRepository
 import com.astrag.mobile.web.domain.model.Project
 import com.astrag.mobile.web.domain.model.Task
-import com.astrag.mobile.web.domain.model.TaskCategory
-import com.astrag.mobile.web.domain.model.parseProjectCategory
 import com.astrag.mobile.web.presentation.components.DropdownSelectorButton
 import com.astrag.mobile.web.presentation.navigation.Localization
 
@@ -39,35 +37,27 @@ fun ProjectTaskStatsCard(
 ) {
     val repo = rememberTasksRepository()
 
-    var categories by remember { mutableStateOf<List<TaskCategory>>(emptyList()) }
-    DisposableEffect(workspaceId) {
-        val dispose = repo.observeCategories(workspaceId) { categories = it }
-        onDispose { dispose() }
-    }
-
     var projectDocs by remember { mutableStateOf<List<Project>>(emptyList()) }
     DisposableEffect(workspaceId) {
         val dispose = repo.observeProjects(workspaceId) { projectDocs = it }
         onDispose { dispose() }
     }
 
-    val projects = remember(projectDocs, categories) {
-        (projectDocs.map { it.name } + categories.map { parseProjectCategory(it.name).first }).distinct().sorted()
-    }
-    if (projects.isEmpty()) return
+    if (projectDocs.isEmpty()) return
 
-    var selectedProject by remember { mutableStateOf("") }
-    LaunchedEffect(projects) {
-        if (selectedProject.isBlank() || selectedProject !in projects) {
-            selectedProject = projects.firstOrNull() ?: ""
+    var selectedProjectId by remember { mutableStateOf("") }
+    LaunchedEffect(projectDocs) {
+        if (projectDocs.none { it.id == selectedProjectId }) {
+            selectedProjectId = projectDocs.firstOrNull()?.id ?: ""
         }
     }
-
-    val catIdsInProject = remember(categories, selectedProject) {
-        categories.filter { parseProjectCategory(it.name).first == selectedProject }.map { it.id }.toSet()
+    val selectedProjectName = remember(projectDocs, selectedProjectId) {
+        projectDocs.firstOrNull { it.id == selectedProjectId }?.name ?: ""
     }
-    val projectTasks = remember(tasks, catIdsInProject) {
-        tasks.filter { it.categoryId in catIdsInProject }
+
+    // Task artık kendi projectId'sini taşıdığı için kategori listesine hiç gerek yok.
+    val projectTasks = remember(tasks, selectedProjectId) {
+        tasks.filter { it.projectId == selectedProjectId }
     }
 
     val todayNum = remember {
@@ -98,9 +88,9 @@ fun ProjectTaskStatsCard(
 
             DropdownSelectorButton(
                 placeholder = Localization.t("Proje Seç", lang),
-                options     = projects,
-                selected    = selectedProject,
-                onSelect    = { selectedProject = it }
+                options     = projectDocs.map { it.name }.sorted(),
+                selected    = selectedProjectName,
+                onSelect    = { name -> selectedProjectId = projectDocs.firstOrNull { it.name == name }?.id ?: "" }
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -109,7 +99,10 @@ fun ProjectTaskStatsCard(
                 ProjectStatCell(Localization.t("Tamamlanan", lang), completed, Color(0xFF4CAF50), Modifier.weight(1f))
                 ProjectStatCell(Localization.t("Yapılmayan", lang), notDone, Color(0xFF2196F3), Modifier.weight(1f))
                 ProjectStatCell(Localization.t("Sorunlu", lang), blocked, Color(0xFFD32F2F), Modifier.weight(1f))
-                ProjectStatCell(Localization.t("Süresi Geçen", lang), overdue, Color(0xFFFF9800), Modifier.weight(1f))
+                // Kasten diğer 3 renkten (yeşil/mavi/kırmızı) VE hemen altındaki Haftalık Görev
+                // Raporu'nun "Bekleyen" turuncusundan farklı — ikisi aynı ekranda yan yanaydı,
+                // aynı turuncu ikisini birbirine karıştırıyordu. "Acil" öncelik rengiyle aynı (mor).
+                ProjectStatCell(Localization.t("Süresi Geçen", lang), overdue, Color(0xFF6A1A9A), Modifier.weight(1f))
             }
         }
     }

@@ -61,20 +61,17 @@ actual fun rememberTaskExporter(
     return remember {
         object : TaskExporter {
             override fun open(tasks: List<Task>) {
-                val completedTasks = tasks.filter { it.status == "completed" }.sortedByCompletionOrder()
-                if (completedTasks.isEmpty()) {
-                    onResult(false, "Dışa aktarılacak tamamlanmış görev bulunmuyor.")
+                if (tasks.isEmpty()) {
+                    onResult(false, "Dışa aktarılacak görev bulunmuyor.")
                     return
                 }
-                // AÇ: dosyayı ARKA PLANDA üretir (büyük görev listesi ana iş parçacığını dondurup
-                // ANR yaratabiliyordu), sonra ana iş parçacığında görüntüleyicide açar.
                 Thread {
                     try {
                         val dir = File(context.cacheDir, "export").apply { mkdirs() }
                         val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                        val categoryName = completedTasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
+                        val categoryName = tasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
                         val file = File(dir, "${today}_$categoryName.xlsx")
-                        writeTasksXlsx(file, completedTasks)
+                        writeTasksXlsx(file, tasks)
 
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                         mainHandler.post {
@@ -97,20 +94,18 @@ actual fun rememberTaskExporter(
             }
 
             override fun download(tasks: List<Task>) {
-                val completedTasks = tasks.filter { it.status == "completed" }.sortedByCompletionOrder()
-                if (completedTasks.isEmpty()) {
-                    onResult(false, "Dışa aktarılacak tamamlanmış görev bulunmuyor.")
+                if (tasks.isEmpty()) {
+                    onResult(false, "Dışa aktarılacak görev bulunmuyor.")
                     return
                 }
-                // İNDİR: dosyayı ARKA PLANDA üretir ve İndirilenler klasörüne kaydeder.
                 Thread {
                     try {
                         val dir = File(context.cacheDir, "export").apply { mkdirs() }
                         val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                        val categoryName = completedTasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
+                        val categoryName = tasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
                         val displayName = "${today}_$categoryName.xlsx"
                         val tmp = File(dir, displayName)
-                        writeTasksXlsx(tmp, completedTasks)
+                        writeTasksXlsx(tmp, tasks)
 
                         val saved = saveToDownloads(context, tmp, displayName)
                         tmp.delete()
@@ -190,30 +185,29 @@ private fun statusLabel(status: String): String = when (status) {
 }
 
 private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
-    val categoryHeader = tasks.firstOrNull { it.category.isNotBlank() }?.category ?: "Görev Tanımı"
     val headers = listOf(
-        "Sıra No",
-        categoryHeader,
-        "Birim",
-        "Miktar",
-        "Kim Tarafından Yapıldı",
-        "Kim Görevlendirdi",
-        "Görev Başlangıç Tarihi",
-        "Görev Bitiş Tarihi",
-        "Son Teslim Tarihi"
+        "#",
+        "Yapılacak İş",
+        "Açıklama / Notlar",
+        "İlgili",
+        "PROJE",
+        "İş Açılış Tarihi",
+        "İşe Başlama Tarihi",
+        "Tamamlanma Tarihi"
     )
 
+    val sdf = SimpleDateFormat("dd.MM.yyyy", Locale.US)
     val rows = tasks.mapIndexed { idx, t ->
+        val createdDateStr = if (t.createdAt > 0) sdf.format(Date(t.createdAt)) else "-"
         listOf(
             (idx + 1).toString(),
-            t.title + if (t.description.isNotBlank()) " (${t.description})" else "",
-            if (t.isNumerical) t.unit else "-",
-            if (t.isNumerical) t.targetValue.toString() else "-",
+            t.title,
+            t.description,
             t.assigneeName,
-            t.creatorName,
+            t.category,
+            createdDateStr,
             if (t.startedAt.isNotBlank()) t.startedAt else "-",
-            if (t.completedAt.isNotBlank()) t.completedAt else "-",
-            t.deadline
+            if (t.completedAt.isNotBlank()) t.completedAt else "-"
         )
     }
 
@@ -239,8 +233,8 @@ private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
         val rowNo = idx + 2
         data.append("<row r=\"$rowNo\">")
         row.forEachIndexed { i, cell ->
-            // Try to write as number if possible for columns 0 (Sıra No) and 3 (Miktar)
-            val isNumber = (i == 0 || i == 2) && cell.toDoubleOrNull() != null
+            // Try to write as number if possible for column 0 (#)
+            val isNumber = i == 0 && cell.toDoubleOrNull() != null
             if (isNumber) {
                 data.append("<c r=\"${colLetter(i)}$rowNo\"><v>$cell</v></c>")
             } else {

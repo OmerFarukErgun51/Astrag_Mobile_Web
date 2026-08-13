@@ -52,7 +52,6 @@ import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 import com.astrag.mobile.web.domain.model.TaskAssignee
 import com.astrag.mobile.web.domain.model.TaskCategory
 import com.astrag.mobile.web.domain.model.Project
-import com.astrag.mobile.web.domain.model.parseProjectCategory
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.ProgressUpdate
 import com.astrag.mobile.web.domain.roleLevel
@@ -131,12 +130,12 @@ fun TasksScreen(
     val workspaceId = user.workspaceId
 
     // ── State ────────────────────────────────────────────────────────────────
+    // categories, her zaman SEÇİLİ PROJENİN Kategoriler alt-koleksiyonundan gelir (gerçek
+    // Firestore nesting — bkz. TasksRepository.observeCategories(workspaceId, projectId, ...)).
     var categories          by remember { mutableStateOf<List<TaskCategory>>(emptyList()) }
-    // Kategorilerden BAĞIMSIZ kalıcı proje kayıtları (bkz. Project.kt) — bir projenin son
-    // kategorisi silinse bile proje listede kaybolmasın diye.
-    var projectDocs          by remember { mutableStateOf<List<Project>>(emptyList()) }
-    // Seçili PROJE adı (kategori adının "/" öncesi kısmı — bkz. parseProjectCategory).
-    var selectedProject     by remember { mutableStateOf("") }
+    var projectDocs         by remember { mutableStateOf<List<Project>>(emptyList()) }
+    // Seçili PROJE — gerçek Firestore doküman ID'si (GörevKategorileri/{id}).
+    var selectedProjectId   by remember { mutableStateOf("") }
     var selectedCategoryId  by remember { mutableStateOf("all") }
     var tasks               by remember { mutableStateOf<List<Task>>(emptyList()) }
     var allTasks            by remember { mutableStateOf<List<Task>>(emptyList()) }
@@ -156,10 +155,10 @@ fun TasksScreen(
     var categoryToDelete    by remember { mutableStateOf<TaskCategory?>(null) }
     var categoryToRename    by remember { mutableStateOf<TaskCategory?>(null) }
     var catContextMenuId    by remember { mutableStateOf<String?>(null) } // hangi kat için ⋮ menüsü açık
-    // Proje yönetimi (proje adının kendisi — gerçek bir doküman değil, kategorilerin ortak öneki)
-    var projectToDelete     by remember { mutableStateOf<String?>(null) }
-    var projectToRename     by remember { mutableStateOf<String?>(null) }
-    var projContextMenuName by remember { mutableStateOf<String?>(null) } // hangi proje için ⋮ menüsü açık
+    // Proje yönetimi
+    var projectToDelete     by remember { mutableStateOf<Project?>(null) }
+    var projectToRename     by remember { mutableStateOf<Project?>(null) }
+    var projContextMenuId   by remember { mutableStateOf<String?>(null) } // hangi proje için ⋮ menüsü açık
 
     val canAssign = user.role == "manager" || user.role == "engineer" || user.role == "foreman"
     // Proje/kategori OLUŞTURMA-DÜZENLEME-SİLME yetkisi canAssign'dan (görev verme yetkisi) AYRI:
@@ -185,33 +184,42 @@ fun TasksScreen(
         onDispose { dispose() }
     }
 
-    DisposableEffect(workspaceId, refreshKey) {
-        val dispose = repo.observeCategories(workspaceId) { cats: List<TaskCategory> ->
-            categories = cats
-
-            // Otomatik Uyuşmazlık Düzeltme: ID'si ismiyle eşleşmeyen kategorileri arka planda otomatik olarak yeni ID'ye göç ettir
-            cats.forEach { cat ->
-                val expectedId = cat.name.trim().replace("/", "-")
-                if (cat.id != expectedId && expectedId.isNotBlank()) {
-                    repo.renameCategory(workspaceId, cat.id, cat.name) { _, _ -> }
-                }
-            }
+    // Seçili proje artık listede yoksa (silindi/hiç seçilmediyse) ilk projeyi otomatik seç.
+    LaunchedEffect(projectDocs) {
+        if (selectedProjectId.isBlank() || projectDocs.none { it.id == selectedProjectId }) {
+            selectedProjectId = projectDocs.firstOrNull()?.id ?: ""
         }
-        onDispose { dispose() }
+    }
+
+    val selectedProjectObj = remember(projectDocs, selectedProjectId) {
+        projectDocs.firstOrNull { it.id == selectedProjectId }
+    }
+    val selectedProject = selectedProjectObj?.name ?: ""
+
+    // ── Seçili projenin kategori dinleyicisi ──────────────────────────────────
+    DisposableEffect(workspaceId, selectedProjectId, refreshKey) {
+        if (selectedProjectId.isNotBlank()) {
+            val dispose = repo.observeCategories(workspaceId, selectedProjectId) { cats: List<TaskCategory> ->
+                categories = cats
+            }
+            onDispose { dispose() }
+        } else {
+            categories = emptyList()
+            onDispose { }
+        }
     }
 
     // Proje seçimi değişince, o projeye ait OLMAYAN seçili kategoriyi "Tümü"ne sıfırla.
-    LaunchedEffect(selectedProject, categories) {
-        val inProject = categories.filter { parseProjectCategory(it.name).first == selectedProject }
-        if (selectedCategoryId != "all" && inProject.none { it.id == selectedCategoryId }) {
+    LaunchedEffect(selectedProjectId, categories) {
+        if (selectedCategoryId != "all" && categories.none { it.id == selectedCategoryId }) {
             selectedCategoryId = "all"
         }
     }
 
     // ── Seçili kategorinin görev dinleyicisi ──────────────────────────────────
-    DisposableEffect(workspaceId, selectedCategoryId, refreshKey) {
-        if (selectedCategoryId.isNotBlank() && selectedCategoryId != "all") {
-            val dispose = repo.observeTasks(workspaceId, selectedCategoryId) { list: List<Task> -> tasks = list }
+    DisposableEffect(workspaceId, selectedProjectId, selectedCategoryId, refreshKey) {
+        if (selectedProjectId.isNotBlank() && selectedCategoryId.isNotBlank() && selectedCategoryId != "all") {
+            val dispose = repo.observeTasks(workspaceId, selectedProjectId, selectedCategoryId) { list: List<Task> -> tasks = list }
             onDispose { dispose() }
         } else {
             tasks = emptyList()
@@ -232,51 +240,20 @@ fun TasksScreen(
         }
     }
 
-    val resolvedAllTasks = remember(allTasks, categories) {
-        allTasks.map { t ->
+    // Seçili projenin TÜM görevleri (kategori bazında değil, "Tümü" seçiliyken kullanılır) —
+    // Task artık kendi projectId'sini taşıdığı için kategori ID listesi kesişimine gerek yok.
+    val allTasksInProject = remember(allTasks, selectedProjectId, categories) {
+        allTasks.filter { it.projectId == selectedProjectId }.map { t ->
             val catName = categories.firstOrNull { it.id == t.categoryId }?.name ?: t.category
             if (t.category != catName) t.copy(category = catName) else t
         }
     }
 
-    // Şantiyedeki tüm proje adları: kalıcı proje kayıtları ∪ kategori adlarından türetilenler
-    // (bir proje henüz kategorisiz de olabilir, ya da kategorisi varken proje kaydı hiç
-    // oluşmamış eski/legacy bir proje olabilir — ikisi birden dikkate alınır).
-    val projects = remember(projectDocs, categories) {
-        (projectDocs.map { it.name } + categories.map { parseProjectCategory(it.name).first }).distinct().sorted()
+    val allTasksInCategory = remember(allTasksInProject, selectedCategoryId) {
+        allTasksInProject.filter { it.categoryId == selectedCategoryId }
     }
 
-    // Seçili proje artık listede yoksa (silindi/hiç seçilmediyse) ilk projeyi otomatik seç.
-    LaunchedEffect(projects) {
-        if (selectedProject.isBlank() || selectedProject !in projects) {
-            selectedProject = projects.firstOrNull() ?: ""
-        }
-    }
-
-    // Geriye dönük onarım: kategorilerden türetilen bir proje adının kalıcı Projeler kaydı
-    // YOKSA (eski/legacy proje, ya da henüz backfill olmamış) sessizce oluşturur — SADECE proje
-    // kaydı, kategori EKLEMEZ (bkz. addProject: "Genel" kategorisi otomatik açılmıyor). Bu sayede
-    // bir projenin SON kategorisi silinse bile proje artık listede kaybolmaz.
-    LaunchedEffect(categories, projectDocs) {
-        val existingProjectNames = projectDocs.map { it.name }.toSet()
-        val derivedNames = categories.map { parseProjectCategory(it.name).first }.distinct()
-        // "Genel Projeler" gerçek bir proje değil, "/" içermeyen kategorilerin ortak kovası —
-        // kalıcı kayıt verilmez; son legacy kategori de göçünce/silinince doğal olarak kaybolsun.
-        derivedNames.filter { it !in existingProjectNames && it != "Genel Projeler" }.forEach { name ->
-            repo.addProject(workspaceId, name) { _, _ -> }
-        }
-    }
-
-    // Seçili PROJEYE ait kategoriler — dropdown, "Görev Ver" ve "Kategori Ekle" bununla sınırlı.
-    val categoriesInProject = remember(categories, selectedProject) {
-        categories.filter { parseProjectCategory(it.name).first == selectedProject }
-    }
-
-    // Seçili projenin görevleri (kategori bazında değil, "Tümü" seçiliyken kullanılır).
-    val allTasksInProject = remember(resolvedAllTasks, categoriesInProject) {
-        val idsInProject = categoriesInProject.map { it.id }.toSet()
-        resolvedAllTasks.filter { it.categoryId in idsInProject }
-    }
+    val projects = remember(projectDocs) { projectDocs.map { it.name }.sorted() }
 
     // ── Filtrelenmiş görevler ─────────────────────────────────────────────────
     val filteredTasks: List<Task> = remember(resolvedTasks, allTasksInProject, user.email, user.role, activeTab, selectedCategoryId) {
@@ -298,12 +275,12 @@ fun TasksScreen(
         }
     }
 
-    val displayCategories = remember(categoriesInProject) {
-        listOf(TaskCategory(id = "all", name = Localization.t("Tümü", lang))) + categoriesInProject
+    val displayCategories = remember(categories, selectedProjectId) {
+        listOf(TaskCategory(id = "all", projectId = selectedProjectId, name = Localization.t("Tümü", lang))) + categories
     }
 
-    val selectedCategory = remember(categoriesInProject, selectedCategoryId) {
-        categoriesInProject.firstOrNull { it.id == selectedCategoryId }
+    val selectedCategory = remember(categories, selectedCategoryId) {
+        categories.firstOrNull { it.id == selectedCategoryId }
     }
 
     // ── Dialoglar ─────────────────────────────────────────────────────────────
@@ -311,8 +288,9 @@ fun TasksScreen(
         AddProjectDialog(
             lang      = lang,
             onAdd     = { name ->
+                val newProjId = name.trim().replace("/", "-")
                 repo.addProject(workspaceId, name) { ok, _ ->
-                    if (ok) selectedProject = name.trim()
+                    if (ok) selectedProjectId = newProjId
                 }
             },
             onDismiss = { showAddProject = false }
@@ -322,7 +300,7 @@ fun TasksScreen(
     if (showAddCategory) {
         AddCategoryDialog(
             lang      = lang,
-            onAdd     = { name -> repo.addCategory(workspaceId, "$selectedProject / $name") { _, _ -> } },
+            onAdd     = { name -> repo.addCategory(workspaceId, selectedProjectId, name) { _, _ -> } },
             onDismiss = { showAddCategory = false }
         )
     }
@@ -352,12 +330,12 @@ fun TasksScreen(
         CreateTaskDialog(
             workspaceUsers    = workspaceUsers,
             currentUser       = user,
-            categories        = categoriesInProject,
+            categories        = categories,
             selectedCategoryId = selectedCategoryId,
             lang              = lang,
             onDismiss         = { showCreateTask = false },
             onSave            = { task: Task, catId: String ->
-                repo.saveTask(workspaceId, catId, task) { ok: Boolean, err: String? ->
+                repo.saveTask(workspaceId, selectedProjectId, catId, task) { ok: Boolean, err: String? ->
                     snackMessage = if (ok) "Görev oluşturuldu." else "Hata: $err"
                 }
                 val assigneeNames = task.assignees.map { it.name }.filter { it.isNotBlank() }
@@ -376,11 +354,24 @@ fun TasksScreen(
             general          = exportGeneral || selectedCategoryId == "all",
             onGeneralChange  = { exportGeneral = it },
             onOpen = {
-                exporter.open(if (exportGeneral || selectedCategoryId == "all") resolvedAllTasks else resolvedTasks)
+                // "Genel" (tüm şantiye) seçiliyse ham allTasks kullanılır — kategori adı çözümlemesi
+                // yalnız seçili PROJENİN kategorileri yüklü olduğu için başka projelerin görevlerinde
+                // yapılamaz. "Tümü" (yalnız bu proje) ve tek kategori için isim her zaman güncel çözülür.
+                val exportList = when {
+                    exportGeneral               -> allTasks
+                    selectedCategoryId == "all" -> allTasksInProject
+                    else                        -> allTasksInCategory
+                }
+                exporter.open(exportList)
                 showExportDialog = false
             },
             onDownload = {
-                exporter.download(if (exportGeneral || selectedCategoryId == "all") resolvedAllTasks else resolvedTasks)
+                val exportList = when {
+                    exportGeneral               -> allTasks
+                    selectedCategoryId == "all" -> allTasksInProject
+                    else                        -> allTasksInCategory
+                }
+                exporter.download(exportList)
                 showExportDialog = false
             },
             onDismiss = { showExportDialog = false }
@@ -392,10 +383,10 @@ fun TasksScreen(
         AlertDialog(
             onDismissRequest = { categoryToDelete = null },
             title   = { Text("Kategoriyi Sil") },
-            text    = { Text("\"${cat.name}\" kategorisini silmek istediğinize emin misiniz?\nKategorideki görevler Firestore'da kalır.") },
+            text    = { Text("\"${cat.name}\" kategorisini ve altındaki TÜM görevleri kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.") },
             confirmButton = {
                 TextButton(onClick = {
-                    repo.deleteCategory(workspaceId, cat.id) { ok, err ->
+                    repo.deleteCategory(workspaceId, cat.projectId, cat.id) { ok, err ->
                         snackMessage = if (ok) "\"${cat.name}\" silindi." else "Hata: $err"
                         if (ok && selectedCategoryId == cat.id) {
                             selectedCategoryId = categories.firstOrNull { it.id != cat.id }?.id ?: "all"
@@ -411,6 +402,8 @@ fun TasksScreen(
     }
 
     // ── Kategori Yeniden Adlandır dialogu ─────────────────────────────────────
+    // Kategori ID'si SABİT kalır (bkz. TasksRepository.android.kt) — rename yalnız name alanını
+    // günceller, selectedCategoryId'nin değişmesine gerek yok.
     categoryToRename?.let { cat ->
         var newCatName by remember(cat.id) { mutableStateOf(cat.name) }
         AlertDialog(
@@ -429,11 +422,8 @@ fun TasksScreen(
                 TextButton(
                     enabled = newCatName.isNotBlank() && newCatName != cat.name,
                     onClick = {
-                        repo.renameCategory(workspaceId, cat.id, newCatName) { ok, err ->
+                        repo.renameCategory(workspaceId, cat.projectId, cat.id, newCatName) { ok, err ->
                             snackMessage = if (ok) "\"${cat.name}\" → \"$newCatName\" olarak güncellendi." else "Hata: $err"
-                            if (ok && selectedCategoryId == cat.id) {
-                                selectedCategoryId = newCatName.trim().replace("/", "-")
-                            }
                         }
                         categoryToRename = null
                     }
@@ -447,35 +437,18 @@ fun TasksScreen(
 
     // ── Proje Sil onay dialogu ───────────────────────────────────────────────
     // Projenin TÜM kategorilerini ve o kategorilerin TÜM görevlerini (kanıt/sohbet fotoğrafları
-    // dahil) kalıcı olarak siler — deleteCategoryWithTasks, projenin her kategorisi için ayrı çağrılır.
-    projectToDelete?.let { projName ->
-        val catsToDelete = remember(categories, projName) {
-            categories.filter { parseProjectCategory(it.name).first == projName }
-        }
+    // dahil) kalıcı olarak siler — cascade mantığı artık repo.deleteProject içinde.
+    projectToDelete?.let { proj ->
         AlertDialog(
             onDismissRequest = { projectToDelete = null },
             title   = { Text("Projeyi Sil") },
-            text    = { Text("\"$projName\" projesini, altındaki TÜM kategorileri ve görevleri kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.") },
+            text    = { Text("\"${proj.name}\" projesini, altındaki TÜM kategorileri ve görevleri kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.") },
             confirmButton = {
                 TextButton(onClick = {
-                    val ids = catsToDelete.map { it.id }
-                    var remaining = ids.size
-                    var anyFailed = false
-                    repo.deleteProject(workspaceId, projName.trim().replace("/", "-")) { _, _ -> }
-                    if (ids.isEmpty()) {
-                        snackMessage = "\"$projName\" silindi."
-                    } else {
-                        ids.forEach { catId ->
-                            repo.deleteCategoryWithTasks(workspaceId, catId) { ok, _ ->
-                                if (!ok) anyFailed = true
-                                remaining--
-                                if (remaining <= 0) {
-                                    snackMessage = if (anyFailed) "\"$projName\" kısmen silindi — bazı kategoriler silinemedi." else "\"$projName\" silindi."
-                                }
-                            }
-                        }
+                    repo.deleteProject(workspaceId, proj.id) { ok, err ->
+                        snackMessage = if (ok) "\"${proj.name}\" silindi." else "Hata: $err"
                     }
-                    if (selectedProject == projName) selectedProject = ""
+                    if (selectedProjectId == proj.id) selectedProjectId = ""
                     projectToDelete = null
                 }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
             },
@@ -486,13 +459,10 @@ fun TasksScreen(
     }
 
     // ── Proje Yeniden Adlandır dialogu ────────────────────────────────────────
-    // Projenin her kategorisini, aynı alt-kategori adını koruyarak yeni proje ön ekiyle yeniden
-    // adlandırır (mevcut renameCategory tek tek çağrılır — görev taşıma mantığı zaten orada var).
-    projectToRename?.let { projName ->
-        var newProjName by remember(projName) { mutableStateOf(projName) }
-        val catsToRename = remember(categories, projName) {
-            categories.filter { parseProjectCategory(it.name).first == projName }
-        }
+    // Proje ID'si SABİT kalır — rename yalnız name alanını günceller, kategorilerin (kendi
+    // adlarına proje adı hiç karışmadığı için) dokunulmasına gerek yok.
+    projectToRename?.let { proj ->
+        var newProjName by remember(proj.id) { mutableStateOf(proj.name) }
         AlertDialog(
             onDismissRequest = { projectToRename = null },
             title   = { Text("Projeyi Adlandır") },
@@ -507,16 +477,12 @@ fun TasksScreen(
             },
             confirmButton = {
                 TextButton(
-                    enabled = newProjName.isNotBlank() && newProjName.trim() != projName,
+                    enabled = newProjName.isNotBlank() && newProjName.trim() != proj.name,
                     onClick = {
                         val trimmedNew = newProjName.trim()
-                        repo.renameProject(workspaceId, projName.trim().replace("/", "-"), trimmedNew) { _, _ -> }
-                        catsToRename.forEach { cat ->
-                            val subName = parseProjectCategory(cat.name).second
-                            repo.renameCategory(workspaceId, cat.id, "$trimmedNew / $subName") { _, _ -> }
+                        repo.renameProject(workspaceId, proj.id, trimmedNew) { ok, err ->
+                            snackMessage = if (ok) "\"${proj.name}\" → \"$trimmedNew\" olarak güncellendi." else "Hata: $err"
                         }
-                        if (selectedProject == projName) selectedProject = trimmedNew
-                        snackMessage = "\"$projName\" → \"$trimmedNew\" olarak güncellendi."
                         projectToRename = null
                     }
                 ) { Text("Kaydet") }
@@ -599,8 +565,8 @@ fun TasksScreen(
                         expanded         = showProjectDropdown,
                         onDismissRequest = { showProjectDropdown = false }
                     ) {
-                        projects.forEach { proj ->
-                            val isSelected = proj == selectedProject
+                        projectDocs.sortedBy { it.name }.forEach { proj ->
+                            val isSelected = proj.id == selectedProjectId
                             DropdownMenuItem(
                                 text = {
                                     Row(
@@ -623,12 +589,12 @@ fun TasksScreen(
                                             } else {
                                                 Spacer(Modifier.width(16.dp))
                                             }
-                                            Text(proj, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                            Text(proj.name, fontSize = 14.sp, modifier = Modifier.weight(1f))
                                         }
                                         if (canManageProjects) {
                                             Box {
                                                 IconButton(
-                                                    onClick  = { projContextMenuName = proj },
+                                                    onClick  = { projContextMenuId = proj.id },
                                                     modifier = Modifier.size(28.dp)
                                                 ) {
                                                     Icon(
@@ -638,15 +604,15 @@ fun TasksScreen(
                                                     )
                                                 }
                                                 DropdownMenu(
-                                                    expanded         = projContextMenuName == proj,
-                                                    onDismissRequest = { projContextMenuName = null }
+                                                    expanded         = projContextMenuId == proj.id,
+                                                    onDismissRequest = { projContextMenuId = null }
                                                 ) {
                                                     DropdownMenuItem(
                                                         text    = { Text("Yeniden Adlandır", fontSize = 13.sp) },
                                                         onClick = {
-                                                            projContextMenuName = null
-                                                            showProjectDropdown = false
-                                                            projectToRename     = proj
+                                                            projContextMenuId    = null
+                                                            showProjectDropdown  = false
+                                                            projectToRename      = proj
                                                         },
                                                         leadingIcon = {
                                                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -655,9 +621,9 @@ fun TasksScreen(
                                                     DropdownMenuItem(
                                                         text    = { Text("Sil", fontSize = 13.sp, color = MaterialTheme.colorScheme.error) },
                                                         onClick = {
-                                                            projContextMenuName = null
-                                                            showProjectDropdown = false
-                                                            projectToDelete     = proj
+                                                            projContextMenuId    = null
+                                                            showProjectDropdown  = false
+                                                            projectToDelete      = proj
                                                         },
                                                         leadingIcon = {
                                                             Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
@@ -669,7 +635,7 @@ fun TasksScreen(
                                     }
                                 },
                                 onClick = {
-                                    selectedProject = proj
+                                    selectedProjectId = proj.id
                                     showProjectDropdown = false
                                 }
                             )
@@ -849,7 +815,7 @@ fun TasksScreen(
                     Button(
                         onClick        = {
                             showCategoryDropdown = false
-                            if (categoriesInProject.isEmpty()) showNoCategoryWarning = true else showCreateTask = true
+                            if (categories.isEmpty()) showNoCategoryWarning = true else showCreateTask = true
                         },
                         shape          = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -897,7 +863,7 @@ fun TasksScreen(
                 selectedCategoryId.isBlank() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text  = if (categoriesInProject.isEmpty())
+                            text  = if (categories.isEmpty())
                                 Localization.t("Bu projede henüz kategori yok. Yöneticinizden kategori oluşturmasını isteyin.", lang)
                             else
                                 Localization.t("Bir kategori seçin.", lang),
@@ -930,11 +896,12 @@ fun TasksScreen(
                                 repo        = repo,
                                 workspaceId = workspaceId,
                                 workspaceName = workspaceName,
+                                projectId   = task.projectId,
                                 categoryId  = task.categoryId,
                                 canAssign   = canAssign,
                                 workspaceUsers = workspaceUsers,
                                 onDelete    = { t ->
-                                    repo.deleteTask(workspaceId, t.categoryId, t.id) { _, _ -> }
+                                    repo.deleteTask(workspaceId, t.projectId, t.categoryId, t.id) { _, _ -> }
                                 },
                                 onSnack     = { snackMessage = it },
                                 onLogActivity = onLogActivity
@@ -960,6 +927,7 @@ internal fun TaskCard(
     repo        : TasksRepository,
     workspaceId : String,
     workspaceName: String,
+    projectId   : String,
     categoryId  : String,
     canAssign   : Boolean,
     workspaceUsers: List<User>,
@@ -1005,7 +973,7 @@ internal fun TaskCard(
     val completionScanner = rememberCameraLauncher { imagePath ->
         if (imagePath != null) {
             isUploadingCompletion = true
-            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, task.status, imagePath, "tamamlanan_görevler") { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, workspaceName, projectId, categoryId, task.id, task.status, imagePath, "tamamlanan_görevler") { url, err ->
                 isUploadingCompletion = false
                 if (url != null) {
                     val updatedWithPhoto = task.copy(
@@ -1014,7 +982,7 @@ internal fun TaskCard(
                         resolvedByEmail  = "",
                         resolvedAt       = ""
                     )
-                    repo.saveTask(workspaceId, categoryId, updatedWithPhoto) { _, _ -> }
+                    repo.saveTask(workspaceId, projectId, categoryId, updatedWithPhoto) { _, _ -> }
                     onSnack("Tamamlama fotoğrafı yüklendi ✓")
                 } else {
                     onSnack("Fotoğraf yüklenemedi: $err")
@@ -1108,6 +1076,11 @@ internal fun TaskCard(
                     Text(dateDisplay, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SyncBadge(
+                        isPending = task.isPending,
+                        errorMessage = repo.taskErrors[task.id],
+                        onTapError = { onSnack("Hata: ${repo.taskErrors[task.id]}") }
+                    )
                     val activeAssignees = task.assignees.filter { it.isActive }
                     if (activeAssignees.size > 1) {
                         // Birden fazla çalışan: minik "N Çalışan" butonu — katkı dökümünü popup'ta gösterir.
@@ -1271,7 +1244,7 @@ internal fun TaskCard(
                                 startedAt    = if (task.startedAt.isBlank() && newVal > 0.0) today else task.startedAt
                             )
                             isSaving = true
-                            repo.saveTask(workspaceId, categoryId, updated) { ok, err ->
+                            repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, err ->
                                 isSaving = false
                                 if (!ok) onSnack("Hata: $err")
                                 else {
@@ -1406,7 +1379,7 @@ internal fun TaskCard(
                                                     assigneeEmail = firstAssignee.email,
                                                     assigneeName = updatedAssigneeName
                                                 )
-                                                repo.saveTask(workspaceId, categoryId, updatedTask) { success, msg ->
+                                                repo.saveTask(workspaceId, projectId, categoryId, updatedTask) { success, msg ->
                                                     if (success) {
                                                         onLogActivity("task_assignee_removed", "${currentUser.name} '${task.title}' görevinden ${a.name} çalışanını çıkardı", currentUser.email)
                                                         onSnack("Çalışan görevden çıkarıldı.")
@@ -1448,7 +1421,7 @@ internal fun TaskCard(
                     Button(
                         onClick = {
                             val updated = task.copy(note = editNote, status = "in_progress")
-                            repo.saveTask(workspaceId, categoryId, updated) { ok, _ ->
+                            repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, _ ->
                                 if (ok) editNote = ""
                             }
                         },
@@ -1461,7 +1434,7 @@ internal fun TaskCard(
                     Button(
                         onClick = {
                             val updated = task.copy(note = editNote, status = "review")
-                            repo.saveTask(workspaceId, categoryId, updated) { ok, _ ->
+                            repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, _ ->
                                 if (ok) editNote = ""
                             }
                         },
@@ -1485,6 +1458,7 @@ internal fun TaskCard(
                     repo          = repo,
                     workspaceId   = workspaceId,
                     workspaceName = workspaceName,
+                    projectId     = projectId,
                     categoryId    = categoryId,
                     onSnack       = onSnack
                 )
@@ -1570,7 +1544,7 @@ internal fun TaskCard(
                                     val (y, m, d) = currentDate()
                                     val today = "$d.$m.$y"
                                     val updated = task.copy(status = "completed", completedAt = today)
-                                    repo.saveTask(workspaceId, categoryId, updated) { ok, _ ->
+                                    repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, _ ->
                                         if (ok) {
                                             onLogActivity("task_completed", "${currentUser.name} '${task.title}' görevini onayladı (Tamamlandı)", currentUser.email)
                                         }
@@ -1627,11 +1601,11 @@ internal fun TaskCard(
                                     resolvedByEmail  = currentUser.email,
                                     resolvedAt       = today
                                 )
-                                repo.saveTask(workspaceId, categoryId, updated) { ok, err ->
+                                repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, err ->
                                     if (!ok) onSnack("Hata: $err")
                                     else {
                                         onLogActivity("task_resolved", "${currentUser.name} '${task.title}' görevindeki sorunu çözdü", currentUser.email)
-                                        repo.deleteEvidencePhoto(workspaceId, categoryId, task.id, "sorunlar") { success, deleteErr ->
+                                        repo.deleteEvidencePhoto(workspaceId, projectId, categoryId, task.id, "sorunlar") { success, deleteErr ->
                                             if (!success && deleteErr != null) {
                                                 onSnack("Fotoğraf silinemedi: $deleteErr")
                                             }
@@ -1724,12 +1698,6 @@ internal fun TaskCard(
             }
         }
     }
-    SyncBadge(
-        isPending = task.isPending,
-        errorMessage = repo.taskErrors[task.id],
-        onTapError = { onSnack("Hata: ${repo.taskErrors[task.id]}") },
-        modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-6).dp, y = (-6).dp)
-    )
     }
 
     // ── Dialoglar ──────────────────────────────────────────────────────────
@@ -1744,6 +1712,7 @@ internal fun TaskCard(
             repo          = repo,
             workspaceId   = workspaceId,
             workspaceName = workspaceName,
+            projectId     = projectId,
             categoryId    = categoryId,
             workspaceUsers = workspaceUsers,
             onDismiss     = { showProgressFeed = false },
@@ -1754,10 +1723,15 @@ internal fun TaskCard(
     if (showSorun) {
         TaskSorunDialog(
             task          = task,
-            isAssigner    = canAssign || !isAssignee,
+            // NOT: canAssign (görev VEREBİLME yetkisi) burada aranmaz — formen ve mühendis hem
+            // görev verebilen hem de görev alabilen roller; kendilerine görev verildiğinde onlar
+            // da "Sorun Bildir" formunu görebilmeli (canEdit'teki aynı ilkeyle tutarlı). Tek şart:
+            // bu GÖREVİN gerçek ataması bu kişi mi (isAssignee).
+            isAssigner    = !isAssignee,
             repo          = repo,
             workspaceId   = workspaceId,
             workspaceName = workspaceName,
+            projectId     = projectId,
             categoryId    = categoryId,
             lang          = lang,
             currentUser   = currentUser,
@@ -1794,9 +1768,9 @@ internal fun TaskCard(
                 )
                 // Eski tamamlana fotoğrafı Storage'dan sil
                 if (task.evidencePhotoUrl.isNotBlank()) {
-                    repo.deleteEvidencePhoto(workspaceId, categoryId, task.id, "tamamlanan_görevler") { _, _ -> }
+                    repo.deleteEvidencePhoto(workspaceId, projectId, categoryId, task.id, "tamamlanan_görevler") { _, _ -> }
                 }
-                repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                repo.saveTask(workspaceId, projectId, categoryId, updated) { _, _ -> }
                 showRevisionDialog = false
             },
             onDismiss = { showRevisionDialog = false }
@@ -1888,7 +1862,7 @@ internal fun TaskCard(
                     assigneeEmail = firstAssignee.email
                 )
 
-                repo.saveTask(workspaceId, categoryId, updatedTask) { ok, err ->
+                repo.saveTask(workspaceId, projectId, categoryId, updatedTask) { ok, err ->
                     if (ok) {
                         onLogActivity("task_assignee_added", "${currentUser.name} '${task.title}' görevine ${u.name} ${u.surname} çalışanını ekledi", currentUser.email)
                         showAddAssigneeDialog = false
@@ -2101,6 +2075,7 @@ private fun TaskSorunDialog(
     repo          : TasksRepository,
     workspaceId   : String,
     workspaceName : String,
+    projectId     : String,
     categoryId    : String,
     lang          : String,
     currentUser   : User,
@@ -2117,7 +2092,7 @@ private fun TaskSorunDialog(
     val scanner = rememberCameraLauncher { imagePath ->
         if (imagePath != null) {
             isUploading = true
-            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, task.status, imagePath, "sorunlar") { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, workspaceName, projectId, categoryId, task.id, task.status, imagePath, "sorunlar") { url, err ->
                 isUploading = false
                 if (url != null) {
                     photoUrl = url
@@ -2129,7 +2104,7 @@ private fun TaskSorunDialog(
                         resolvedByEmail  = "",
                         resolvedAt       = ""
                     )
-                    repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                    repo.saveTask(workspaceId, projectId, categoryId, updated) { _, _ -> }
                     onSnack("Fotoğraf yüklendi.")
                 } else {
                     onSnack("Fotoğraf yüklenemedi: $err")
@@ -2240,7 +2215,7 @@ private fun TaskSorunDialog(
                                     resolvedByEmail  = "",
                                     resolvedAt       = ""
                                 )
-                                repo.saveTask(workspaceId, categoryId, updated) { ok, err ->
+                                repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, err ->
                                     if (!ok) onSnack("Kayıt başarısız: $err")
                                     else {
                                         onLogActivity("task_blocked", "${currentUser.name} '${task.title}' görevinde sorun bildirdi: $blockedReason", currentUser.email)
@@ -2933,6 +2908,7 @@ private fun RevisionFixPanel(
     repo          : TasksRepository,
     workspaceId   : String,
     workspaceName : String,
+    projectId     : String,
     categoryId    : String,
     onSnack       : (String) -> Unit
 ) {
@@ -2945,10 +2921,10 @@ private fun RevisionFixPanel(
             isUploading = true
             // Eski tamamlanan fotoğrafı sil (varsa)
             if (task.evidencePhotoUrl.isNotBlank()) {
-                repo.deleteEvidencePhoto(workspaceId, categoryId, task.id, "tamamlanan_görevler") { _, _ -> }
+                repo.deleteEvidencePhoto(workspaceId, projectId, categoryId, task.id, "tamamlanan_görevler") { _, _ -> }
             }
             // Yeni fotoğrafı yükle
-            repo.uploadEvidencePhoto(workspaceId, workspaceName, categoryId, task.id, task.status, imagePath, "tamamlanan_görevler") { url, err ->
+            repo.uploadEvidencePhoto(workspaceId, workspaceName, projectId, categoryId, task.id, task.status, imagePath, "tamamlanan_görevler") { url, err ->
                 isUploading = false
                 if (url != null) {
                     val updated = task.copy(
@@ -2957,7 +2933,7 @@ private fun RevisionFixPanel(
                         revisionNote     = "",
                         note             = fixNote
                     )
-                    repo.saveTask(workspaceId, categoryId, updated) { _, _ -> }
+                    repo.saveTask(workspaceId, projectId, categoryId, updated) { _, _ -> }
                     onSnack("Revize düzeltmesi gönderildi ✓")
                 } else {
                     onSnack("Fotoğraf yüklenemedi: $err")
@@ -3033,7 +3009,7 @@ private fun RevisionFixPanel(
                             revisionNote = "",
                             note         = fixNote
                         )
-                        repo.saveTask(workspaceId, categoryId, updated) { ok, _ ->
+                        repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, _ ->
                             isSending = false
                             if (ok) onSnack("Düzeltme gönderildi ✓")
                         }
@@ -3065,6 +3041,7 @@ private fun ProgressFeedDialog(
     repo: TasksRepository,
     workspaceId: String,
     workspaceName: String,
+    projectId: String,
     categoryId: String,
     workspaceUsers: List<User>,
     onDismiss: () -> Unit,
@@ -3085,7 +3062,7 @@ private fun ProgressFeedDialog(
     // Gerçek zamanlı güncellemeleri dinle. task.status da anahtar: görev Aktif↔Tamamlanan
     // arası taşınınca konuşma yeni konumdan (doğru koleksiyon) yeniden dinlenir.
     DisposableEffect(task.id, task.status) {
-        val dispose = repo.observeProgressUpdates(workspaceId, categoryId, task.id, task.status) { list ->
+        val dispose = repo.observeProgressUpdates(workspaceId, projectId, categoryId, task.id, task.status) { list ->
             updates = list
         }
         onDispose { dispose() }
@@ -3101,7 +3078,7 @@ private fun ProgressFeedDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     onClick = {
                         showClearConvoConfirm = false
-                        repo.clearTaskConversation(workspaceId, categoryId, task.id, task.status) { _, _ -> }
+                        repo.clearTaskConversation(workspaceId, projectId, categoryId, task.id, task.status) { _, _ -> }
                     }
                 ) { Text("Sil") }
             },
@@ -3115,8 +3092,8 @@ private fun ProgressFeedDialog(
         if (imagePath != null) {
             isSending = true
             isUploadingPhoto = true
-            val pendingMessageId = repo.newMessageId(workspaceId, categoryId, task.id, task.status)
-            repo.uploadProgressPhoto(workspaceId, workspaceName, categoryId, task.id, task.status, pendingMessageId, imagePath) { url, err ->
+            val pendingMessageId = repo.newMessageId(workspaceId, projectId, categoryId, task.id, task.status)
+            repo.uploadProgressPhoto(workspaceId, workspaceName, projectId, categoryId, task.id, task.status, pendingMessageId, imagePath) { url, err ->
                 isUploadingPhoto = false
                 if (url != null) {
                     val nowTs = nowMillis()
@@ -3129,7 +3106,7 @@ private fun ProgressFeedDialog(
                         timestamp = nowTs,
                         stamp = formatTimestamp(nowTs)
                     )
-                    repo.addProgressUpdate(workspaceId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, _ ->
+                    repo.addProgressUpdate(workspaceId, projectId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, _ ->
                         isSending = false
                     }
                 } else {
@@ -3386,7 +3363,7 @@ private fun ProgressFeedDialog(
                             isSending = true
                             val nowTs = nowMillis()
                             val newMsg = ProgressUpdate(
-                                id = repo.newMessageId(workspaceId, categoryId, task.id, task.status),
+                                id = repo.newMessageId(workspaceId, projectId, categoryId, task.id, task.status),
                                 authorEmail = currentUser.email,
                                 authorName = "${currentUser.name} ${currentUser.surname}".trim(),
                                 text = txt,
@@ -3394,7 +3371,7 @@ private fun ProgressFeedDialog(
                                 timestamp = nowTs,
                                 stamp = formatTimestamp(nowTs)
                             )
-                            repo.addProgressUpdate(workspaceId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, _ ->
+                            repo.addProgressUpdate(workspaceId, projectId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, _ ->
                                 isSending = false
                                 if (ok) {
                                     messageText = ""

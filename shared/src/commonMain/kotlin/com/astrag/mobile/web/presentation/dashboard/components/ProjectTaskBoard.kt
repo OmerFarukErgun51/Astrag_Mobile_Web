@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,10 +31,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import com.astrag.mobile.web.data.TasksRepository
+import com.astrag.mobile.web.domain.model.Project
 import com.astrag.mobile.web.domain.model.Task
 import com.astrag.mobile.web.domain.model.TaskCategory
 import com.astrag.mobile.web.domain.model.User
-import com.astrag.mobile.web.domain.model.parseProjectCategory
 import com.astrag.mobile.web.presentation.components.DropdownSelectorButton
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.tasks.TaskCard
@@ -41,47 +42,59 @@ import com.astrag.mobile.web.presentation.tasks.TaskCard
 /**
  * Ana menüde (Dashboard) Proje -> Kategori -> Görev okuma (salt görüntüleme) hiyerarşisi.
  * Buradan HİÇBİR şey oluşturulamaz — proje/kategori/görev oluşturma Görevlendirmeler
- * (TasksScreen) sekmesinde yapılır. [categories] ve [tasks] çağıran panelden (Manager/EngineerPanel)
- * gelir — bu bileşen kendi Firestore dinleyicisini kurmaz.
+ * (TasksScreen) sekmesinde yapılır. Kendi proje/kategori dinleyicisini kurar (gerçek iç içe
+ * Firestore yapısı: GörevKategorileri/{projectId}/Kategoriler/{catId}); [tasks] çağıran
+ * panelden (Manager/EngineerPanel) gelir.
  */
 @Composable
 fun ProjectTaskBoard(
     lang: String,
-    categories: List<TaskCategory>,
+    workspaceId: String,
     tasks: List<Task>,
     currentUser: User,
     repo: TasksRepository,
-    workspaceId: String,
     workspaceName: String,
     canAssign: Boolean,
     workspaceUsers: List<User>,
     onLogActivity: (String, String, String) -> Unit
 ) {
-    if (categories.isEmpty()) return
+    var projectDocs by remember { mutableStateOf<List<Project>>(emptyList()) }
+    DisposableEffect(workspaceId) {
+        val dispose = repo.observeProjects(workspaceId) { projs -> projectDocs = projs }
+        onDispose { dispose() }
+    }
 
-    var selectedProject by remember { mutableStateOf("") }
+    if (projectDocs.isEmpty()) return
+
+    var selectedProjectId by remember { mutableStateOf("") }
+    LaunchedEffect(projectDocs) {
+        if (projectDocs.none { it.id == selectedProjectId }) {
+            selectedProjectId = projectDocs.firstOrNull()?.id ?: ""
+        }
+    }
+    val selectedProjectName = remember(projectDocs, selectedProjectId) {
+        projectDocs.firstOrNull { it.id == selectedProjectId }?.name ?: ""
+    }
+
+    var categories by remember { mutableStateOf<List<TaskCategory>>(emptyList()) }
+    DisposableEffect(workspaceId, selectedProjectId) {
+        if (selectedProjectId.isNotBlank()) {
+            val dispose = repo.observeCategories(workspaceId, selectedProjectId) { cats -> categories = cats }
+            onDispose { dispose() }
+        } else {
+            categories = emptyList()
+            onDispose { }
+        }
+    }
+
     var selectedCategoryId by remember { mutableStateOf("") }
+    LaunchedEffect(categories) {
+        if (categories.none { it.id == selectedCategoryId }) {
+            selectedCategoryId = categories.firstOrNull()?.id ?: ""
+        }
+    }
+
     var selectedTaskForDetail by remember { mutableStateOf<Task?>(null) }
-
-    val projects = remember(categories) {
-        categories.map { parseProjectCategory(it.name).first }.distinct().sorted()
-    }
-    DisposableEffect(projects) {
-        if (selectedProject !in projects) {
-            selectedProject = projects.firstOrNull() ?: ""
-        }
-        onDispose { }
-    }
-
-    val categoriesInProject = remember(categories, selectedProject) {
-        categories.filter { parseProjectCategory(it.name).first == selectedProject }
-    }
-    DisposableEffect(categoriesInProject) {
-        if (categoriesInProject.none { it.id == selectedCategoryId }) {
-            selectedCategoryId = categoriesInProject.firstOrNull()?.id ?: ""
-        }
-        onDispose { }
-    }
 
     val tasksInCategory = remember(tasks, selectedCategoryId) {
         tasks.filter { it.categoryId == selectedCategoryId }
@@ -124,11 +137,12 @@ fun ProjectTaskBoard(
                             repo = repo,
                             workspaceId = workspaceId,
                             workspaceName = workspaceName,
+                            projectId = currentTask.projectId,
                             categoryId = currentTask.categoryId,
                             canAssign = canAssign,
                             workspaceUsers = workspaceUsers,
                             onDelete = { t ->
-                                repo.deleteTask(workspaceId, t.categoryId, t.id) { _, _ -> }
+                                repo.deleteTask(workspaceId, t.projectId, t.categoryId, t.id) { _, _ -> }
                                 selectedTaskForDetail = null
                             },
                             onSnack = {},
@@ -151,12 +165,12 @@ fun ProjectTaskBoard(
 
         DropdownSelectorButton(
             placeholder = Localization.t("Proje Seç", lang),
-            options     = projects,
-            selected    = selectedProject,
-            onSelect    = { selectedProject = it }
+            options     = projectDocs.map { it.name }.sorted(),
+            selected    = selectedProjectName,
+            onSelect    = { name -> selectedProjectId = projectDocs.firstOrNull { it.name == name }?.id ?: "" }
         )
 
-        if (selectedProject.isNotBlank()) {
+        if (selectedProjectId.isNotBlank()) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -167,7 +181,7 @@ fun ProjectTaskBoard(
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
                     Text(
-                        text = selectedProject,
+                        text = selectedProjectName,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary,
@@ -176,21 +190,15 @@ fun ProjectTaskBoard(
                     )
                     Spacer(Modifier.height(10.dp))
 
-                    val categoryNamesInProject = remember(categoriesInProject) {
-                        categoriesInProject.map { parseProjectCategory(it.name).second }
-                    }
-                    val selectedCategoryName = remember(categoriesInProject, selectedCategoryId) {
-                        categoriesInProject.firstOrNull { it.id == selectedCategoryId }
-                            ?.let { parseProjectCategory(it.name).second } ?: ""
+                    val selectedCategoryName = remember(categories, selectedCategoryId) {
+                        categories.firstOrNull { it.id == selectedCategoryId }?.name ?: ""
                     }
                     DropdownSelectorButton(
                         placeholder = Localization.t("Kategori Seç", lang),
-                        options     = categoryNamesInProject,
+                        options     = categories.map { it.name },
                         selected    = selectedCategoryName,
                         onSelect    = { name ->
-                            selectedCategoryId = categoriesInProject.firstOrNull {
-                                parseProjectCategory(it.name).second == name
-                            }?.id ?: ""
+                            selectedCategoryId = categories.firstOrNull { it.name == name }?.id ?: ""
                         }
                     )
 

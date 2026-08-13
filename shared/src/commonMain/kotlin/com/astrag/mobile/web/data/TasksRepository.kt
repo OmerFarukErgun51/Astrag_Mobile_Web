@@ -9,45 +9,46 @@ import com.astrag.mobile.web.domain.model.ProgressUpdate
 /**
  * Görev veri katmanı arayüzü.
  *
- * Yeni Firestore hiyerarşisi:
- *   /Şantiyeler/{workspaceId}/GörevKategorileri/{categoryId}          ← kategori belgesi
- *   /Şantiyeler/{workspaceId}/GörevKategorileri/{categoryId}/Görevler ← görev alt koleksiyonu
+ * Firestore hiyerarşisi (gerçek iç içe klasör yapısı — isim kuralı değil):
+ *   /Şantiyeler/{workspaceId}/GörevKategorileri/{projectId}                                   ← PROJE belgesi
+ *   /Şantiyeler/{workspaceId}/GörevKategorileri/{projectId}/Kategoriler/{categoryId}           ← kategori belgesi
+ *   /Şantiyeler/{workspaceId}/GörevKategorileri/{projectId}/Kategoriler/{categoryId}/Aktif|Tamamlanan/{taskId}
  *
- * [observeAllTasks] App.kt'deki bildirim motoru için tüm kategorilerin görevlerini düz liste olarak dinler.
+ * [observeAllTasks] App.kt'deki bildirim motoru için TÜM projeler/kategorilerdeki görevleri
+ * düz liste olarak dinler.
  */
 class TasksRepository(
-    // Kategori işlemleri
+    // ── Proje işlemleri ─────────────────────────────────────────────────────
     // Dönüş değeri: dinleyiciyi durdurmak için çağrılacak fonksiyon (DisposableEffect'in
-    // onDispose'unda kullanılır) — aksi halde her kategori/görev değişiminde eski dinleyici
-    // asla kapanmayan bir Firestore bağlantısı olarak birikir (ADIM 11).
-    val observeCategories: (workspaceId: String, onUpdate: (List<TaskCategory>) -> Unit) -> () -> Unit,
-    val addCategory: (workspaceId: String, name: String, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val deleteCategory: (workspaceId: String, categoryId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val renameCategory: (workspaceId: String, categoryId: String, newName: String, onDone: (Boolean, String?) -> Unit) -> Unit,
-    // Kategoriyi VE altındaki TÜM görevlerini (Aktif+Tamamlanan, kanıt/sohbet fotoğrafları dahil)
-    // kalıcı olarak siler — deleteCategory'den farkı: görevler Firestore'da yetim KALMAZ.
-    // Proje silme akışı (bkz. TasksScreen), projenin her kategorisi için bunu ayrı ayrı çağırır.
-    val deleteCategoryWithTasks: (workspaceId: String, categoryId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
-
-    // Proje işlemleri — kategorilerden BAĞIMSIZ kalıcı kayıt (bkz. Project.kt): bir projenin
-    // son kategorisi silinse bile proje listede kaybolmasın diye. TasksScreen, proje listesini
-    // bu kayıtlarla kategori adlarından türetilen proje adlarının BİRLEŞİMİ olarak gösterir.
+    // onDispose'unda kullanılır).
     val observeProjects: (workspaceId: String, onUpdate: (List<Project>) -> Unit) -> () -> Unit,
     val addProject: (workspaceId: String, name: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Projeyi VE altındaki TÜM kategorileri/görevlerini (kanıt/sohbet fotoğrafları dahil)
+    // kalıcı olarak siler.
     val deleteProject: (workspaceId: String, projectId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     val renameProject: (workspaceId: String, projectId: String, newName: String, onDone: (Boolean, String?) -> Unit) -> Unit,
 
-    // Görev işlemleri — kategori kapsamlı
-    val observeTasks: (workspaceId: String, categoryId: String, onUpdate: (List<Task>) -> Unit) -> () -> Unit,
+    // ── Kategori işlemleri — bir PROJENİN Kategoriler alt-koleksiyonunda ────
+    val observeCategories: (workspaceId: String, projectId: String, onUpdate: (List<TaskCategory>) -> Unit) -> () -> Unit,
+    val addCategory: (workspaceId: String, projectId: String, name: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Kategoriyi VE altındaki TÜM görevlerini (Aktif+Tamamlanan, kanıt/sohbet fotoğrafları dahil)
+    // kalıcı olarak siler — Firestore üst dokümanı silmek alt-koleksiyonu silmediği için görevler
+    // yetim kalmasın diye açıkça temizlenir.
+    val deleteCategory: (workspaceId: String, projectId: String, categoryId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val renameCategory: (workspaceId: String, projectId: String, categoryId: String, newName: String, onDone: (Boolean, String?) -> Unit) -> Unit,
 
-    /** Tüm kategorilerdeki görevleri birleşik düz liste olarak dinler (bildirimler için). */
+    // ── Görev işlemleri — proje + kategori kapsamlı ──────────────────────────
+    val observeTasks: (workspaceId: String, projectId: String, categoryId: String, onUpdate: (List<Task>) -> Unit) -> () -> Unit,
+
+    /** Tüm proje/kategorilerdeki görevleri birleşik düz liste olarak dinler (bildirimler için). */
     val observeAllTasks: (workspaceId: String, onUpdate: (List<Task>) -> Unit) -> Unit,
 
-    val saveTask: (workspaceId: String, categoryId: String, task: Task, onDone: (Boolean, String?) -> Unit) -> Unit,
-    val deleteTask: (workspaceId: String, categoryId: String, taskId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val saveTask: (workspaceId: String, projectId: String, categoryId: String, task: Task, onDone: (Boolean, String?) -> Unit) -> Unit,
+    val deleteTask: (workspaceId: String, projectId: String, categoryId: String, taskId: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     val uploadEvidencePhoto: (
         workspaceId: String,
-        workspaceName: String,   // Storage klasörü için görünür isim (rename’dan etkilenir)
+        workspaceName: String,   // Storage klasörü için görünür isim (rename'dan etkilenir)
+        projectId: String,
         categoryId: String,
         taskId: String,
         taskStatus: String,      // görev belgesinin Aktif mi Tamamlanan altında mı olduğunu bulmak için
@@ -57,6 +58,7 @@ class TasksRepository(
     ) -> Unit,
     val deleteEvidencePhoto: (
         workspaceId: String,
+        projectId: String,
         categoryId: String,
         taskId: String,
         subfolder: String, // "sorunlar" veya "tamamlanan_görevler"
@@ -68,6 +70,7 @@ class TasksRepository(
     // "completed" ise Tamamlanan/{taskId}/Mesajlar, aksi halde Aktif/{taskId}/Mesajlar okunur/yazılır.
     val observeProgressUpdates: (
         workspaceId: String,
+        projectId: String,
         categoryId: String,
         taskId: String,
         taskStatus: String,
@@ -75,6 +78,7 @@ class TasksRepository(
     ) -> () -> Unit,
     val addProgressUpdate: (
         workspaceId: String,
+        projectId: String,
         categoryId: String,
         taskId: String,
         taskStatus: String,
@@ -86,11 +90,12 @@ class TasksRepository(
      *  mesajı için çakışmasız bir ID döndürür. Ağ bağlantısı gerekmez (yerelde üretilir) —
      *  offline kuyruklamada da güvenle kullanılabilir. Mesaj gönderilmeden ÖNCE çağrılır,
      *  böylece UI ve (fotoğraflı mesajlarda) arka plan yükleme kuyruğu aynı ID'yi paylaşır. */
-    val newMessageId: (workspaceId: String, categoryId: String, taskId: String, taskStatus: String) -> String,
+    val newMessageId: (workspaceId: String, projectId: String, categoryId: String, taskId: String, taskStatus: String) -> String,
     /** Tamamlanan (ya da aktif) bir görevin TÜM konuşma mesajlarını siler — yalnız yetkili
      *  (yönetici/mühendis) çağırır; UI o yetkiyi kontrol eder. */
     val clearTaskConversation: (
         workspaceId: String,
+        projectId: String,
         categoryId: String,
         taskId: String,
         taskStatus: String,
@@ -99,6 +104,7 @@ class TasksRepository(
     val uploadProgressPhoto: (
         workspaceId: String,
         workspaceName: String,   // Storage klasörü için görünür isim
+        projectId: String,
         categoryId: String,
         taskId: String,
         taskStatus: String,      // mesaj belgesinin Aktif mi Tamamlanan altında mı olduğunu bulmak için
