@@ -477,6 +477,55 @@ class FirebaseRepositories {
                     }
                 }
             },
+            deleteReceiptsBulk: { [weak self] workspaceId, receiptsToDelete, onDone in
+                guard let self = self else { return }
+                if receiptsToDelete.isEmpty {
+                    onDone(true, nil)
+                    return
+                }
+                
+                let chunkSize = 250
+                var chunks: [[Shared.Receipt]] = []
+                var currentChunk: [Shared.Receipt] = []
+                for r in receiptsToDelete {
+                    currentChunk.append(r)
+                    if currentChunk.count == chunkSize {
+                        chunks.append(currentChunk)
+                        currentChunk = []
+                    }
+                }
+                if !currentChunk.isEmpty {
+                    chunks.append(currentChunk)
+                }
+                
+                var remaining = chunks.count
+                var anyFailure: String? = nil
+                
+                for chunk in chunks {
+                    let batch = self.db.batch()
+                    for r in chunk {
+                        let monthFolder = self.receiptMonthFolder(dateStr: r.date)
+                        let monthRef = self.db.collection(self.SANTIYELER).document(workspaceId)
+                            .collection(self.FISLER).document(r.category.isEmpty ? "diger" : r.category)
+                            .collection(monthFolder).document(r.id)
+                        let pendingRef = self.db.collection(self.SANTIYELER).document(workspaceId)
+                            .collection(self.BEKLEYEN_FISLER).document(r.id)
+                        
+                        batch.deleteDocument(monthRef)
+                        batch.deleteDocument(pendingRef)
+                    }
+                    
+                    batch.commit { err in
+                        if let err = err {
+                            anyFailure = err.localizedDescription
+                        }
+                        remaining -= 1
+                        if remaining == 0 {
+                            onDone(KotlinBoolean(value: anyFailure == nil), anyFailure)
+                        }
+                    }
+                }
+            },
             payReceipt: { [weak self] workspaceId, id, category, monthFolder, onDone in
                 guard let self = self else { return }
                 let batch = self.db.batch()
