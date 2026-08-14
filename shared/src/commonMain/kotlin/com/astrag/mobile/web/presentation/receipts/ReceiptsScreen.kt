@@ -47,9 +47,8 @@ fun ReceiptsScreen(
     var receiptPendingDelete by remember { mutableStateOf<Receipt?>(null) }
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
 
-    // Dışa aktarma + ÖDEME yalnızca yönetici ve mühendise açık — İK işçiyle aynı sade arayüzü
-    // görür: yalnız fiş yükler, grafik/tarih seçici/dışa aktarma/ödeme yok.
-    val canExport = user.role == "manager" || user.role == "engineer"
+    // Dışa aktarma + ÖDEME yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
+    val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
     val canPay = canExport
     // Yönetici fiş YÜKLEYEMEZ (yalnız görür, dışa aktarır, öder). Diğer roller yükleyebilir.
     val canUpload = user.role != "manager"
