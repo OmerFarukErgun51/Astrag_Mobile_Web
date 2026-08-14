@@ -982,8 +982,10 @@ internal fun TaskCard(
                    || (task.assignees.none { it.isActive } && task.assigneeEmail.equals(currentUser.email, ignoreCase = true))
     // NOT: canAssign (görev VEREBİLME yetkisi) burada aranmaz — formen hem görev verebilen hem
     // de görev alabilen bir rol; kendisine görev verildiğinde onu düzenleyebilmesi gerekir.
-    // Tek şart: bu GÖREVİN gerçek ataması bu kişi mi (isAssignee) ve görev düzenlenebilir durumda mı.
-    val canEdit     = isAssignee && !isCompleted && !isBlocked && !isReview && !isRevision
+    // Mühendis bir göreve çalışan olarak eklenebilir ama ilerleme kaydedemez — yalnız formen ve
+    // işçi ilerleme (miktar/not) girip "Kaydet"/"Tamamla" yapabilir.
+    val canEdit     = isAssignee && (currentUser.role == "foreman" || currentUser.role == "worker") &&
+        !isCompleted && !isBlocked && !isReview && !isRevision
 
     var showDashboard      by remember { mutableStateOf(false) }
     var showSorun          by remember { mutableStateOf(false) }
