@@ -95,7 +95,9 @@ class LeavesViewModel(
         return if (r.workerEmail.isNotBlank()) {
             r.workerEmail.equals(currentUser.email, ignoreCase = true)
         } else {
-            r.workerName == currentUser.name
+            // workerName her zaman "Ad Soyad" birleşik yazılır (bkz. LeavesRequestDialog) —
+            // currentUser.name TEK BAŞINA sadece ad'dır, soyadsız kıyaslama hiçbir zaman eşleşmezdi.
+            r.workerName.equals("${currentUser.name} ${currentUser.surname}".trim(), ignoreCase = true)
         }
     }
 
