@@ -114,6 +114,9 @@ fun MainLayout(
     // Bildirim panelinden "bu görev cardına git" tıklamasıyla TasksScreen'e iletilecek hedef —
     // TasksScreen kendi içinde tükettiğinde onTargetTaskConsumed ile burası temizlenir.
     var pendingTaskDeepLinkId by remember { mutableStateOf<String?>(null) }
+    // Yalnız gerçek bir sorun bildirimine (task_blocked) tıklanınca true — diğer görev
+    // bildirimlerinde (yeni görev/onay bekliyor/vs.) karta gidilir ama hiçbir diyalog açılmaz.
+    var pendingTaskAutoOpenSorun by remember { mutableStateOf(false) }
     
     val registeredUsersFiltered = remember(registeredUsers, currentUser.workspaceId) {
         val myWs = currentUser.workspaceId
@@ -467,6 +470,7 @@ fun MainLayout(
                                         onLogActivity = onLogActivity,
                                         refreshKey = refreshTrigger,
                                         targetTaskId = pendingTaskDeepLinkId,
+                                        targetTaskAutoOpenSorun = pendingTaskAutoOpenSorun,
                                         onTargetTaskConsumed = { pendingTaskDeepLinkId = null }
                                     )
                                     ScreenTab.SETTINGS -> SettingsScreen(
@@ -499,6 +503,7 @@ fun MainLayout(
                     // leaveId, task bildirimleri için task.id taşır (App.kt myNotifications).
                     if (n.category == "task") {
                         pendingTaskDeepLinkId = n.leaveId
+                        pendingTaskAutoOpenSorun = n.kind == "task_blocked"
                     }
                     onReadNotifications(setOf(n.id))
                     showNotifications = false

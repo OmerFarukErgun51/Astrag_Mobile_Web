@@ -127,6 +127,10 @@ fun TasksScreen(
     // Bildirim panelinden "bu görev cardına git" tıklamasıyla gelen hedef görev ID'si —
     // ilgili proje/kategori/sekmeye otomatik geçilir ve karta kaydırılır.
     targetTaskId: String? = null,
+    // Yalnız gerçek bir sorun bildirimine tıklanınca true — o zaman karta gidince Sorun diyaloğu
+    // da otomatik açılır. Diğer görev bildirimlerinde (yeni görev/onay bekliyor/vs.) yalnız karta
+    // gidilir, hiçbir diyalog açılmaz.
+    targetTaskAutoOpenSorun: Boolean = false,
     onTargetTaskConsumed: () -> Unit = {}
 ) {
     val repo        = rememberTasksRepository()
@@ -240,11 +244,13 @@ fun TasksScreen(
     // yüklü allTasks'tan türer (allTasksInProject) — ayrı bir kategori dinleyicisinin
     // (observeTasks) tamamlanmasını beklemeye gerek kalmaz, kart hemen listede belirir.
     var localTargetTaskId by remember { mutableStateOf<String?>(null) }
+    var localAutoOpenSorun by remember { mutableStateOf(false) }
     val taskListState = rememberLazyListState()
     LaunchedEffect(targetTaskId, allTasks) {
         val target = targetTaskId ?: return@LaunchedEffect
         val t = allTasks.firstOrNull { it.id == target } ?: return@LaunchedEffect
         localTargetTaskId = target
+        localAutoOpenSorun = targetTaskAutoOpenSorun
         selectedProjectId = t.projectId
         selectedCategoryId = "all"
         activeTab = if (t.status == "completed") 1 else 0
@@ -936,7 +942,8 @@ fun TasksScreen(
                                 },
                                 onSnack     = { snackMessage = it },
                                 onLogActivity = onLogActivity,
-                                highlightTaskId = localTargetTaskId
+                                highlightTaskId = localTargetTaskId,
+                                autoOpenSorun = localAutoOpenSorun
                             )
                         }
                     }
@@ -971,7 +978,11 @@ internal fun TaskCard(
     onLogActivity: (String, String, String) -> Unit,
     // Bildirim panelinden "bu görev cardına git" tıklamasıyla gelen hedef görev ID'si — yalnız
     // eşleşen kart kendini bir kez açar/işaretler (bkz. autoOpenHandled guard'ı aşağıda).
-    highlightTaskId: String? = null
+    highlightTaskId: String? = null,
+    // true ise VE highlightTaskId bu karta denk geliyorsa Sorun diyaloğu otomatik açılır (yalnız
+    // gerçek "sorun bildirildi" bildirimi için) — diğer görev bildirimlerinde yalnız karta
+    // gidilir, ekstra bir şey açılmaz.
+    autoOpenSorun: Boolean = false
 ) {
     val isCompleted = task.status == "completed"
     val isBlocked   = task.status == "blocked"
@@ -1005,7 +1016,7 @@ internal fun TaskCard(
     LaunchedEffect(highlightTaskId, task.id) {
         if (highlightTaskId != null && highlightTaskId == task.id && autoOpenHandledFor != task.id) {
             autoOpenHandledFor = task.id
-            showSorun = true
+            if (autoOpenSorun) showSorun = true
         }
     }
 
