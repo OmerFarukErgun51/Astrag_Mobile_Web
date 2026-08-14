@@ -198,6 +198,34 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                                                 // Ignored
                                             }
                                         }
+                                        // Onay bekleyen fiş "aynası" (BekleyenFisler) bazı eski/yarışlı
+                                        // yazımlarda hiç oluşmamış olabilir (bkz. App.kt onUpdateReceipt —
+                                        // kategori/ay değişince eski konum silinirken ayna da silinip, saveReceipt
+                                        // sırasız tamamlanırsa boş kalabiliyordu). Burada, ödenmemiş bir fiş
+                                        // görüldüğünde ayna yoksa kendiliğinden onarılır.
+                                        if (!r.paid) {
+                                            val mirrorRef = db.collection(SANTIYELER).document(workspaceId)
+                                                .collection(BEKLEYEN_FISLER).document(r.id)
+                                            mirrorRef.get().addOnSuccessListener { mirrorSnap ->
+                                                if (!mirrorSnap.exists()) {
+                                                    mirrorRef.set(
+                                                        hashMapOf(
+                                                            "id" to r.id,
+                                                            "category" to r.category,
+                                                            "date" to r.date,
+                                                            "amount" to r.amount,
+                                                            "uploadedBy" to r.uploadedBy,
+                                                            "uploaderEmail" to r.uploaderEmail,
+                                                            "uploaderRole" to r.uploaderRole,
+                                                            "vendor" to r.vendor,
+                                                            "photoPath" to r.photoPath,
+                                                            "paid" to false,
+                                                            "createdAt" to r.createdAt
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
                                         r
                                     } else null
                                 }

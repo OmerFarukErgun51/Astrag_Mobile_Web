@@ -802,17 +802,22 @@ fun App() {
                     onUpdateReceipt = { u ->
                         val original = receipts.firstOrNull { it.id == u.id }
                         receipts = receipts.map { if (it.id == u.id) u else it }
-                        if (original != null) {
-                            val oldFolder = receiptMonthFolder(original.date)
-                            val newFolder = receiptMonthFolder(u.date)
-                            if (original.category != u.category || oldFolder != newFolder) {
-                                receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", original.id, original.category, oldFolder, false) { _, _ -> }
-                                if (newFolder != selReceiptMonthFolder) {
-                                    receipts = receipts.filterNot { it.id == u.id }
-                                }
+                        val oldFolder = original?.let { receiptMonthFolder(it.date) }
+                        val newFolder = receiptMonthFolder(u.date)
+                        if (original != null && (original.category != u.category || oldFolder != newFolder)) {
+                            if (newFolder != selReceiptMonthFolder) {
+                                receipts = receipts.filterNot { it.id == u.id }
                             }
+                            // Eski konumun silinmesi (deleteReceipt) o kaydın "onay bekleyen" aynasını da
+                            // siler — saveReceipt'in AYNI aynayı yeni duruma göre yeniden yazması bununla
+                            // yarışırsa (sırasız tamamlanırsa) ayna boşta kalabilir. Bu yüzden silme işlemi
+                            // TAMAMLANMADAN saveReceipt tetiklenmez.
+                            receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", original.id, original.category, oldFolder ?: "", false) { _, _ ->
+                                receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { _, _ -> }
+                            }
+                        } else {
+                            receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { _, _ -> }
                         }
-                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { _, _ -> }
                     },
                     onDeleteReceipt = { r ->
                         receipts = receipts.filterNot { it.id == r.id }
