@@ -25,6 +25,7 @@ import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.Workspace
 import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.components.AppCard
+import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 /** Bu kişiye ait, henüz tamamlanmamış aktif görevler (tekli veya çoklu atama, eski/yeni alan uyumlu). */
@@ -175,11 +176,14 @@ fun WorkersScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(visible, key = { it.email }) { p ->
-                    val sharedWs = if (isManagerOrHr) {
-                        p.workspaceIds.split(",").filter { it.isNotBlank() }.mapNotNull { wsName[it] }
+                    val sharedWsIds = if (isManagerOrHr) {
+                        p.workspaceIds.split(",").filter { it.isNotBlank() }
                     } else {
-                        p.workspaceIds.split(",").filter { scopeWsIds.contains(it) }.mapNotNull { wsName[it] }
+                        p.workspaceIds.split(",").filter { scopeWsIds.contains(it) }
                     }
+                    // Her şantiyeye o kişinin gerçekten KATILDIĞI an (workspaceJoinedAt) — ör.
+                    // "A Şantiyesi: 12.08.2026 12:00". Damga yoksa (eski kayıt) yalnız ad gösterilir.
+                    val sharedWsInfo = sharedWsIds.mapNotNull { wsId -> wsName[wsId]?.let { it to p.workspaceJoinedAt[wsId] } }
                     var showDeleteConfirm by remember { mutableStateOf(false) }
                     var deleteReason by remember { mutableStateOf("") }
                     val canDelete = rank(p.role) < viewerRank
@@ -259,12 +263,22 @@ fun WorkersScreen(
                                 if (p.phone.isNotBlank()) {
                                     Text(p.phone, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                if (sharedWs.isNotEmpty()) {
+                                if (p.createdAt.isNotBlank()) {
                                     Text(
-                                        text = sharedWs.joinToString(", "),
+                                        text = "${Localization.t("İlk Kayıt", lang)}: ${p.createdAt}",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                                sharedWsInfo.forEach { (wsLabel, joinedAtMillis) ->
+                                    Text(
+                                        text = if (joinedAtMillis != null && joinedAtMillis > 0L)
+                                            "$wsLabel: ${formatTimestamp(joinedAtMillis)}"
+                                        else
+                                            wsLabel,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
