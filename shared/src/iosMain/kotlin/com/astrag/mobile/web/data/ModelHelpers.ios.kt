@@ -135,11 +135,13 @@ fun createReceiptIos(
 
 fun createTaskCategoryIos(
     id: String,
+    projectId: String,
     name: String,
     order: Int = 0,
     createdAt: Long = 0L
 ): TaskCategory = TaskCategory(
     id = id,
+    projectId = projectId,
     name = name,
     order = order,
     createdAt = createdAt
@@ -148,6 +150,7 @@ fun createTaskCategoryIos(
 fun createTaskIos(
     id: String,
     title: String,
+    projectId: String = "",
     categoryId: String = "",
     category: String = "",
     description: String,
@@ -185,6 +188,7 @@ fun createTaskIos(
 ): Task = Task(
     id = id,
     title = title,
+    projectId = projectId,
     categoryId = categoryId,
     category = category,
     description = description,
