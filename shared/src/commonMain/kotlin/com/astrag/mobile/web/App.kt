@@ -598,14 +598,32 @@ fun App() {
                                 )
                             }
                         }
-                        if (task.status == "review" || task.status == "blocked" || task.status == "in_progress") {
-                            val isAssigner = cu.role == "manager" || cu.role == "engineer" || cu.role == "foreman"
+                        val isAssigner = cu.role == "manager" || cu.role == "engineer" || cu.role == "foreman"
+                        if (task.status == "blocked") {
+                            // Sorun bildirimi TÜM yetkili rollere (manager/engineer/foreman) gider —
+                            // yalnız görevi o an oluşturmuş kişiye değil (o kişi ayrılmış/meşgul olabilir).
+                            if (isAssigner) {
+                                list.add(
+                                    AppNotification(
+                                        id = "task_blocked_${task.id}",
+                                        leaveId = task.id,
+                                        kind = "task_blocked",
+                                        recipientName = task.creatorName,
+                                        recipientEmail = task.creatorEmail,
+                                        workerName = task.assigneeName,
+                                        dateRange = task.deadline,
+                                        message = "🔴 Sorun Bildirildi: ${task.blockedReason}",
+                                        category = "task",
+                                        read = "task_blocked_${task.id}" in readNotificationIds
+                                    )
+                                )
+                            }
+                        } else if (task.status == "review" || task.status == "in_progress") {
                             if (isAssigner && cu.email.equals(task.creatorEmail, ignoreCase = true)) {
-                                val statusMsg = when (task.status) {
-                                    "blocked" -> "🔴 Sorun Bildirildi: ${task.blockedReason}"
-                                    "in_progress" -> "🟡 Görev Devam Ediyor: ${task.title}"
-                                    else -> "🟢 Görev Bitti: ${task.title} (Onay Bekliyor)"
-                                }
+                                val statusMsg = if (task.status == "in_progress")
+                                    "🟡 Görev Devam Ediyor: ${task.title}"
+                                else
+                                    "🟢 Görev Bitti: ${task.title} (Onay Bekliyor)"
                                 list.add(
                                     AppNotification(
                                         id = "task_${task.status}_${task.id}",
@@ -963,9 +981,8 @@ fun App() {
                             localStore.saveDeletedNotifications(email, updated)
                         }
                     },
-                    onClearAllNotifications = {
-                        val myIds = myNotifications.map { it.id }.toSet()
-                        val updated = deletedNotificationIds + myIds
+                    onClearAllNotifications = { ids ->
+                        val updated = deletedNotificationIds + ids
                         deletedNotificationIds = updated
                         currentUser?.email?.let { email ->
                             localStore.saveDeletedNotifications(email, updated)

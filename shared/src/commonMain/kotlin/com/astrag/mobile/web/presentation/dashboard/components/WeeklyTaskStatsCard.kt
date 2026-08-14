@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Task
@@ -23,7 +24,8 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 private data class WeeklyTaskStatItem(
     val count: Int,
     val color: Color,
-    val labelText: String
+    val labelText: String,
+    val captionText: String
 )
 
 private const val CHART_HEIGHT_DP = 110
@@ -84,10 +86,26 @@ fun WeeklyTaskStatsCard(tasks: List<Task>, lang: String) {
 
                 val items = remember(completed, inProgress, blocked, reviewOrPending, lang) {
                     listOf(
-                        WeeklyTaskStatItem(completed, Color(0xFF4CAF50), Localization.t("Tamamlanan", lang)),
-                        WeeklyTaskStatItem(inProgress, Color(0xFF2196F3), Localization.t("Devam Eden", lang)),
-                        WeeklyTaskStatItem(blocked, Color(0xFFD32F2F), Localization.t("Sorunlu", lang)),
-                        WeeklyTaskStatItem(reviewOrPending, Color(0xFFFF9800), Localization.t("Bekleyen", lang))
+                        WeeklyTaskStatItem(
+                            completed, Color(0xFF4CAF50),
+                            Localization.t("Tamamlanan", lang),
+                            Localization.t("Onaylanıp kapatılan görevler", lang)
+                        ),
+                        WeeklyTaskStatItem(
+                            inProgress, Color(0xFF2196F3),
+                            Localization.t("Devam Eden", lang),
+                            Localization.t("Şu an üzerinde çalışılan görevler", lang)
+                        ),
+                        WeeklyTaskStatItem(
+                            blocked, Color(0xFFD32F2F),
+                            Localization.t("Sorunlu", lang),
+                            Localization.t("Engel bildirilip çözüm bekleyen görevler", lang)
+                        ),
+                        WeeklyTaskStatItem(
+                            reviewOrPending, Color(0xFFFF9800),
+                            Localization.t("Bekleyen", lang),
+                            Localization.t("Onay ya da başlama bekleyen görevler", lang)
+                        )
                     )
                 }
 
@@ -161,6 +179,23 @@ fun WeeklyTaskStatsCard(tasks: List<Task>, lang: String) {
                                 )
                             }
                         }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    items.forEach { item ->
+                        Text(
+                            text = item.captionText,
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
+                        )
                     }
                 }
             }

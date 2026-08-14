@@ -12,8 +12,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,6 +35,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+
+/** Bir bölümde (okunmamış/okunmuş) bu sayıdan fazla kart varsa kendi içinde sabit yükseklikte kaydırılır. */
+private const val NOTIF_SCROLL_THRESHOLD = 5
+private const val NOTIF_SCROLL_HEIGHT_DP = 280
 
 private fun roleNameTr(role: String, lang: String): String = when (role) {
     "manager" -> if (lang == "en") "Manager" else "Yönetici"
@@ -54,7 +61,7 @@ fun NotificationsPanel(
     lang: String,
     onNotificationClick: (AppNotification) -> Unit,
     onDelete: (AppNotification) -> Unit,
-    onClearAll: () -> Unit,
+    onClearAll: (Set<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
     Box(
@@ -134,14 +141,17 @@ fun NotificationsPanel(
                     }
                 }
 
-                if (notifications.isNotEmpty()) {
+                val unreadNotifs = notifications.filter { !it.read }
+                val readNotifs = notifications.filter { it.read }
+
+                if (readNotifs.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color(0xFFC62828).copy(alpha = 0.15f), RoundedCornerShape(8.dp))
                             .border(1.dp, Color(0xFFC62828).copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                            .clickable { onClearAll() }
+                            .clickable { onClearAll(readNotifs.map { it.id }.toSet()) }
                             .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -154,7 +164,8 @@ fun NotificationsPanel(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = Localization.t("Tümünü Sil", lang),
+                            // Yalnız OKUNMUŞ bildirimleri toplu siler; okunmamışlara dokunmaz.
+                            text = Localization.t("Okunmuşları Tümünü Sil", lang),
                             fontSize = 13.sp,
                             color = Color(0xFFEF9A9A),
                             fontWeight = FontWeight.Bold
@@ -176,37 +187,86 @@ fun NotificationsPanel(
                         )
                     }
                 } else {
-                    val leaveNotifs = notifications.filter { it.category != "worker" && it.category != "task" }
-                    val workerNotifs = notifications.filter { it.category == "worker" }
-                    val taskNotifs = notifications.filter { it.category == "task" }
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (leaveNotifs.isNotEmpty()) {
-                            item { NotifCategoryHeader(Localization.t("İzinler", lang), Color(0xFFFFA726)) }
-                            items(leaveNotifs, key = { it.id }) { n ->
-                                NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
-                                    onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
+                        if (unreadNotifs.isNotEmpty()) {
+                            item { NotifCategoryHeader("${Localization.t("Okunmamış", lang)} (${unreadNotifs.size})", Color(0xFFC62828)) }
+                            if (unreadNotifs.size > NOTIF_SCROLL_THRESHOLD) {
+                                item { ScrollableNotifBlock(unreadNotifs, isAdmin, lang, onNotificationClick, onDelete) }
+                            } else {
+                                items(unreadNotifs, key = { it.id }) { n ->
+                                    NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
+                                        onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
+                                }
                             }
                         }
-                        if (workerNotifs.isNotEmpty()) {
-                            item { NotifCategoryHeader(Localization.t("Çalışanlar", lang), Color(0xFF26C6DA)) }
-                            items(workerNotifs, key = { it.id }) { n ->
-                                NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
-                                    onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
-                            }
-                        }
-                        if (taskNotifs.isNotEmpty()) {
-                            item { NotifCategoryHeader(Localization.t("Görevlendirmeler", lang), Color(0xFF9C27B0)) }
-                            items(taskNotifs, key = { it.id }) { n ->
-                                NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
-                                    onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
+                        if (readNotifs.isNotEmpty()) {
+                            item { NotifCategoryHeader("${Localization.t("Okunmuş", lang)} (${readNotifs.size})", Color(0xFF78909C)) }
+                            if (readNotifs.size > NOTIF_SCROLL_THRESHOLD) {
+                                item { ScrollableNotifBlock(readNotifs, isAdmin, lang, onNotificationClick, onDelete) }
+                            } else {
+                                items(readNotifs, key = { it.id }) { n ->
+                                    NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
+                                        onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Bir bölümde (okunmamış/okunmuş) NOTIF_SCROLL_THRESHOLD'dan fazla kart varsa, sabit yükseklikte
+ * kendi içinde kaydırılan ve sağda ince bir kaydırma çubuğu (thumb) gösteren blok.
+ * Canlı Şantiye Akışı kartındaki (ActivityFeedCard) kaydırma deseniyle birebir aynı.
+ */
+@Composable
+private fun ScrollableNotifBlock(
+    notifs: List<AppNotification>,
+    isAdmin: Boolean,
+    lang: String,
+    onNotificationClick: (AppNotification) -> Unit,
+    onDelete: (AppNotification) -> Unit
+) {
+    val scrollState = rememberScrollState()
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(NOTIF_SCROLL_HEIGHT_DP.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            notifs.forEach { n ->
+                NotificationRow(n = n, isAdmin = isAdmin, lang = lang,
+                    onClick = { onNotificationClick(n) }, onDelete = { onDelete(n) })
+            }
+        }
+        val maxScroll = scrollState.maxValue
+        if (maxScroll > 0) {
+            val density = LocalDensity.current
+            val viewportPx = with(density) { maxHeight.toPx() }
+            val contentPx = viewportPx + maxScroll
+            val minThumb = with(density) { 28.dp.toPx() }
+            val thumbPx = (viewportPx * viewportPx / contentPx).coerceAtLeast(minThumb)
+            val travel = viewportPx - thumbPx
+            val offY = (scrollState.value.toFloat() / maxScroll) * travel
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(y = with(density) { offY.toDp() })
+                    .width(4.dp)
+                    .height(with(density) { thumbPx.toDp() })
+                    .background(
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        RoundedCornerShape(2.dp)
+                    )
+            )
         }
     }
 }

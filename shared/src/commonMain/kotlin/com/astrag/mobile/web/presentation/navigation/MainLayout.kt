@@ -92,7 +92,7 @@ fun MainLayout(
     onReadNotifications: (Set<String>) -> Unit,
     deletedNotificationIds: Set<String>,
     onDeleteNotification: (String) -> Unit,
-    onClearAllNotifications: () -> Unit,
+    onClearAllNotifications: (Set<String>) -> Unit,
     
     // Receipt Month Navigation
     expenseYear: Int,
@@ -493,8 +493,8 @@ fun MainLayout(
                 onDelete = { target ->
                     onDeleteNotification(target.id)
                 },
-                onClearAll = {
-                    onClearAllNotifications()
+                onClearAll = { ids ->
+                    onClearAllNotifications(ids)
                 },
                 onDismiss = {
                     val myIds = myNotifications.map { it.id }.toSet()
