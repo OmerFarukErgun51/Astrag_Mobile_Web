@@ -75,14 +75,17 @@ fun ManagerPanel(
                         RoleCountCell(label, countOf(role), color, Modifier.weight(1f))
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "$receiptsLabel: $pendingReceiptsCount $receiptsUnit",
-                    fontSize = 13.sp,
-                    color = Color(0xFFFFA726)
-                )
+                // Onay bekleyen fiş bilgisi Yönetim Paneli'nde İK'ya gösterilmez.
+                if (viewerRole != "hr") {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "$receiptsLabel: $pendingReceiptsCount $receiptsUnit",
+                        fontSize = 13.sp,
+                        color = Color(0xFFFFA726)
+                    )
+                }
             }
         }
 

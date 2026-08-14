@@ -113,9 +113,9 @@ fun DashboardScreen(
             else -> WorkerPanel(user = user, lang = lang)
         }
 
-        // 4. Canlı Şantiye Akışı — yalnız yönetici / İK / mühendis.
+        // 4. Canlı Şantiye Akışı — yalnız yönetici / mühendis (İK'ya gösterilmez).
         //    Kişi KENDİ yaptığı olayı kendi akışında görmez (actorEmail == kendi e-postası ise elenir).
-        if (canManageWorkers(user.role)) {
+        if (canManageWorkers(user.role) && user.role != "hr") {
             Spacer(modifier = Modifier.height(16.dp))
             val feedEvents = activityEvents.filter { ev ->
                 // Özel olay (targetEmail dolu) YALNIZ hedefe görünür (ör. Müdür'ün yönetici ataması,
