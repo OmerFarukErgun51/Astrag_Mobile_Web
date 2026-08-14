@@ -119,6 +119,19 @@ fun App() {
         workspaceRepo.observeWorkspaces { workspaces = it }
     }
 
+    // İK, sisteme yeni eklenen (kendisinin henüz üye olmadığı) her şantiyeye otomatik onaylı üye
+    // yapılır — geriye dönük, bu oturumda İK olarak giriş yapıldığında mevcut tüm şantiyeler için
+    // de tek seferlik senkronize edilir (addWorkspaceReference zaten üye olunanı atlar, güvenli).
+    LaunchedEffect(currentUser?.email, currentUser?.role, workspaces) {
+        val cu = currentUser
+        if (cu != null && cu.role == "hr") {
+            val approved = cu.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }.toSet()
+            workspaces.map { it.id }.filterNot { approved.contains(it) }.forEach { wsId ->
+                usersRepo.updateUserWorkspace(cu.email, wsId, "approved") { _, _ -> }
+            }
+        }
+    }
+
     // Aktif şantiyeye göre veriler: üyeler, izinler, canlı akış, şantiye bilgisi, görevler.
     // GÜVENLİK: yalnız ONAYLI (approved) kullanıcı şantiye verisini dinler; pending'ken hiçbir
     // veri cihaza inmez (kurallar da sunucuda reddediyor — bu, gereksiz hata/gürültüyü önler).
@@ -891,6 +904,11 @@ fun App() {
                                         // akışına değil, doğru (yeni) şantiyenin akışına yazılır.
                                         logActivity("workspace_created", "Yönetici yeni bir şantiye grubu kurdu: ${ws.name}", currentUser!!.email)
                                     }
+                                }
+                                // İK her yeni şantiyeye otomatik ve onaylı olarak eklenir — sanki biri
+                                // "çalışan ekle" demiş gibi (approveUser ile aynı updateUserWorkspace yolu).
+                                registeredUsers.filter { it.role == "hr" }.forEach { hrUser ->
+                                    usersRepo.updateUserWorkspace(hrUser.email, ws.id, "approved") { _, _ -> }
                                 }
                             }
                         }
