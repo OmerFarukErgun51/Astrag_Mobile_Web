@@ -139,6 +139,7 @@ fun ProjectTaskBoard(
                             workspaceName = workspaceName,
                             projectId = currentTask.projectId,
                             categoryId = currentTask.categoryId,
+                            projectName = selectedProjectName,
                             canAssign = canAssign,
                             workspaceUsers = workspaceUsers,
                             onDelete = { t ->

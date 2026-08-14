@@ -928,6 +928,7 @@ fun TasksScreen(
                                 workspaceName = workspaceName,
                                 projectId   = task.projectId,
                                 categoryId  = task.categoryId,
+                                projectName = selectedProject,
                                 canAssign   = canAssign,
                                 workspaceUsers = workspaceUsers,
                                 onDelete    = { t ->
@@ -960,6 +961,9 @@ internal fun TaskCard(
     workspaceName: String,
     projectId   : String,
     categoryId  : String,
+    // Kart basliginin altinda "Proje: ..." satirinda gosterilecek proje adi (goruntu amacli,
+    // sorgu icin projectId zaten var).
+    projectName : String,
     canAssign   : Boolean,
     workspaceUsers: List<User>,
     onDelete    : (Task) -> Unit,
@@ -1060,17 +1064,32 @@ internal fun TaskCard(
                 modifier          = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    text       = task.title,
-                    fontWeight = FontWeight.Bold,
-                    fontSize   = 15.sp,
-                    color      = when {
-                        isCompleted            -> Color(0xFF2E7D32)
-                        task.status == "blocked" -> Color(0xFFB71C1C)
-                        else                   -> MaterialTheme.colorScheme.onSurface
-                    },
-                    modifier   = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text       = task.title,
+                        fontWeight = FontWeight.Bold,
+                        fontSize   = 15.sp,
+                        color      = when {
+                            isCompleted            -> Color(0xFF2E7D32)
+                            task.status == "blocked" -> Color(0xFFB71C1C)
+                            else                   -> MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    if (projectName.isNotBlank()) {
+                        Text(
+                            text     = "${Localization.t("Proje", lang)}: $projectName",
+                            fontSize = 10.sp,
+                            color    = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (task.category.isNotBlank()) {
+                        Text(
+                            text     = "${Localization.t("Kategori", lang)}: ${task.category}",
+                            fontSize = 10.sp,
+                            color    = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment     = Alignment.CenterVertically
