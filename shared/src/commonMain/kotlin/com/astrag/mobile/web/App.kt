@@ -540,6 +540,31 @@ fun App() {
                         }
                     }
 
+                    // 2c. HR Direct Message -> "hr_direct_message"
+                    activityEventsRaw.forEach { ev ->
+                        if (ev.kind == "hr_direct_message" && ev.targetEmail.equals(cu.email, ignoreCase = true)) {
+                            val notifId = "hr_direct_message_${ev.id}"
+                            val hrUser = registeredUsersFiltered.firstOrNull { it.email.equals(ev.actorEmail, ignoreCase = true) }
+                            val senderName = if (hrUser != null) "${hrUser.name} ${hrUser.surname}".trim() else "İK Sorumlusu"
+                            list.add(
+                                AppNotification(
+                                    id = notifId,
+                                    leaveId = ev.id,
+                                    kind = "hr_direct_message",
+                                    recipientName = cu.name,
+                                    workerName = senderName,
+                                    workerRole = "hr",
+                                    dateRange = ev.stamp,
+                                    message = ev.message,
+                                    category = "worker",
+                                    actorEmail = ev.actorEmail,
+                                    actorName = senderName,
+                                    read = notifId in readNotificationIds
+                                )
+                            )
+                        }
+                    }
+
                     // 3. Leaves -> "request", "approved", "rejected"
                     leaveRequestsFiltered.forEach { req ->
                         if (req.status == "pending") {
@@ -1018,6 +1043,9 @@ fun App() {
                     currentWorkspace = currentWorkspace,
                     bossReceiptsByWorkspace = bossReceiptsByWs,
                     onLogActivity = { kind, msg, actor -> logActivity(kind, msg, actor) },
+                    onSendHrMessage = { targetEmail, text ->
+                        logActivity("hr_direct_message", text, currentUser!!.email, targetEmail)
+                    },
                     onRefresh = { refreshTrigger++ },
                     refreshTrigger = refreshTrigger
                 )

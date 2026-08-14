@@ -104,6 +104,7 @@ fun MainLayout(
     currentWorkspace: Workspace?,
     bossReceiptsByWorkspace: Map<String, List<Receipt>>,
     onLogActivity: (String, String, String) -> Unit = { _, _, _ -> },
+    onSendHrMessage: (targetEmail: String, message: String) -> Unit = { _, _ -> },
     onRefresh: () -> Unit = {},
     // Aşağı çekip yenilemenin ham sayacı — App.kt'nin refreshTrigger'ı. Kendi Firestore
     // dinleyicilerini yöneten alt ekranlara (ör. TasksScreen) iletilir ki onlar da yenilensin.
@@ -416,7 +417,9 @@ fun MainLayout(
                                         expenseYear = expenseYear,
                                         expenseMonth = expenseMonth,
                                         onExpenseMonthChange = onExpenseMonthChange,
-                                        onLogActivity = onLogActivity
+                                        onLogActivity = onLogActivity,
+                                        onSendHrMessage = onSendHrMessage,
+                                        onNavigateToTab = { activeTab = it }
                                     )
                                     ScreenTab.LEAVES -> LeavesScreen(
                                         user = currentUser,

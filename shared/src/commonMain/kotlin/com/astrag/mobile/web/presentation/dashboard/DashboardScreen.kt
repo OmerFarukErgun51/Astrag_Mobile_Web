@@ -29,12 +29,14 @@ import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.navigation.Localization
+import com.astrag.mobile.web.presentation.navigation.ScreenTab
 import com.astrag.mobile.web.presentation.dashboard.components.ActivityFeedCard
 import com.astrag.mobile.web.presentation.dashboard.components.WeeklyTaskStatsCard
 import com.astrag.mobile.web.presentation.dashboard.components.ManagerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.WorkerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.ForemanPanel
 import com.astrag.mobile.web.presentation.dashboard.components.EngineerPanel
+import com.astrag.mobile.web.presentation.dashboard.components.HRPanel
 
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.domain.model.Task
@@ -53,7 +55,9 @@ fun DashboardScreen(
     expenseYear: Int = 0,
     expenseMonth: Int = 1,
     onExpenseMonthChange: (Int, Int) -> Unit = { _, _ -> },
-    onLogActivity: (String, String, String) -> Unit = { _, _, _ -> }
+    onLogActivity: (String, String, String) -> Unit = { _, _, _ -> },
+    onNavigateToTab: (ScreenTab) -> Unit = {},
+    onSendHrMessage: (targetEmail: String, message: String) -> Unit = { _, _ -> }
 ) {
     Column(
         modifier = Modifier
@@ -98,8 +102,17 @@ fun DashboardScreen(
                 onMonthChange = onExpenseMonthChange,
                 lang = lang
             )
-            // Yönetim Paneli: yönetici + İK + mühendis (her biri rütbesine göre sayıları görür).
-            "manager", "hr", "engineer" -> ManagerPanel(
+            // İK Paneli: Giriş yapan İK ise kendi paneline yönlendirilir
+            "hr" -> HRPanel(
+                lang = lang,
+                registeredUsers = registeredUsers,
+                currentUser = user,
+                allWorkspaces = allWorkspaces,
+                onNavigateToTab = onNavigateToTab,
+                onSendHrMessage = onSendHrMessage
+            )
+            // Yönetim Paneli: yönetici + mühendis (her biri rütbesine göre sayıları görür).
+            "manager", "engineer" -> ManagerPanel(
                 lang = lang,
                 viewerRole = user.role,
                 registeredUsers = registeredUsers,

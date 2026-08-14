@@ -362,6 +362,11 @@ private fun NotificationRow(
             "${Localization.t("Gönderen", lang)}: ${n.workerName}" +
                 (if (n.workerRole.isNotBlank()) " • ${roleNameTr(n.workerRole, lang)}" else "")
         )
+        "hr_direct_message" -> Triple(
+            Color(0xFF1E88E5),
+            "${Localization.t("İK Mesajı", lang)} • ${n.workerName}",
+            n.message
+        )
         else -> Triple(
             Color(0xFFC62828),
             nameRank,
