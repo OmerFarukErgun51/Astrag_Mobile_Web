@@ -217,10 +217,9 @@ fun ReceiptScanDialog(
             }
         },
         confirmButton = {
-            // scanStep 5 (OCR kontrol ekranı) daha önce hiçbir buton göstermiyordu — kullanıcı
-            // ne kaydedebiliyor ne vazgeçebiliyordu (yalnız başlıktaki küçük ✕ ile düzenlemeye
-            // dönebiliyordu). Artık 3 (elle giriş) ile aynı Kaydet eylemini burada da sunuyor.
-            if (scanStep == 3 || scanStep == 5) {
+            // Kaydetme YALNIZ fiş bilgileri ekranından (scanStep 3) yapılır. scanStep 5 salt bir
+            // kontrol/inceleme ekranıdır — burada Kaydet YOKTUR, yalnız "Kapat" ile 3'e geçilir.
+            if (scanStep == 3) {
                 // Tutar geçerli sayı VE tarih makul (gg.AA.yyyy) olmadan kaydettirilmez.
                 val normalizedDate = normalizeReceiptDate(date, currentYr)
                 val amountValid = amount.replace(',', '.').toDoubleOrNull() != null
@@ -248,9 +247,9 @@ fun ReceiptScanDialog(
         },
         dismissButton = {
             if (scanStep == 5) {
-                // Kaydetmeden önce bilgileri düzenlemek isteyen kullanıcı için elle giriş ekranına döner.
+                // Kontrol ekranını kapatır ve fiş bilgileri ekranına (asıl kaydetme yeri) geçer.
                 TextButton(onClick = { scanStep = 3 }) {
-                    Text(Localization.t("Düzenle", lang), color = Color.Red)
+                    Text(Localization.t("Kapat", lang), color = Color.Red)
                 }
             } else if (scanStep != 2) {
                 TextButton(onClick = onDismiss) {
