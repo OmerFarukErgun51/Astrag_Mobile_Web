@@ -96,6 +96,8 @@ actual fun rememberReceiptScanner(
                 
                 val ocrResult = parseReceiptText(recognizedText, currentDate().first)
                 onResult(ocrResult.copy(imagePath = savedPath))
+            }.apply {
+                recognitionLanguages = listOf("tr-TR", "en-US")
             }
             
             try {

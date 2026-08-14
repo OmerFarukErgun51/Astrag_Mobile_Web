@@ -22,10 +22,12 @@ private object IosDatabase {
     val receipts = mutableListOf<Receipt>()
     val activities = mutableListOf<ActivityEvent>()
     
+    val projects = mutableListOf<Project>()
     val categories = mutableMapOf<String, MutableList<TaskCategory>>()
     val tasks = mutableMapOf<String, MutableList<Task>>()
     val progressUpdates = mutableMapOf<String, MutableList<ProgressUpdate>>()
-
+    
+    val projectListeners = mutableListOf<(String, (List<Project>) -> Unit) -> Unit>()
     val categoryListeners = mutableListOf<(String, (List<TaskCategory>) -> Unit) -> Unit>()
     val taskListeners = mutableListOf<(String, String, (List<Task>) -> Unit) -> Unit>()
     val allTasksListeners = mutableListOf<(String, (List<Task>) -> Unit) -> Unit>()
@@ -109,11 +111,42 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository = remember {
 @Composable
 actual fun rememberTasksRepository(): TasksRepository = remember {
     IosRepositoryRegistry.tasksRepository ?: TasksRepository(
-        observeCategories = { workspaceId, onUpdate ->
-            val list = IosDatabase.categories.getOrPut(workspaceId) { mutableListOf() }
+        observeProjects = { workspaceId, onUpdate ->
+            val list = IosDatabase.projects
+            onUpdate(list)
+            val listener: (String, (List<Project>) -> Unit) -> Unit = { wId, cb ->
+                if (wId == workspaceId) cb(IosDatabase.projects)
+            }
+            IosDatabase.projectListeners.add(listener)
+            val cancel: () -> Unit = {
+                IosDatabase.projectListeners.remove(listener)
+            }
+            cancel
+        },
+        addProject = { workspaceId, name, onDone ->
+            val id = name.trim().replace("/", "-")
+            IosDatabase.projects.add(Project(id = id, name = name, order = 0, createdAt = 0L))
+            IosDatabase.projectListeners.forEach { it(workspaceId) {} }
+            onDone(true, null)
+        },
+        deleteProject = { workspaceId, projectId, onDone ->
+            IosDatabase.projects.removeAll { it.id == projectId }
+            IosDatabase.projectListeners.forEach { it(workspaceId) {} }
+            onDone(true, null)
+        },
+        renameProject = { workspaceId, projectId, newName, onDone ->
+            val index = IosDatabase.projects.indexOfFirst { it.id == projectId }
+            if (index != -1) {
+                IosDatabase.projects[index] = IosDatabase.projects[index].copy(name = newName)
+            }
+            IosDatabase.projectListeners.forEach { it(workspaceId) {} }
+            onDone(true, null)
+        },
+        observeCategories = { workspaceId, projectId, onUpdate ->
+            val list = IosDatabase.categories.getOrPut(projectId) { mutableListOf() }
             onUpdate(list)
             val listener: (String, (List<TaskCategory>) -> Unit) -> Unit = { wId, cb ->
-                if (wId == workspaceId) cb(IosDatabase.categories[workspaceId] ?: emptyList())
+                cb(IosDatabase.categories[projectId] ?: emptyList())
             }
             IosDatabase.categoryListeners.add(listener)
             val cancel: () -> Unit = {
@@ -121,21 +154,21 @@ actual fun rememberTasksRepository(): TasksRepository = remember {
             }
             cancel
         },
-        addCategory = { workspaceId, name, onDone ->
-            val list = IosDatabase.categories.getOrPut(workspaceId) { mutableListOf() }
+        addCategory = { workspaceId, projectId, name, onDone ->
+            val list = IosDatabase.categories.getOrPut(projectId) { mutableListOf() }
             val id = "cat_${(100000..999999).random()}"
-            list.add(TaskCategory(id = id, name = name))
+            list.add(TaskCategory(id = id, projectId = projectId, name = name, order = 0, createdAt = 0L))
             IosDatabase.categoryListeners.forEach { it(workspaceId) {} }
             onDone(true, null)
         },
-        deleteCategory = { workspaceId, categoryId, onDone ->
-            val list = IosDatabase.categories[workspaceId]
+        deleteCategory = { workspaceId, projectId, categoryId, onDone ->
+            val list = IosDatabase.categories[projectId]
             list?.removeAll { it.id == categoryId }
             IosDatabase.categoryListeners.forEach { it(workspaceId) {} }
             onDone(true, null)
         },
-        renameCategory = { workspaceId, categoryId, newName, onDone ->
-            val list = IosDatabase.categories[workspaceId]
+        renameCategory = { workspaceId, projectId, categoryId, newName, onDone ->
+            val list = IosDatabase.categories[projectId]
             val index = list?.indexOfFirst { it.id == categoryId } ?: -1
             if (index != -1) {
                 list!![index] = list[index].copy(name = newName)
@@ -143,11 +176,11 @@ actual fun rememberTasksRepository(): TasksRepository = remember {
             IosDatabase.categoryListeners.forEach { it(workspaceId) {} }
             onDone(true, null)
         },
-        observeTasks = { workspaceId, categoryId, onUpdate ->
+        observeTasks = { workspaceId, projectId, categoryId, onUpdate ->
             val list = IosDatabase.tasks.getOrPut(categoryId) { mutableListOf() }
             onUpdate(list)
             val listener: (String, String, (List<Task>) -> Unit) -> Unit = { wId, cId, cb ->
-                if (wId == workspaceId && cId == categoryId) cb(IosDatabase.tasks[categoryId] ?: emptyList())
+                if (cId == categoryId) cb(IosDatabase.tasks[categoryId] ?: emptyList())
             }
             IosDatabase.taskListeners.add(listener)
             val cancel: () -> Unit = {
@@ -159,42 +192,42 @@ actual fun rememberTasksRepository(): TasksRepository = remember {
             val all = IosDatabase.tasks.values.flatten()
             onUpdate(all)
         },
-        saveTask = { workspaceId, categoryId, task, onDone ->
+        saveTask = { workspaceId, projectId, categoryId, task, onDone ->
             val list = IosDatabase.tasks.getOrPut(categoryId) { mutableListOf() }
             list.removeAll { it.id == task.id }
             list.add(task)
             IosDatabase.taskListeners.forEach { it(workspaceId, categoryId) {} }
             onDone(true, null)
         },
-        deleteTask = { workspaceId, categoryId, taskId, onDone ->
+        deleteTask = { workspaceId, projectId, categoryId, taskId, onDone ->
             val list = IosDatabase.tasks[categoryId]
             list?.removeAll { it.id == taskId }
             IosDatabase.taskListeners.forEach { it(workspaceId, categoryId) {} }
             onDone(true, null)
         },
-        uploadEvidencePhoto = { _, _, _, _, _, _, _, onDone ->
+        uploadEvidencePhoto = { _, _, _, _, _, _, _, _, onDone ->
             onDone("https://picsum.photos/200/300", null)
         },
-        deleteEvidencePhoto = { _, _, _, _, onDone ->
+        deleteEvidencePhoto = { _, _, _, _, _, onDone ->
             onDone(true, null)
         },
-        observeProgressUpdates = { workspaceId, categoryId, taskId, taskStatus, onUpdate ->
+        observeProgressUpdates = { workspaceId, projectId, categoryId, taskId, taskStatus, onUpdate ->
             val list = IosDatabase.progressUpdates.getOrPut(taskId) { mutableListOf() }
             onUpdate(list)
             val cancel: () -> Unit = {}
             cancel
         },
-        addProgressUpdate = { workspaceId, categoryId, taskId, taskStatus, update, senderRole, onDone ->
+        addProgressUpdate = { workspaceId, projectId, categoryId, taskId, taskStatus, update, senderRole, onDone ->
             val list = IosDatabase.progressUpdates.getOrPut(taskId) { mutableListOf() }
             list.add(update)
             onDone(true, null)
         },
-        newMessageId = { _, _, _, _ -> "msg_${(100000..999999).random()}" },
-        clearTaskConversation = { workspaceId, categoryId, taskId, taskStatus, onDone ->
+        newMessageId = { _, _, _, _, _ -> "msg_${(100000..999999).random()}" },
+        clearTaskConversation = { workspaceId, projectId, categoryId, taskId, taskStatus, onDone ->
             IosDatabase.progressUpdates[taskId]?.clear()
             onDone(true, null)
         },
-        uploadProgressPhoto = { _, _, _, _, _, _, _, onDone ->
+        uploadProgressPhoto = { _, _, _, _, _, _, _, _, onDone ->
             onDone("https://picsum.photos/200/300", null)
         },
         unassignUserFromActiveTasks = { _, _, onDone ->
@@ -287,7 +320,7 @@ actual fun rememberUsersRepository(): UsersRepository = remember {
             }
             onDone(true, null)
         },
-        removeUserFromAllWorkspaces = { email, onDone ->
+        removeUserFromAllWorkspaces = { email, reason, onDone ->
             val index = IosDatabase.users.indexOfFirst { it.email.lowercase() == email.lowercase() }
             if (index != -1) {
                 IosDatabase.users[index] = IosDatabase.users[index].copy(
@@ -296,6 +329,9 @@ actual fun rememberUsersRepository(): UsersRepository = remember {
                 )
             }
             onDone(true, null)
+        },
+        getRemovalReason = { email, onResult ->
+            onResult(null)
         },
         bossExists = { onResult ->
             onResult(IosDatabase.users.any { it.role == "boss" })

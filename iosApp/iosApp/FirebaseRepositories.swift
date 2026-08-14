@@ -181,19 +181,67 @@ class FirebaseRepositories {
                     }
                 }
             },
-            removeUserFromAllWorkspaces: { [weak self] email, onDone in
+            removeUserFromAllWorkspaces: { [weak self] email, reason, onDone in
                 guard let self = self else { return }
-                let ref = self.db.collection(self.KULLANICILAR).document(email.lowercased())
-                ref.updateData([
-                    "workspaceId": "",
-                    "status": "",
-                    "workspaceIds": "",
-                    "approvedWorkspaceIds": ""
-                ]) { err in
+                let SILINEN_CALISANLAR = "SilinenCalisanlar"
+                
+                func deleteGlobalRecord() {
+                    self.db.collection(self.KULLANICILAR).document(email.lowercased()).delete { err in
+                        if let err = err {
+                            onDone(false, err.localizedDescription)
+                        } else {
+                            onDone(true, nil)
+                        }
+                    }
+                }
+                
+                let reasonRef = self.db.collection(SILINEN_CALISANLAR).document(email.lowercased())
+                let completion: (Error?) -> Void = { err in
                     if let err = err {
                         onDone(false, err.localizedDescription)
+                        return
+                    }
+                    
+                    // Her şantiyenin Kullanıcılar alt-koleksiyonundaki kaydı silinir
+                    self.db.collection(self.SANTIYELER).getDocuments { snap, err in
+                        guard let documents = snap?.documents, !documents.isEmpty else {
+                            deleteGlobalRecord()
+                            return
+                        }
+                        
+                        let group = DispatchGroup()
+                        for doc in documents {
+                            group.enter()
+                            self.db.collection(self.SANTIYELER).document(doc.documentID)
+                                .collection(self.KULLANICILAR).document(email.lowercased()).delete { _ in
+                                    group.leave()
+                                }
+                        }
+                        
+                        group.notify(queue: .main) {
+                            deleteGlobalRecord()
+                        }
+                    }
+                }
+                
+                if !reason.isEmpty {
+                    reasonRef.setData([
+                        "reason": reason,
+                        "email": email,
+                        "deletedAt": Int64(Date().timeIntervalSince1970 * 1000)
+                    ], completion: completion)
+                } else {
+                    reasonRef.delete(completion: completion)
+                }
+            },
+            getRemovalReason: { [weak self] email, onResult in
+                guard let self = self else { return }
+                let SILINEN_CALISANLAR = "SilinenCalisanlar"
+                self.db.collection(SILINEN_CALISANLAR).document(email.lowercased()).getDocument { doc, err in
+                    if let doc = doc, doc.exists {
+                        onResult(doc.data()?["reason"] as? String)
                     } else {
-                        onDone(true, nil)
+                        onResult(nil)
                     }
                 }
             },
@@ -222,16 +270,14 @@ class FirebaseRepositories {
                     name: name,
                     inviteCode: inviteCode,
                     creatorEmail: creatorEmail,
-                    createdAt: Int64(Date().timeIntervalSince1970 * 1000),
-                    isMigrating: false
+                    createdAt: Int64(Date().timeIntervalSince1970 * 1000)
                 )
                 let data: [String: Any] = [
                     "id": id,
                     "name": name,
                     "inviteCode": inviteCode,
                     "creatorEmail": creatorEmail,
-                    "createdAt": FieldValue.serverTimestamp(),
-                    "isMigrating": false
+                    "createdAt": FieldValue.serverTimestamp()
                 ]
                 self.db.collection(self.SANTIYELER).document(id).setData(data) { err in
                     if let err = err {
@@ -472,15 +518,138 @@ class FirebaseRepositories {
     // MARK: - Tasks Repository
     private func createTasksRepository() -> Shared.TasksRepository {
         return Shared.TasksRepository(
-            observeCategories: { [weak self] workspaceId, onUpdate in
+            observeProjects: { [weak self] workspaceId, onUpdate in
                 guard let self = self else { return { Shared.KotlinUnit() } }
-                let listener = self.db.collection(self.SANTIYELER).document(workspaceId).collection(self.GOREV_KATEGORILERI)
+                let listener = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI)
                     .addSnapshotListener { snapshot, error in
                         guard let documents = snapshot?.documents else {
                             onUpdate([])
                             return
                         }
-                        let categories = documents.compactMap { self.docToTaskCategory(doc: $0) }
+                        let projects = documents.compactMap { self.docToProject(doc: $0) }
+                            .sorted { $0.order < $1.order }
+                        onUpdate(projects)
+                    }
+                return {
+                    listener.remove()
+                    return Shared.KotlinUnit()
+                }
+            },
+            addProject: { [weak self] workspaceId, name, onDone in
+                guard let self = self else { return }
+                let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                let projId = cleanName.replacingOccurrences(of: "/", with: "-")
+                let data: [String: Any] = [
+                    "id": projId,
+                    "name": cleanName,
+                    "order": Int32(Date().timeIntervalSince1970),
+                    "createdAt": FieldValue.serverTimestamp()
+                ]
+                self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projId).setData(data) { err in
+                        if let err = err {
+                            onDone(false, err.localizedDescription)
+                        } else {
+                            onDone(true, nil)
+                        }
+                    }
+            },
+            deleteProject: { [weak self] workspaceId, projectId, onDone in
+                guard let self = self else { return }
+                
+                func deleteCategoryAndAllTasks(projectId: String, categoryId: String, completion: @escaping (Bool) -> Void) {
+                    let catRef = self.db.collection(self.SANTIYELER).document(workspaceId)
+                        .collection(self.GOREV_KATEGORILERI).document(projectId)
+                        .collection("Kategoriler").document(categoryId)
+                        
+                    catRef.collection(self.AKTIF_GOREVLER).getDocuments { activeSnap, _ in
+                        catRef.collection(self.TAMAMLANAN_GOREVLER).getDocuments { completedSnap, _ in
+                            let allTasks = (activeSnap?.documents ?? []) + (completedSnap?.documents ?? [])
+                            let group = DispatchGroup()
+                            
+                            for taskDoc in allTasks {
+                                group.enter()
+                                taskDoc.reference.collection(self.MESAJLAR).getDocuments { msgSnap, _ in
+                                    let msgGroup = DispatchGroup()
+                                    for msgDoc in msgSnap?.documents ?? [] {
+                                        msgGroup.enter()
+                                        msgDoc.reference.delete { _ in msgGroup.leave() }
+                                    }
+                                    msgGroup.notify(queue: .main) {
+                                        taskDoc.reference.delete { _ in group.leave() }
+                                    }
+                                }
+                            }
+                            
+                            group.notify(queue: .main) {
+                                catRef.delete { err in
+                                    completion(err == nil)
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                let projRef = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId)
+                    
+                projRef.collection("Kategoriler").getDocuments { catsSnap, err in
+                    guard let documents = catsSnap?.documents, !documents.isEmpty else {
+                        projRef.delete { err in
+                            if let err = err {
+                                onDone(false, err.localizedDescription)
+                            } else {
+                                onDone(true, nil)
+                            }
+                        }
+                        return
+                    }
+                    
+                    let group = DispatchGroup()
+                    var success = true
+                    for doc in documents {
+                        group.enter()
+                        deleteCategoryAndAllTasks(projectId: projectId, categoryId: doc.documentID) { ok in
+                            if !ok { success = false }
+                            group.leave()
+                        }
+                    }
+                    
+                    group.notify(queue: .main) {
+                        projRef.delete { err in
+                            if let err = err {
+                                onDone(false, err.localizedDescription)
+                            } else {
+                                onDone(KotlinBoolean(value: success), success ? nil : "Bazı kategoriler silinemedi")
+                            }
+                        }
+                    }
+                }
+            },
+            renameProject: { [weak self] workspaceId, projectId, newName, onDone in
+                guard let self = self else { return }
+                self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId)
+                    .updateData(["name": newName.trimmingCharacters(in: .whitespacesAndNewlines)]) { err in
+                        if let err = err {
+                            onDone(false, err.localizedDescription)
+                        } else {
+                            onDone(true, nil)
+                        }
+                    }
+            },
+            observeCategories: { [weak self] workspaceId, projectId, onUpdate in
+                guard let self = self else { return { Shared.KotlinUnit() } }
+                let listener = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId).collection("Kategoriler")
+                    .addSnapshotListener { snapshot, error in
+                        guard let documents = snapshot?.documents else {
+                            onUpdate([])
+                            return
+                        }
+                        let categories = documents.compactMap { self.docToTaskCategory(doc: $0, projectId: projectId) }
+                            .sorted { $0.order < $1.order }
                         onUpdate(categories)
                     }
                 return {
@@ -488,7 +657,7 @@ class FirebaseRepositories {
                     return Shared.KotlinUnit()
                 }
             },
-            addCategory: { [weak self] workspaceId, name, onDone in
+            addCategory: { [weak self] workspaceId, projectId, name, onDone in
                 guard let self = self else { return }
                 let id = "cat_\(Int.random(in: 100000...999999))"
                 let data: [String: Any] = [
@@ -497,27 +666,58 @@ class FirebaseRepositories {
                     "order": 0,
                     "createdAt": FieldValue.serverTimestamp()
                 ]
-                self.db.collection(self.SANTIYELER).document(workspaceId).collection(self.GOREV_KATEGORILERI).document(id).setData(data) { err in
-                    if let err = err {
-                        onDone(false, err.localizedDescription)
-                    } else {
-                        onDone(true, nil)
+                self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId)
+                    .collection("Kategoriler").document(id).setData(data) { err in
+                        if let err = err {
+                            onDone(false, err.localizedDescription)
+                        } else {
+                            onDone(true, nil)
+                        }
+                    }
+            },
+            deleteCategory: { [weak self] workspaceId, projectId, categoryId, onDone in
+                guard let self = self else { return }
+                let catRef = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId)
+                    .collection("Kategoriler").document(categoryId)
+                
+                catRef.collection(self.AKTIF_GOREVLER).getDocuments { activeSnap, _ in
+                    catRef.collection(self.TAMAMLANAN_GOREVLER).getDocuments { completedSnap, _ in
+                        let allTasks = (activeSnap?.documents ?? []) + (completedSnap?.documents ?? [])
+                        let group = DispatchGroup()
+                        
+                        for taskDoc in allTasks {
+                            group.enter()
+                            taskDoc.reference.collection(self.MESAJLAR).getDocuments { msgSnap, _ in
+                                let msgGroup = DispatchGroup()
+                                for msgDoc in msgSnap?.documents ?? [] {
+                                    msgGroup.enter()
+                                    msgDoc.reference.delete { _ in msgGroup.leave() }
+                                }
+                                msgGroup.notify(queue: .main) {
+                                    taskDoc.reference.delete { _ in group.leave() }
+                                }
+                            }
+                        }
+                        
+                        group.notify(queue: .main) {
+                            catRef.delete { err in
+                                if let err = err {
+                                    onDone(false, err.localizedDescription)
+                                } else {
+                                    onDone(true, nil)
+                                }
+                            }
+                        }
                     }
                 }
             },
-            deleteCategory: { [weak self] workspaceId, categoryId, onDone in
+            renameCategory: { [weak self] workspaceId, projectId, categoryId, newName, onDone in
                 guard let self = self else { return }
-                self.db.collection(self.SANTIYELER).document(workspaceId).collection(self.GOREV_KATEGORILERI).document(categoryId).delete { err in
-                    if let err = err {
-                        onDone(false, err.localizedDescription)
-                    } else {
-                        onDone(true, nil)
-                    }
-                }
-            },
-            renameCategory: { [weak self] workspaceId, categoryId, newName, onDone in
-                guard let self = self else { return }
-                self.db.collection(self.SANTIYELER).document(workspaceId).collection(self.GOREV_KATEGORILERI).document(categoryId)
+                self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId)
+                    .collection("Kategoriler").document(categoryId)
                     .updateData(["name": newName]) { err in
                         if let err = err {
                             onDone(false, err.localizedDescription)
@@ -526,12 +726,12 @@ class FirebaseRepositories {
                         }
                     }
             },
-            observeTasks: { [weak self] workspaceId, categoryId, onUpdate in
+            observeTasks: { [weak self] workspaceId, projectId, categoryId, onUpdate in
                 guard let self = self else { return { Shared.KotlinUnit() } }
                 let activeRef = self.db.collection(self.SANTIYELER).document(workspaceId)
-                    .collection(self.GOREV_KATEGORILERI).document(categoryId).collection(self.AKTIF_GOREVLER)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId).collection("Kategoriler").document(categoryId).collection(self.AKTIF_GOREVLER)
                 let completedRef = self.db.collection(self.SANTIYELER).document(workspaceId)
-                    .collection(self.GOREV_KATEGORILERI).document(categoryId).collection(self.TAMAMLANAN_GOREVLER)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId).collection("Kategoriler").document(categoryId).collection(self.TAMAMLANAN_GOREVLER)
                 
                 var activeList: [Shared.Task] = []
                 var completedList: [Shared.Task] = []
@@ -554,54 +754,154 @@ class FirebaseRepositories {
                     return Shared.KotlinUnit()
                 }
             },
-            observeAllTasks: { workspaceId, onUpdate in
-                onUpdate([])
-            },
-            saveTask: { [weak self] workspaceId, categoryId, task, onDone in
+            observeAllTasks: { [weak self] workspaceId, onUpdate in
                 guard let self = self else { return }
-                let data = self.taskToData(task)
-                let coll = task.status == "completed" ? self.TAMAMLANAN_GOREVLER : self.AKTIF_GOREVLER
                 
-                self.db.collection(self.SANTIYELER).document(workspaceId)
-                    .collection(self.GOREV_KATEGORILERI).document(categoryId)
-                    .collection(coll).document(task.id).setData(data) { err in
-                        if let err = err {
-                            onDone(false, err.localizedDescription)
-                        } else {
-                            onDone(true, nil)
+                var projectListeners: [String: ListenerRegistration] = [:]
+                var categoryListeners: [String: ListenerRegistration] = [:]
+                var taskListeners: [String: ListenerRegistration] = [:]
+                
+                var tasksMap: [String: [Shared.Task]] = [:]
+                
+                func triggerUpdate() {
+                    let allTasks = tasksMap.values.flatMap { $0 }.sorted { $0.createdAt > $1.createdAt }
+                    onUpdate(allTasks)
+                }
+                
+                let projectsListener = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).addSnapshotListener { snapshot, error in
+                        guard let docs = snapshot?.documents else { return }
+                        let currentProjectIds = Set(docs.map { $0.documentID })
+                        
+                        for projId in projectListeners.keys {
+                            if !currentProjectIds.contains(projId) {
+                                projectListeners.removeValue(forKey: projId)?.remove()
+                                for catKey in categoryListeners.keys where catKey.hasPrefix("\(projId)/") {
+                                    categoryListeners.removeValue(forKey: catKey)?.remove()
+                                }
+                                for taskKey in taskListeners.keys where taskKey.hasPrefix("\(projId)/") {
+                                    taskListeners.removeValue(forKey: taskKey)?.remove()
+                                    tasksMap.removeValue(forKey: taskKey)
+                                }
+                            }
                         }
+                        
+                        for doc in docs {
+                            let projId = doc.documentID
+                            if projectListeners[projId] == nil {
+                                let projRef = self.db.collection(self.SANTIYELER).document(workspaceId)
+                                    .collection(self.GOREV_KATEGORILERI).document(projId)
+                                    
+                                let pListener = projRef.collection("Kategoriler").addSnapshotListener { catSnap, _ in
+                                    guard let catDocs = catSnap?.documents else { return }
+                                    let currentCatIds = Set(catDocs.map { $0.documentID })
+                                    
+                                    let catPrefix = "\(projId)/"
+                                    for catKey in categoryListeners.keys where catKey.hasPrefix(catPrefix) {
+                                        let catId = String(catKey.dropFirst(catPrefix.count))
+                                        if !currentCatIds.contains(catId) {
+                                            categoryListeners.removeValue(forKey: catKey)?.remove()
+                                            
+                                            let activeKey = "\(projId)/\(catId)/aktif"
+                                            let compKey = "\(projId)/\(catId)/completed"
+                                            taskListeners.removeValue(forKey: activeKey)?.remove()
+                                            taskListeners.removeValue(forKey: compKey)?.remove()
+                                            tasksMap.removeValue(forKey: activeKey)
+                                            tasksMap.removeValue(forKey: compKey)
+                                        }
+                                    }
+                                    
+                                    for catDoc in catDocs {
+                                        let catId = catDoc.documentID
+                                        
+                                        let activeKey = "\(projId)/\(catId)/aktif"
+                                        let compKey = "\(projId)/\(catId)/completed"
+                                        
+                                        let catRef = projRef.collection("Kategoriler").document(catId)
+                                        
+                                        if taskListeners[activeKey] == nil {
+                                            taskListeners[activeKey] = catRef.collection(self.AKTIF_GOREVLER).addSnapshotListener { taskSnap, _ in
+                                                tasksMap[activeKey] = (taskSnap?.documents ?? []).compactMap { self.docToTask(doc: $0) }
+                                                triggerUpdate()
+                                            }
+                                        }
+                                        if taskListeners[compKey] == nil {
+                                            taskListeners[compKey] = catRef.collection(self.TAMAMLANAN_GOREVLER).addSnapshotListener { taskSnap, _ in
+                                                tasksMap[compKey] = (taskSnap?.documents ?? []).compactMap { self.docToTask(doc: $0) }
+                                                triggerUpdate()
+                                            }
+                                        }
+                                    }
+                                }
+                                projectListeners[projId] = pListener
+                            }
+                        }
+                        triggerUpdate()
                     }
             },
-            deleteTask: { [weak self] workspaceId, categoryId, taskId, onDone in
+            saveTask: { [weak self] workspaceId, projectId, categoryId, task, onDone in
                 guard let self = self else { return }
-                let batch = self.db.batch()
-                let activeRef = self.db.collection(self.SANTIYELER).document(workspaceId)
-                    .collection(self.GOREV_KATEGORILERI).document(categoryId).collection(self.AKTIF_GOREVLER).document(taskId)
-                let completedRef = self.db.collection(self.SANTIYELER).document(workspaceId)
-                    .collection(self.GOREV_KATEGORILERI).document(categoryId).collection(self.TAMAMLANAN_GOREVLER).document(taskId)
                 
-                batch.deleteDocument(activeRef)
-                batch.deleteDocument(completedRef)
+                let docId = task.id.isEmpty ? (task.title.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-").isEmpty ? "gorev_\(Int64(Date().timeIntervalSince1970 * 1000))" : task.title.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")) : task.id
+                
+                var data = self.taskToData(task)
+                data["id"] = docId
+                data["projectId"] = projectId
+                data["categoryId"] = categoryId
+                
+                let targetColl = task.status == "completed" ? self.TAMAMLANAN_GOREVLER : self.AKTIF_GOREVLER
+                let sourceColl = task.status == "completed" ? self.AKTIF_GOREVLER : self.TAMAMLANAN_GOREVLER
+                
+                let refCat = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId)
+                    .collection("Kategoriler").document(categoryId)
+                
+                let batch = self.db.batch()
+                batch.setData(data, forDocument: refCat.collection(targetColl).document(docId))
+                batch.deleteDocument(refCat.collection(sourceColl).document(docId))
                 
                 batch.commit { err in
                     if let err = err {
                         onDone(false, err.localizedDescription)
                     } else {
+                        self.migrateTaskMessages(refCat: refCat, sourceColl: sourceColl, targetColl: targetColl, taskId: docId)
                         onDone(true, nil)
                     }
                 }
             },
-            uploadEvidencePhoto: { _, _, _, _, _, _, _, onDone in
+            deleteTask: { [weak self] workspaceId, projectId, categoryId, taskId, onDone in
+                guard let self = self else { return }
+                
+                let refCat = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId)
+                    .collection("Kategoriler").document(categoryId)
+                
+                let batch = self.db.batch()
+                batch.deleteDocument(refCat.collection(self.AKTIF_GOREVLER).document(taskId))
+                batch.deleteDocument(refCat.collection(self.TAMAMLANAN_GOREVLER).document(taskId))
+                
+                batch.commit { err in
+                    if let err = err {
+                        onDone(false, err.localizedDescription)
+                    } else {
+                        self.deleteTaskMessages(refCat: refCat, coll: self.AKTIF_GOREVLER, taskId: taskId)
+                        self.deleteTaskMessages(refCat: refCat, coll: self.TAMAMLANAN_GOREVLER, taskId: taskId)
+                        onDone(true, nil)
+                    }
+                }
+            },
+            uploadEvidencePhoto: { _, _, _, _, _, _, _, _, onDone in
                 onDone("https://picsum.photos/200/300", nil)
             },
-            deleteEvidencePhoto: { _, _, _, _, onDone in
+            deleteEvidencePhoto: { _, _, _, _, _, onDone in
                 onDone(true, nil)
             },
-            observeProgressUpdates: { [weak self] workspaceId, categoryId, taskId, taskStatus, onUpdate in
+            observeProgressUpdates: { [weak self] workspaceId, projectId, categoryId, taskId, taskStatus, onUpdate in
                 guard let self = self else { return { Shared.KotlinUnit() } }
                 let coll = taskStatus == "completed" ? self.TAMAMLANAN_GOREVLER : self.AKTIF_GOREVLER
                 let listener = self.db.collection(self.SANTIYELER).document(workspaceId)
-                    .collection(self.GOREV_KATEGORILERI).document(categoryId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId)
+                    .collection("Kategoriler").document(categoryId)
                     .collection(coll).document(taskId).collection(self.MESAJLAR)
                     .addSnapshotListener { snapshot, error in
                         guard let documents = snapshot?.documents else {
@@ -615,7 +915,7 @@ class FirebaseRepositories {
                     return Shared.KotlinUnit()
                 }
             },
-            addProgressUpdate: { [weak self] workspaceId, categoryId, taskId, taskStatus, update, senderRole, onDone in
+            addProgressUpdate: { [weak self] workspaceId, projectId, categoryId, taskId, taskStatus, update, senderRole, onDone in
                 guard let self = self else { return }
                 let coll = taskStatus == "completed" ? self.TAMAMLANAN_GOREVLER : self.AKTIF_GOREVLER
                 let data: [String: Any] = [
@@ -628,25 +928,57 @@ class FirebaseRepositories {
                     "stamp": update.stamp
                 ]
                 
-                let msgRef = self.db.collection(self.SANTIYELER).document(workspaceId)
-                    .collection(self.GOREV_KATEGORILERI).document(categoryId)
-                    .collection(coll).document(taskId).collection(self.MESAJLAR).document(update.id)
+                let refCat = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId)
+                    .collection("Kategoriler").document(categoryId)
+                
+                let msgRef = refCat.collection(coll).document(taskId).collection(self.MESAJLAR).document(update.id)
                 
                 msgRef.setData(data) { err in
                     if let err = err {
                         onDone(false, err.localizedDescription)
                     } else {
+                        // Update last message fields on the task document
+                        refCat.collection(coll).document(taskId).updateData([
+                            "lastMessageAt": update.timestamp,
+                            "lastMessageByEmail": update.authorEmail,
+                            "lastMessageByName": update.authorName,
+                            "lastMessageByRole": senderRole
+                        ])
                         onDone(true, nil)
                     }
                 }
             },
-            newMessageId: { _, _, _, _ in
+            newMessageId: { _, _, _, _, _ in
                 return "msg_\(Int.random(in: 100000...999999))"
             },
-            clearTaskConversation: { [weak self] workspaceId, categoryId, taskId, taskStatus, onDone in
-                onDone(true, nil)
+            clearTaskConversation: { [weak self] workspaceId, projectId, categoryId, taskId, taskStatus, onDone in
+                guard let self = self else { return }
+                let coll = taskStatus == "completed" ? self.TAMAMLANAN_GOREVLER : self.AKTIF_GOREVLER
+                let msgsRef = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection(self.GOREV_KATEGORILERI).document(projectId)
+                    .collection("Kategoriler").document(categoryId)
+                    .collection(coll).document(taskId).collection(self.MESAJLAR)
+                
+                msgsRef.getDocuments { snap, err in
+                    guard let docs = snap?.documents, !docs.isEmpty else {
+                        onDone(true, nil)
+                        return
+                    }
+                    let batch = self.db.batch()
+                    for doc in docs {
+                        batch.deleteDocument(doc.reference)
+                    }
+                    batch.commit { err in
+                        if let err = err {
+                            onDone(false, err.localizedDescription)
+                        } else {
+                            onDone(true, nil)
+                        }
+                    }
+                }
             },
-            uploadProgressPhoto: { _, _, _, _, _, _, _, onDone in
+            uploadProgressPhoto: { _, _, _, _, _, _, _, _, onDone in
                 onDone("https://picsum.photos/200/300", nil)
             },
             unassignUserFromActiveTasks: { _, _, onDone in
@@ -744,7 +1076,6 @@ class FirebaseRepositories {
         let name = data["name"] as? String ?? ""
         let inviteCode = data["inviteCode"] as? String ?? ""
         let creatorEmail = data["creatorEmail"] as? String ?? ""
-        let isMigrating = data["isMigrating"] as? Bool ?? false
         
         let ts = data["createdAt"] as? Timestamp
         let createdAt = Int64((ts?.dateValue().timeIntervalSince1970 ?? 0.0) * 1000)
@@ -754,8 +1085,7 @@ class FirebaseRepositories {
             name: name,
             inviteCode: inviteCode,
             creatorEmail: creatorEmail,
-            createdAt: createdAt,
-            isMigrating: isMigrating
+            createdAt: createdAt
         )
     }
     
@@ -832,7 +1162,44 @@ class FirebaseRepositories {
         )
     }
 
-    private func docToTaskCategory(doc: DocumentSnapshot) -> Shared.TaskCategory? {
+    private func docToProject(doc: DocumentSnapshot) -> Shared.Project? {
+        guard doc.exists, let data = doc.data() else { return nil }
+        let id = data["id"] as? String ?? doc.documentID
+        let name = data["name"] as? String ?? ""
+        let order = data["order"] as? Int32 ?? 0
+        let ts = data["createdAt"] as? Timestamp
+        let createdAt = Int64((ts?.dateValue().timeIntervalSince1970 ?? 0.0) * 1000)
+        return Shared.Project(id: id, name: name, order: order, createdAt: createdAt)
+    }
+
+    private func migrateTaskMessages(refCat: DocumentReference, sourceColl: String, targetColl: String, taskId: String) {
+        if sourceColl == targetColl { return }
+        let sourceMsgs = refCat.collection(sourceColl).document(taskId).collection(self.MESAJLAR)
+        let targetTaskDoc = refCat.collection(targetColl).document(taskId)
+        sourceMsgs.getDocuments { snap, _ in
+            guard let docs = snap?.documents, !docs.isEmpty else { return }
+            let batch = self.db.batch()
+            for doc in docs {
+                batch.setData(doc.data(), forDocument: targetTaskDoc.collection(self.MESAJLAR).document(doc.documentID))
+                batch.deleteDocument(doc.reference)
+            }
+            batch.commit()
+        }
+    }
+
+    private func deleteTaskMessages(refCat: DocumentReference, coll: String, taskId: String) {
+        let msgsRef = refCat.collection(coll).document(taskId).collection(self.MESAJLAR)
+        msgsRef.getDocuments { snap, _ in
+            guard let docs = snap?.documents, !docs.isEmpty else { return }
+            let batch = self.db.batch()
+            for doc in docs {
+                batch.deleteDocument(doc.reference)
+            }
+            batch.commit()
+        }
+    }
+
+    private func docToTaskCategory(doc: DocumentSnapshot, projectId: String) -> Shared.TaskCategory? {
         guard doc.exists, let data = doc.data() else { return nil }
         let id = data["id"] as? String ?? doc.documentID
         let name = data["name"] as? String ?? ""
@@ -843,6 +1210,7 @@ class FirebaseRepositories {
         
         return Shared.ModelHelpers_iosKt.createTaskCategoryIos(
             id: id,
+            projectId: projectId,
             name: name,
             order: order,
             createdAt: createdAt
@@ -853,6 +1221,7 @@ class FirebaseRepositories {
         guard doc.exists, let data = doc.data() else { return nil }
         let id = data["id"] as? String ?? doc.documentID
         let title = data["title"] as? String ?? ""
+        let projectId = data["projectId"] as? String ?? ""
         let categoryId = data["categoryId"] as? String ?? ""
         let category = data["category"] as? String ?? ""
         let description = data["description"] as? String ?? ""
@@ -913,6 +1282,7 @@ class FirebaseRepositories {
         return Shared.ModelHelpers_iosKt.createTaskIos(
             id: id,
             title: title,
+            projectId: projectId,
             categoryId: categoryId,
             category: category,
             description: description,
@@ -974,6 +1344,7 @@ class FirebaseRepositories {
         return [
             "id": task.id,
             "title": task.title,
+            "projectId": task.projectId,
             "categoryId": task.categoryId,
             "category": task.category,
             "description": task.description,
