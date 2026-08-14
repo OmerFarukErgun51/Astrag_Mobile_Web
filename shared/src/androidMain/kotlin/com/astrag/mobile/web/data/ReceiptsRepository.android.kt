@@ -37,6 +37,21 @@ private val RECEIPT_CATEGORIES = listOf("fuel", "meal", "transport", "material")
 private fun categoryFolder(category: String): String =
     category.ifBlank { "diger" }
 
+/** Son 24 ay + gelecek 2 ay (cihaz saati/saat dilimi kaymalarına karşı pay) için ay klasör
+ *  adları — ay klasörleri dinamik olduğundan (Ay_Yıl) tek sorguda toplanamaz, taranacak
+ *  adayları üretir. */
+private fun candidateMonthFolders(): List<String> {
+    val cal = java.util.Calendar.getInstance()
+    cal.add(java.util.Calendar.MONTH, 2)
+    return (0 until 27).map {
+        val y = cal.get(java.util.Calendar.YEAR)
+        val m = cal.get(java.util.Calendar.MONTH) + 1
+        val folder = receiptMonthFolder(y, m)
+        cal.add(java.util.Calendar.MONTH, -1)
+        folder
+    }
+}
+
 /** Fişin Storage yolu: Şantiyeler/<workspaceId>/Fişler/<kategori>/<Ay_Yıl>/<id>.jpg */
 private fun receiptStoragePath(workspaceId: String, category: String, monthFolder: String, id: String): String =
     "$SANTIYELER/$workspaceId/$FISLER/${categoryFolder(category)}/$monthFolder/$id.jpg"
@@ -356,6 +371,83 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                                 .addOnSuccessListener { snap ->
                                     snap.documents.mapNotNull { parseReceipt(it) }.let { acc[wsId]?.addAll(it) }
                                     done()
+                                }
+                                .addOnFailureListener { done() }
+                        }
+                    }
+                }
+            },
+
+            fetchAllReceiptsAllTime = { workspaceId, onResult ->
+                val months = candidateMonthFolders()
+                val acc = mutableListOf<Receipt>()
+                var pending = months.size * RECEIPT_CATEGORIES.size
+                if (pending == 0) {
+                    onResult(emptyList())
+                } else {
+                    val done = { pending -= 1; if (pending == 0) onResult(acc.toList()) }
+                    months.forEach { monthFolder ->
+                        RECEIPT_CATEGORIES.forEach { cat ->
+                            db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
+                                .document(cat).collection(monthFolder).get()
+                                .addOnSuccessListener { snap ->
+                                    acc.addAll(snap.documents.mapNotNull { parseReceipt(it) })
+                                    done()
+                                }
+                                .addOnFailureListener { done() }
+                        }
+                    }
+                }
+            },
+
+            repairAllPendingReceiptMirrors = { workspaceId, onDone ->
+                val months = candidateMonthFolders()
+                var repaired = 0
+                var pending = months.size * RECEIPT_CATEGORIES.size
+                if (pending == 0) {
+                    onDone(0)
+                } else {
+                    val done = { pending -= 1; if (pending == 0) onDone(repaired) }
+                    months.forEach { monthFolder ->
+                        RECEIPT_CATEGORIES.forEach { cat ->
+                            db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
+                                .document(cat).collection(monthFolder).get()
+                                .addOnSuccessListener { snap ->
+                                    val unpaid = snap.documents.mapNotNull { parseReceipt(it) }.filter { !it.paid }
+                                    if (unpaid.isEmpty()) {
+                                        done()
+                                    } else {
+                                        var innerPending = unpaid.size
+                                        unpaid.forEach { r ->
+                                            val mirrorRef = db.collection(SANTIYELER).document(workspaceId)
+                                                .collection(BEKLEYEN_FISLER).document(r.id)
+                                            mirrorRef.get().addOnSuccessListener { mirrorSnap ->
+                                                if (!mirrorSnap.exists()) {
+                                                    repaired += 1
+                                                    mirrorRef.set(
+                                                        hashMapOf(
+                                                            "id" to r.id,
+                                                            "category" to r.category,
+                                                            "date" to r.date,
+                                                            "amount" to r.amount,
+                                                            "uploadedBy" to r.uploadedBy,
+                                                            "uploaderEmail" to r.uploaderEmail,
+                                                            "uploaderRole" to r.uploaderRole,
+                                                            "vendor" to r.vendor,
+                                                            "photoPath" to r.photoPath,
+                                                            "paid" to false,
+                                                            "createdAt" to r.createdAt
+                                                        )
+                                                    )
+                                                }
+                                                innerPending -= 1
+                                                if (innerPending == 0) done()
+                                            }.addOnFailureListener {
+                                                innerPending -= 1
+                                                if (innerPending == 0) done()
+                                            }
+                                        }
+                                    }
                                 }
                                 .addOnFailureListener { done() }
                         }

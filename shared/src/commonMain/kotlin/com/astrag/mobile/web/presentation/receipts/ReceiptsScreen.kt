@@ -38,7 +38,10 @@ fun ReceiptsScreen(
     year: Int = 0,
     month: Int = 0,
     onMonthChange: (Int, Int) -> Unit = { _, _ -> },
-    receiptErrors: Map<String, String> = emptyMap()
+    receiptErrors: Map<String, String> = emptyMap(),
+    // "Genel" dışa aktarma yalnız o an yüklü (tek ay) fişlerle sınırlı kalmasın diye — tüm
+    // ayları tek seferlik tarayıp getirir (bkz. ReceiptsRepository.fetchAllReceiptsAllTime).
+    onFetchAllReceipts: (onResult: (List<Receipt>) -> Unit) -> Unit = { it(emptyList()) }
 ) {
     val viewModel = rememberReceiptsViewModel(user, receipts)
     val state by viewModel.uiState.collectAsState()
@@ -255,12 +258,32 @@ fun ReceiptsScreen(
     }
 
     // 5b. AÇ (görüntüle, klon yok) / İNDİR (klonlu)
+    // "Genel" seçiliyse yalnız o an yüklü ay değil, TÜM aylar taranıp getirilir (bkz.
+    // onFetchAllReceipts) — aksi halde "Genel" adı yanıltıcı olurdu (yalnız görüntülenen ayı verir).
     state.exportFormat?.let { fmt ->
         ReceiptExportActionDialog(
             format = fmt,
             lang = lang,
-            onOpen = { exporter.open(exportData, exportLbl, fmt); viewModel.setExportFormat(null) },
-            onDownload = { exporter.download(exportData, exportLbl, fmt); viewModel.setExportFormat(null) },
+            onOpen = {
+                viewModel.setExportFormat(null)
+                if (state.exportGeneral) {
+                    onFetchAllReceipts { all ->
+                        exporter.open(all.filter { !it.paid }.sortedBy { it.id }, exportLbl, fmt)
+                    }
+                } else {
+                    exporter.open(exportData, exportLbl, fmt)
+                }
+            },
+            onDownload = {
+                viewModel.setExportFormat(null)
+                if (state.exportGeneral) {
+                    onFetchAllReceipts { all ->
+                        exporter.download(all.filter { !it.paid }.sortedBy { it.id }, exportLbl, fmt)
+                    }
+                } else {
+                    exporter.download(exportData, exportLbl, fmt)
+                }
+            },
             onDismiss = { viewModel.setExportFormat(null) }
         )
     }

@@ -104,6 +104,12 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository = remember {
         fetchReceiptsForWorkspacesMonth = { workspaceIds, monthFolder, onResult ->
             onResult(workspaceIds.associateWith { IosDatabase.receipts })
         },
+        fetchAllReceiptsAllTime = { workspaceId, onResult ->
+            onResult(IosDatabase.receipts)
+        },
+        repairAllPendingReceiptMirrors = { workspaceId, onDone ->
+            onDone(0)
+        },
         receiptErrors = emptyMap()
     )
 }

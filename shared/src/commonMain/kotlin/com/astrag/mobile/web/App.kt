@@ -157,6 +157,18 @@ fun App() {
         }
     }
 
+    // Onay bekleyen fiş aynasının (BekleyenFisler) tüm geçmiş aylardaki eksik kayıtlarını
+    // tek seferlik onarır — yalnız ödeme/onay işini takip eden roller için (her kullanıcıda
+    // tetiklemeye gerek yok), her workspaceId için bir kez.
+    LaunchedEffect(currentUser?.workspaceId, currentUser?.workspaceStatus, currentUser?.role) {
+        val wsId = currentUser?.workspaceId ?: ""
+        val approved = currentUser?.workspaceStatus == "approved"
+        val role = currentUser?.role
+        if (wsId.isNotBlank() && approved && (role == "manager" || role == "hr" || role == "engineer")) {
+            receiptsRepo.repairAllPendingReceiptMirrors(wsId) { _ -> }
+        }
+    }
+
     // Aktif şantiye + seçili ay değişince fişleri dinle (yalnız ONAYLI kullanıcı).
     LaunchedEffect(currentUser?.workspaceId, currentUser?.workspaceStatus, selReceiptMonthFolder, refreshTrigger) {
         val wsId = currentUser?.workspaceId ?: ""
@@ -834,6 +846,9 @@ fun App() {
                         receipts = receipts.filterNot { it.id in ids }
                         receiptsRepo.deleteReceiptsBulk(currentUser?.workspaceId ?: "", toDelete) { _, _ -> }
                         logActivity("receipt", "${currentUser!!.name} ${toDelete.size} fişi toplu sildi", currentUser!!.email)
+                    },
+                    onFetchAllReceipts = { onResult ->
+                        receiptsRepo.fetchAllReceiptsAllTime(currentUser?.workspaceId ?: "", onResult)
                     },
                     onAddUserToWorkspace = { person, workspaceId, role, note ->
                         usersRepo.updateUserWorkspace(person.email, workspaceId, "approved") { ok, _ ->

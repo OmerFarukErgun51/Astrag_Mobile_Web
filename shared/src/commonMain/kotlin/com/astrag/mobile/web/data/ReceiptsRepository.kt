@@ -18,6 +18,15 @@ class ReceiptsRepository(
     // Müdür panosu: BİRDEN ÇOK şantiyenin, bir ayın fişlerini toplar (tek seferlik).
     // Sonuç: şantiyeId → o şantiyenin fişleri.
     val fetchReceiptsForWorkspacesMonth: (workspaceIds: List<String>, monthFolder: String, onResult: (Map<String, List<Receipt>>) -> Unit) -> Unit,
+    // Fişler ay ay AYRI alt-koleksiyonlarda tutulduğundan (Ay_Yıl), "tüm zamanların tüm fişleri"
+    // tek bir sorguyla alınamaz — bu, makul bir geçmiş aralığındaki (son ~24 ay) her ay×kategori
+    // kombinasyonunu tek seferlik tarayıp birleştirir. Genel (tüm zamanlar) dışa aktarma ve
+    // "Bekleyen Fişler" aynasının eksiksiz onarımı için kullanılır.
+    val fetchAllReceiptsAllTime: (workspaceId: String, onResult: (List<Receipt>) -> Unit) -> Unit,
+    // Aynı ay aralığını tarayıp, ödenmemiş ama "Bekleyen Fişler" aynası eksik olan her kayıt için
+    // aynayı geriye dönük tamamlar (bkz. observeReceiptsForMonth'taki tekil-ay kendiliğinden onarım
+    // ile aynı mantık — burada TÜM aylar için tek seferlik çalışır). onDone: kaç kayıt onarıldı.
+    val repairAllPendingReceiptMirrors: (workspaceId: String, onDone: (Int) -> Unit) -> Unit,
 
     // Kayıt anında bir yazma BAŞARISIZ olursa buraya (fiş id -> hata mesajı) yazılır; başarılı
     // bir sonraki yazımda temizlenir. Firestore'a YAZILMAZ (ADIM 29).

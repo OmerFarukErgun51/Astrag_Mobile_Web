@@ -75,6 +75,7 @@ fun MainLayout(
     onDeleteReceipt: (Receipt) -> Unit,
     onPayReceipt: (Receipt) -> Unit,
     onBulkDeleteReceipts: (List<Receipt>) -> Unit,
+    onFetchAllReceipts: (onResult: (List<Receipt>) -> Unit) -> Unit,
     onAddUserToWorkspace: (User, String, String, String) -> Unit,
     onRemoveUserFromWorkspace: (User, String, String) -> Unit,
     onRemoveUserFromAllWorkspaces: (User, String) -> Unit,
@@ -442,7 +443,8 @@ fun MainLayout(
                                         year = expenseYear,
                                         month = expenseMonth,
                                         onMonthChange = onExpenseMonthChange,
-                                        receiptErrors = receiptErrors
+                                        receiptErrors = receiptErrors,
+                                        onFetchAllReceipts = onFetchAllReceipts
                                     )
                                     ScreenTab.WORKSPACES -> WorkspacesScreen(
                                         user = currentUser,
