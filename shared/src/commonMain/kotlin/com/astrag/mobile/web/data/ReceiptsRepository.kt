@@ -4,6 +4,11 @@ import androidx.compose.runtime.Composable
 import com.astrag.mobile.web.domain.model.Receipt
 
 class ReceiptsRepository(
+    // Sıralı, hiç çakışmayan, hiç tekrar KULLANILMAYAN bir fiş kimliği üretir (ör. "FIS-00042")
+    // — atomik bir Firestore transaction'ıyla artan bir sayaçtan gelir; ay/kategoriden ve o an
+    // istemcide yüklü olan listeden tamamen bağımsızdır. Ağ yoksa (transaction çalışamazsa)
+    // zaman damgalı benzersiz bir yedek kimliğe düşer — çevrimdışı fiş eklemeyi bozmaz.
+    val getNextReceiptId: (workspaceId: String, onResult: (String) -> Unit) -> Unit,
     val saveReceipt: (workspaceId: String, workspaceName: String, receipt: Receipt, onDone: (Boolean, String?) -> Unit) -> Unit,
     val observeReceiptsForMonth: (workspaceId: String, monthFolder: String, onReceipts: (List<Receipt>) -> Unit) -> Unit,
     val deleteReceipt: (workspaceId: String, id: String, category: String, monthFolder: String, deleteStorage: Boolean, onDone: (Boolean, String?) -> Unit) -> Unit,

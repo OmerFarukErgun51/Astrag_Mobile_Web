@@ -3,7 +3,6 @@ package com.astrag.mobile.web
 import com.astrag.mobile.web.presentation.workspace.WorkspacesScreen
 import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
-import com.astrag.mobile.web.presentation.receipts.newReceiptId
 import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
 import com.astrag.mobile.web.presentation.leaves.nextLeaveId
 import androidx.compose.animation.AnimatedContent
@@ -807,9 +806,12 @@ fun App() {
                         }
                     },
                     onAddReceipt = { r ->
-                        val toSave = r.copy(id = newReceiptId())
-                        receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
-                        receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", toSave) { _, _ -> }
+                        val wsId = currentUser?.workspaceId ?: ""
+                        receiptsRepo.getNextReceiptId(wsId) { newId ->
+                            val toSave = r.copy(id = newId)
+                            receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
+                            receiptsRepo.saveReceipt(wsId, currentWorkspace?.name ?: wsId, toSave) { _, _ -> }
+                        }
                     },
                     onUpdateReceipt = { u ->
                         val original = receipts.firstOrNull { it.id == u.id }

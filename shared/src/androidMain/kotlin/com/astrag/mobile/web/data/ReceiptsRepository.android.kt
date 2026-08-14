@@ -12,6 +12,7 @@ import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
+import com.astrag.mobile.web.presentation.receipts.newReceiptId
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.ListenerRegistration
@@ -119,6 +120,23 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
         val receiptErrorsMap = androidx.compose.runtime.mutableStateMapOf<String, String>()
 
         ReceiptsRepository(
+            getNextReceiptId = { workspaceId, onResult ->
+                val counterRef = db.collection(SANTIYELER).document(workspaceId)
+                    .collection("Sayaclar").document("fisSayaci")
+                db.runTransaction { txn ->
+                    val current = txn.get(counterRef).getLong("sonNumara") ?: 0L
+                    val next = current + 1
+                    txn.set(counterRef, mapOf("sonNumara" to next))
+                    next
+                }.addOnSuccessListener { next ->
+                    onResult("FIS-" + next.toString().padStart(5, '0'))
+                }.addOnFailureListener {
+                    // Transaction başarısız olursa (ör. çevrimdışı — transaction'lar cihaz
+                    // önbelleğiyle çalışamaz, ağ gerektirir) sıralı olmasa da ASLA çakışmayan
+                    // zaman damgalı bir kimliğe düşer; fiş ekleme çevrimdışıyken de bozulmaz.
+                    onResult(newReceiptId())
+                }
+            },
             saveReceipt = { workspaceId, workspaceName, receipt, onDone ->
                 val monthFolder = receiptMonthFolder(receipt.date)
                 val isLocal = receipt.photoPath.isNotBlank() &&

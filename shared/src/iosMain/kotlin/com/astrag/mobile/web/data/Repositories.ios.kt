@@ -74,6 +74,9 @@ actual fun rememberLeavesRepository(): LeavesRepository = remember {
 @Composable
 actual fun rememberReceiptsRepository(): ReceiptsRepository = remember {
     IosRepositoryRegistry.receiptsRepository ?: ReceiptsRepository(
+        getNextReceiptId = { workspaceId, onResult ->
+            onResult("FIS-" + (IosDatabase.receipts.size + 1).toString().padStart(5, '0'))
+        },
         saveReceipt = { workspaceId, workspaceName, receipt, onDone ->
             IosDatabase.receipts.removeAll { it.id == receipt.id }
             IosDatabase.receipts.add(receipt)

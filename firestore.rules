@@ -120,6 +120,8 @@ service cloud.firestore {
       match /Fisler/{document=**}           { allow read, write: if signedIn() && memberOf(wsId); }
       // Ödenmemiş fişlerin ay-bağımsız aynası (Yönetim Paneli'nin "Onay Bekleyen" sayacı için).
       match /BekleyenFisler/{document=**}   { allow read, write: if signedIn() && memberOf(wsId); }
+      // Fiş kimliği için atomik artan sayaç (transaction ile okunup yazılır — çakışmasız FIS-00001 vb.).
+      match /Sayaclar/{document=**}         { allow read, write: if signedIn() && memberOf(wsId); }
       match /CanliAkis/{document=**}        { allow read, write: if signedIn() && memberOf(wsId); }
       // ---- GorevKategorileri = PROJE belgeleri (gerçek iç içe klasör yapısı) ----
       // Onaylı üye herkes OKUYUP gezinebilir; oluşturma/silme/rename yalnız Yönetici/
