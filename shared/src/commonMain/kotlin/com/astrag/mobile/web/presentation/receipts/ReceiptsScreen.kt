@@ -34,6 +34,7 @@ fun ReceiptsScreen(
     onUpdateReceipt: (Receipt) -> Unit,
     onDeleteReceipt: (Receipt) -> Unit,
     onPayReceipt: (Receipt) -> Unit = {},
+    onBulkDeleteReceipts: (List<Receipt>) -> Unit = {},
     year: Int = 0,
     month: Int = 0,
     onMonthChange: (Int, Int) -> Unit = { _, _ -> },
@@ -42,6 +43,9 @@ fun ReceiptsScreen(
     val viewModel = rememberReceiptsViewModel(user, receipts)
     val state by viewModel.uiState.collectAsState()
     var errorDetailFor by remember { mutableStateOf<String?>(null) }
+    // "Odenenler" listesindeki kart-uzeri sil butonu ve toplu sil butonu icin onay diyaloglari.
+    var receiptPendingDelete by remember { mutableStateOf<Receipt?>(null) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
 
     // Dışa aktarma + ÖDEME yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
@@ -104,6 +108,19 @@ fun ReceiptsScreen(
                 PaidFilterToggle(showPaid = state.showPaid, lang = lang, onChange = { viewModel.setShowPaid(it) })
             }
 
+            // "Ödenenler" listesinde, 1000+ fişi tek tek silmek yerine toplu silme butonu.
+            if (canPay && state.showPaid && state.filteredReceipts.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showBulkDeleteConfirm = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD32F2F))
+                ) {
+                    Text("${Localization.t("Tümünü Sil", lang)} (${state.filteredReceipts.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+
             if (state.filteredReceipts.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -126,7 +143,8 @@ fun ReceiptsScreen(
                             lang = lang,
                             onClick = { viewModel.setSelectedReceipt(receipt) },
                             errorMessage = receiptErrors[receipt.id],
-                            onTapError = { errorDetailFor = receiptErrors[receipt.id] }
+                            onTapError = { errorDetailFor = receiptErrors[receipt.id] },
+                            onDelete = if (state.showPaid) { { receiptPendingDelete = receipt } } else null
                         )
                     }
                 }
@@ -169,6 +187,46 @@ fun ReceiptsScreen(
                 viewModel.setSelectedReceipt(null)
             },
             onDismiss = { viewModel.setSelectedReceipt(null) }
+        )
+    }
+
+    // 4b. TEK FİŞ SİLME ONAYI (kart üzerindeki "Sil" ikonuna basınca — "Ödenenler" listesi)
+    receiptPendingDelete?.let { receipt ->
+        AlertDialog(
+            onDismissRequest = { receiptPendingDelete = null },
+            title = { Text(Localization.t("Fişi Sil", lang), fontWeight = FontWeight.Bold) },
+            text = { Text(Localization.t("Bu fiş kalıcı olarak silinecek (fotoğrafı dahil). Emin misiniz?", lang)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteReceipt(receipt)
+                    receiptPendingDelete = null
+                }) { Text(Localization.t("Sil", lang), color = Color(0xFFD32F2F), fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { receiptPendingDelete = null }) { Text(Localization.t("İptal", lang)) }
+            }
+        )
+    }
+
+    // 4c. TOPLU SİLME ONAYI ("Ödenenler" listesindeki "Tümünü Sil" butonu)
+    if (showBulkDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteConfirm = false },
+            title = { Text(Localization.t("Tümünü Sil", lang), fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "${Localization.t("Listedeki", lang)} ${state.filteredReceipts.size} ${Localization.t("fiş kalıcı olarak silinecek (fotoğrafları dahil). Emin misiniz?", lang)}"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onBulkDeleteReceipts(state.filteredReceipts)
+                    showBulkDeleteConfirm = false
+                }) { Text(Localization.t("Tümünü Sil", lang), color = Color(0xFFD32F2F), fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteConfirm = false } ) { Text(Localization.t("İptal", lang)) }
+            }
         )
     }
 

@@ -44,7 +44,7 @@ fun ReceiptDetailDialog(
             title = { Text(Localization.t("Fişi öde", lang), fontWeight = FontWeight.Bold, color = Color.Black) },
             text = {
                 Text(
-                    Localization.t("Bu fiş ödendi olarak işaretlenecek; fotoğrafı kalıcı silinecek. Kayıt 'Ödenenler'de kalır. Onaylıyor musun?", lang),
+                    Localization.t("Bu fiş ödendi olarak işaretlenecek ve fotoğrafıyla birlikte 'Ödenenler'e taşınacak. Onaylıyor musun?", lang),
                     fontSize = 13.sp, color = Color(0xFF555555)
                 )
             },

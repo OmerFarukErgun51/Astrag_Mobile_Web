@@ -84,6 +84,11 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository = remember {
             IosDatabase.receipts.removeAll { it.id == id }
             onDone(true, null)
         },
+        deleteReceiptsBulk = { workspaceId, receiptsToDelete, onDone ->
+            val ids = receiptsToDelete.map { it.id }.toSet()
+            IosDatabase.receipts.removeAll { it.id in ids }
+            onDone(true, null)
+        },
         payReceipt = { workspaceId, id, category, monthFolder, onDone ->
             val index = IosDatabase.receipts.indexOfFirst { it.id == id }
             if (index != -1) {

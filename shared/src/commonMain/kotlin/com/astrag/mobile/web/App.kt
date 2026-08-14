@@ -782,9 +782,15 @@ fun App() {
                         logActivity("receipt", "${currentUser!!.name} bir fişi sildi (${formatTl(r.amount)} TL)", currentUser!!.email)
                     },
                     onPayReceipt = { r ->
-                        receipts = receipts.map { if (it.id == r.id) it.copy(paid = true, photoPath = "") else it }
+                        receipts = receipts.map { if (it.id == r.id) it.copy(paid = true) else it }
                         receiptsRepo.payReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
                         logActivity("receipt", "${currentUser!!.name} bir fişi ödedi (${formatTl(r.amount)} TL)", currentUser!!.email)
+                    },
+                    onBulkDeleteReceipts = { toDelete ->
+                        val ids = toDelete.map { it.id }.toSet()
+                        receipts = receipts.filterNot { it.id in ids }
+                        receiptsRepo.deleteReceiptsBulk(currentUser?.workspaceId ?: "", toDelete) { _, _ -> }
+                        logActivity("receipt", "${currentUser!!.name} ${toDelete.size} fişi toplu sildi", currentUser!!.email)
                     },
                     onAddUserToWorkspace = { person, workspaceId, role, note ->
                         usersRepo.updateUserWorkspace(person.email, workspaceId, "approved") { ok, _ ->

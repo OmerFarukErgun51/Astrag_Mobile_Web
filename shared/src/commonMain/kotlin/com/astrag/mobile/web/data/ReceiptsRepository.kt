@@ -7,6 +7,9 @@ class ReceiptsRepository(
     val saveReceipt: (workspaceId: String, workspaceName: String, receipt: Receipt, onDone: (Boolean, String?) -> Unit) -> Unit,
     val observeReceiptsForMonth: (workspaceId: String, monthFolder: String, onReceipts: (List<Receipt>) -> Unit) -> Unit,
     val deleteReceipt: (workspaceId: String, id: String, category: String, monthFolder: String, deleteStorage: Boolean, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Aynı anda çok sayıda fişi (ör. tüm "Ödenenler" listesi) tek çağrıda siler — Firestore
+    // dokümanları toplu (batch) silinir, Storage fotoğrafları arka planda tek tek silinir.
+    val deleteReceiptsBulk: (workspaceId: String, receipts: List<Receipt>, onDone: (Boolean, String?) -> Unit) -> Unit,
     val payReceipt: (workspaceId: String, id: String, category: String, monthFolder: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Ödenmemiş TÜM fişleri, ay sınırı olmadan, canlı dinler (Yönetim Paneli'ndeki "Onay Bekleyen
     // Gider Fişi" sayacı için) — geçmiş ayda yüklenmiş ödenmemiş bir fiş de bu sayaca dahil olur.

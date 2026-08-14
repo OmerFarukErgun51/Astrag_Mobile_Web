@@ -241,9 +241,10 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 }
             },
             payReceipt = { workspaceId, id, category, monthFolder, onDone ->
-                // Firestore belgesini anında güncelle (çevrimdışı-dostu)
+                // Firestore belgesini anında güncelle (çevrimdışı-dostu). Fotoğraf ARTIK silinmiyor —
+                // ödenmiş fişin kanıt fotoğrafı, muhasebe kaydı olarak kalıcı korunur.
                 receiptDoc(db, workspaceId, category, monthFolder, id)
-                    .update(mapOf("paid" to true, "photoPath" to ""))
+                    .update(mapOf("paid" to true))
                     .addOnCompleteListener { task ->
                         if (task.isSuccessful) {
                             onDone(true, null)
@@ -252,11 +253,37 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                         }
                     }
                 pendingReceiptDoc(db, workspaceId, id).delete()
-
-                // Storage'daki resmi arka planda sil
-                FirebaseStorage.getInstance().reference
-                    .child(receiptStoragePath(workspaceId, category, monthFolder, id))
-                    .delete()
+            },
+            deleteReceiptsBulk = { workspaceId, receiptsToDelete, onDone ->
+                if (receiptsToDelete.isEmpty()) {
+                    onDone(true, null)
+                } else {
+                    // Firestore WriteBatch en fazla 500 işlem alır — 500'lük gruplara böl.
+                    val chunks = receiptsToDelete.chunked(500)
+                    var remaining = chunks.size
+                    var anyFailure: String? = null
+                    chunks.forEach { chunk ->
+                        val batch = db.batch()
+                        chunk.forEach { r ->
+                            val monthFolder = receiptMonthFolder(r.date)
+                            batch.delete(receiptDoc(db, workspaceId, r.category, monthFolder, r.id))
+                            batch.delete(pendingReceiptDoc(db, workspaceId, r.id))
+                        }
+                        batch.commit()
+                            .addOnCompleteListener { task ->
+                                if (!task.isSuccessful) anyFailure = task.exception?.message
+                                remaining -= 1
+                                if (remaining == 0) onDone(anyFailure == null, anyFailure)
+                            }
+                    }
+                    // Storage fotoğrafları arka planda, tek tek silinir (client SDK toplu silme desteklemiyor).
+                    receiptsToDelete.forEach { r ->
+                        val monthFolder = receiptMonthFolder(r.date)
+                        FirebaseStorage.getInstance().reference
+                            .child(receiptStoragePath(workspaceId, r.category, monthFolder, r.id))
+                            .delete()
+                    }
+                }
             },
             fetchReceiptsForWorkspacesMonth = { workspaceIds, monthFolder, onResult ->
                 if (workspaceIds.isEmpty()) {

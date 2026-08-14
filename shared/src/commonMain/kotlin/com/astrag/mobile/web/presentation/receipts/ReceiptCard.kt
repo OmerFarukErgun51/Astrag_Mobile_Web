@@ -5,11 +5,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,7 +32,10 @@ fun ReceiptCard(
     lang: String,
     onClick: () -> Unit = {},
     errorMessage: String? = null,
-    onTapError: () -> Unit = {}
+    onTapError: () -> Unit = {},
+    // Yalniz "Odenenler" listesinde dolu gecilir: kart uzerinde direkt (detay diyalogunu
+    // acmadan) silme butonu gosterir.
+    onDelete: (() -> Unit)? = null
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
     Card(
@@ -109,5 +114,18 @@ fun ReceiptCard(
         onTapError = onTapError,
         modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-6).dp, y = (-6).dp)
     )
+    if (onDelete != null) {
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.align(Alignment.TopEnd).size(32.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Delete,
+                contentDescription = "Sil",
+                tint = Color(0xFFD32F2F),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
     }
 }
