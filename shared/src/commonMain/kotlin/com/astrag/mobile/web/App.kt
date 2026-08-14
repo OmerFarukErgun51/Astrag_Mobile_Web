@@ -1044,7 +1044,13 @@ fun App() {
                     bossReceiptsByWorkspace = bossReceiptsByWs,
                     onLogActivity = { kind, msg, actor -> logActivity(kind, msg, actor) },
                     onSendHrMessage = { targetEmail, text ->
-                        logActivity("hr_direct_message", text, currentUser!!.email, targetEmail)
+                        // ActivityEvent, İK'nın kendi aktif şantiyesine değil, ALICININ aktif
+                        // şantiyesine yazılır — aksi halde alıcı farklı bir şantiyede aktifse
+                        // (İK artık tüm şantiyelere üye olduğu için bunlar farklı olabilir) kendi
+                        // observeActivity dinleyicisi bu olayı hiç görmez, bildirim düşmez.
+                        val targetWsId = registeredUsers.firstOrNull { it.email.equals(targetEmail, ignoreCase = true) }
+                            ?.workspaceId?.ifBlank { null } ?: (currentUser?.workspaceId ?: "")
+                        logActivity("hr_direct_message", text, currentUser!!.email, targetEmail, targetWsId)
                     },
                     onRefresh = { refreshTrigger++ },
                     refreshTrigger = refreshTrigger
