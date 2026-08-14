@@ -76,8 +76,12 @@ fun ReceiptsScreen(
             onScanClick = { viewModel.setShowScanDialog(true) }
         )
 
-        // 1b. AY SEÇİCİ — yalnız yetkili roller (işçi/formen sadece foto yükler, ay seçmez)
-        if (canExport && year > 0 && month in 1..12) {
+        // 1b. AY SEÇİCİ — herkese açık. Fiş listesi Firestore'dan tek seferde tek ayın verisini
+        // çeker (bkz. App.kt observeReceiptsForMonth); bir fişin "date" alanı o an görüntülenen
+        // aydan farklıysa (ör. geçmiş tarihli bir fiş) o kişi ay değiştiremezse KENDİ fişini bile
+        // hiç göremez. Önceden yalnız canExport rollerine (yönetici/İK/mühendis) gösteriliyordu —
+        // işçi/formen kendi geçmiş tarihli fişlerine asla ulaşamıyordu.
+        if (year > 0 && month in 1..12) {
             MonthSelector(
                 year = year,
                 month = month,
