@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 @Composable
@@ -103,6 +104,20 @@ fun ReceiptCard(
                     Icon(Icons.Default.Person, contentDescription = "Personel", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(text = "${Localization.t("Yükleyen", lang)}: ${receipt.uploadedBy}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            // Fişin kendi tarihinden AYRI olarak, bu kaydın sisteme gerçekten yüklendiği an.
+            if (receipt.createdAt > 0L) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.DateRange, contentDescription = "Yüklenme zamanı", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(12.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${Localization.t("Yüklendi", lang)}: ${formatTimestamp(receipt.createdAt)}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.outline
+                    )
                 }
             }
         }
