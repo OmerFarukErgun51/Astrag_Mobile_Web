@@ -67,7 +67,14 @@ fun banReasonFor(user: User, workspaceId: String): String? = user.bannedWorkspac
  * olduğu için) o veriyi görmeye devam eder. Müdür için her zaman 0 (kısıtlama yok); kayıt
  * yoksa (eski üyeler, ilk kurucu) da 0 kabul edilir.
  */
+// Cihaz saati sapması + Firestore'un bekleyen yazımlarda "createdAt" için sunucu zaman damgası
+// yerine YEREL saat TAHMİNİ kullanması (ServerTimestampBehavior.ESTIMATE) yüzünden, katılım anına
+// çok yakın oluşturulan bir kayıt (ör. katıldıktan hemen sonra çekilen bir fiş fotoğrafı) kendi
+// katılım damgasından birkaç saniye/dakika ÖNCEYMİŞ gibi görünüp yanlışlıkla gizlenebiliyordu.
+private const val JOIN_CUTOFF_GRACE_MILLIS = 5 * 60 * 1000L // 5 dakika tolerans
+
 fun workspaceJoinCutoff(user: User?): Long {
     if (user == null || user.role == "boss") return 0L
-    return user.workspaceJoinedAt[user.workspaceId] ?: 0L
+    val joinedAt = user.workspaceJoinedAt[user.workspaceId] ?: return 0L
+    return (joinedAt - JOIN_CUTOFF_GRACE_MILLIS).coerceAtLeast(0L)
 }
