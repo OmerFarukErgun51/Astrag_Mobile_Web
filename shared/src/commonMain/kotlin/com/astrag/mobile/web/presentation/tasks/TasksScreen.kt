@@ -56,7 +56,6 @@ import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.ProgressUpdate
 import com.astrag.mobile.web.domain.roleLevel
 import com.astrag.mobile.web.domain.roleDisplayName
-import com.astrag.mobile.web.presentation.components.SyncBadge
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
@@ -1121,11 +1120,6 @@ internal fun TaskCard(
                     Text(dateDisplay, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SyncBadge(
-                        isPending = task.isPending,
-                        errorMessage = repo.taskErrors[task.id],
-                        onTapError = { onSnack("Hata: ${repo.taskErrors[task.id]}") }
-                    )
                     val activeAssignees = task.assignees.filter { it.isActive }
                     if (activeAssignees.size > 1) {
                         // Birden fazla çalışan: minik "N Çalışan" butonu — katkı dökümünü popup'ta gösterir.
@@ -3347,14 +3341,6 @@ private fun ProgressFeedDialog(
                                             modifier = Modifier.align(Alignment.End)
                                         )
                                     }
-                                }
-                                if (isMe) {
-                                    SyncBadge(
-                                        isPending = msg.isPending,
-                                        errorMessage = repo.messageErrors[msg.id],
-                                        onTapError = { onSnack("Hata: ${repo.messageErrors[msg.id]}") },
-                                        modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp)
-                                    )
                                 }
                                 }
                             }
