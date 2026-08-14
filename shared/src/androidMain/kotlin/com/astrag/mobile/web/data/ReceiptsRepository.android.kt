@@ -198,6 +198,33 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                                                 // Ignored
                                             }
                                         }
+                                        // Fotoğraf hâlâ YEREL bir yoldaysa (Storage'a hiç yüklenmemiş —
+                                        // ör. WorkManager işi cihaz kapanınca/pil optimizasyonu yüzünden
+                                        // hiç çalışmadıysa), ve o yerel dosya BU cihazda hâlâ varsa,
+                                        // yükleme işini kendiliğinden yeniden kuyruğa alır. Dosya bu
+                                        // cihazda yoksa (ör. başka bir kullanıcı bu ekranı açtıysa) no-op.
+                                        val isLocalUnsynced = r.photoPath.isNotBlank() &&
+                                            !r.photoPath.startsWith("http://") && !r.photoPath.startsWith("https://")
+                                        if (isLocalUnsynced && File(r.photoPath).exists()) {
+                                            val retryData = androidx.work.workDataOf(
+                                                "id" to r.id,
+                                                "workspaceId" to workspaceId,
+                                                "workspaceName" to workspaceId,
+                                                "category" to r.category,
+                                                "date" to r.date,
+                                                "photoPath" to r.photoPath
+                                            )
+                                            val retryRequest = androidx.work.OneTimeWorkRequestBuilder<ReceiptSyncWorker>()
+                                                .setInputData(retryData)
+                                                .setConstraints(
+                                                    androidx.work.Constraints.Builder()
+                                                        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                                                        .build()
+                                                )
+                                                .build()
+                                            androidx.work.WorkManager.getInstance(context)
+                                                .enqueueUniqueWork("sync_${r.id}", androidx.work.ExistingWorkPolicy.REPLACE, retryRequest)
+                                        }
                                         // Onay bekleyen fiş "aynası" (BekleyenFisler) bazı eski/yarışlı
                                         // yazımlarda hiç oluşmamış olabilir (bkz. App.kt onUpdateReceipt —
                                         // kategori/ay değişince eski konum silinirken ayna da silinip, saveReceipt
