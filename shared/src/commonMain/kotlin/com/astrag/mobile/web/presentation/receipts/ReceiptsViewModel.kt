@@ -104,7 +104,9 @@ class ReceiptsViewModel(
         return if (r.uploaderEmail.isNotBlank()) {
             r.uploaderEmail.equals(currentUser.email, ignoreCase = true)
         } else {
-            r.uploadedBy == currentUser.name
+            // uploadedBy her zaman "Ad Soyad" birleşik yazılır (bkz. ReceiptScanDialog çağrısı) —
+            // currentUser.name TEK BAŞINA sadece ad'dır, soyadsız kıyaslama hiçbir zaman eşleşmezdi.
+            r.uploadedBy.equals("${currentUser.name} ${currentUser.surname}".trim(), ignoreCase = true)
         }
     }
 
