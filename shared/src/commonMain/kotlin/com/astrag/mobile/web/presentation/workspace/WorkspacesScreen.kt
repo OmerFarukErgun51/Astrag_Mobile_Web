@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.Workspace
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.presentation.components.AppCard
+import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.domain.canManageWorkers
 
@@ -831,7 +832,14 @@ private fun PersonCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 InfoRow(label = Localization.t("Telefon", lang), value = person.phone)
             }
-            if (person.createdAt.isNotBlank()) {
+            // Bu şantiyeye KATILDIĞI tarih/saat (uygulamaya ilk kayıt tarihi değil — bkz. person.createdAt,
+            // o Çalışanlar sekmesinde ayrıca gösteriliyor).
+            val joinedAtMillis = person.workspaceJoinedAt[workspaceId]
+            if (joinedAtMillis != null && joinedAtMillis > 0L) {
+                Spacer(modifier = Modifier.height(4.dp))
+                InfoRow(label = Localization.t("Şantiyeye Katılım Tarihi", lang), value = formatTimestamp(joinedAtMillis))
+            } else if (person.createdAt.isNotBlank()) {
+                // Eski kayıt: bu şantiye için katılım damgası yok — kayıt tarihine düş.
                 Spacer(modifier = Modifier.height(4.dp))
                 InfoRow(label = Localization.t("Kayıt Tarihi", lang), value = person.createdAt)
             }
