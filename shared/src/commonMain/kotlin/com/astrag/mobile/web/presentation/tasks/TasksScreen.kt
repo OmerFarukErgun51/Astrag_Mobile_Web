@@ -986,6 +986,10 @@ internal fun TaskCard(
     // işçi ilerleme (miktar/not) girip "Kaydet"/"Tamamla" yapabilir.
     val canEdit     = isAssignee && (currentUser.role == "foreman" || currentUser.role == "worker") &&
         !isCompleted && !isBlocked && !isReview && !isRevision
+    // Mühendis ilerlemeye katkıda bulunamadığı için (yukarıdaki canEdit kısıtı), katkı
+    // dökümlerinde de görünmez.
+    fun isEngineerAssignee(a: TaskAssignee): Boolean =
+        workspaceUsers.firstOrNull { it.email.equals(a.email, ignoreCase = true) }?.role == "engineer"
 
     var showDashboard      by remember { mutableStateOf(false) }
     var showSorun          by remember { mutableStateOf(false) }
@@ -1347,11 +1351,12 @@ internal fun TaskCard(
                             color          = if (isCompleted) Color(0xFF4CAF50) else MaterialTheme.colorScheme.primary,
                             trackColor     = MaterialTheme.colorScheme.surfaceVariant
                         )
-                        // Kişi bazlı katkı dökümü (çoklu atama varsa)
-                        if (task.assignees.size > 1) {
+                        // Kişi bazlı katkı dökümü (çoklu atama varsa) — mühendis katkı yapamadığı için listede yok
+                        val contributingAssignees = task.assignees.filterNot { isEngineerAssignee(it) }
+                        if (contributingAssignees.size > 1) {
                             Spacer(Modifier.height(4.dp))
-                            val activeCount = task.assignees.count { it.isActive }
-                            task.assignees.forEach { a ->
+                            val activeCount = contributingAssignees.count { it.isActive }
+                            contributingAssignees.forEach { a ->
                                 val myContrib = a.contributedValue
                                 val pct = if (task.targetValue > 0.0)
                                     (myContrib / task.targetValue * 100).toInt().coerceIn(0, 100)
@@ -1847,7 +1852,7 @@ internal fun TaskCard(
             title = { Text("Çalışanlar ve Katkıları", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    task.assignees.filter { it.isActive }.forEach { a ->
+                    task.assignees.filter { it.isActive }.filterNot { isEngineerAssignee(it) }.forEach { a ->
                         Column {
                             Text(a.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             if (task.isNumerical) {
@@ -1870,7 +1875,7 @@ internal fun TaskCard(
                         Spacer(Modifier.height(2.dp))
                         HorizontalDivider()
                         Spacer(Modifier.height(2.dp))
-                        val total = task.assignees.filter { it.isActive }.sumOf { it.contributedValue }
+                        val total = task.assignees.filter { it.isActive }.filterNot { isEngineerAssignee(it) }.sumOf { it.contributedValue }
                         Text(
                             "Toplam: ${donutFmtCard(total)} / ${donutFmtCard(task.targetValue)} ${task.unit}",
                             fontWeight = FontWeight.Bold,
