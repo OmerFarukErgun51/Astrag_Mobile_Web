@@ -1772,7 +1772,11 @@ internal fun TaskCard(
             // görev verebilen hem de görev alabilen roller; kendilerine görev verildiğinde onlar
             // da "Sorun Bildir" formunu görebilmeli (canEdit'teki aynı ilkeyle tutarlı). Tek şart:
             // bu GÖREVİN gerçek ataması bu kişi mi (isAssignee).
-            isAssigner    = !isAssignee,
+            // İSTİSNA: Mühendis ve Yönetici, kendileri vermediği/kendilerine atanmamış görevler için
+            // bile kendi şantiyesindeki her görevde "Sorun Bildir" girdi formunu görebilir (salt-okunur
+            // "Sorun Raporu" görünümüne düşmez) — Firestore kuralları zaten canAssignRole (mühendis/
+            // yönetici dahil) için bu yazmaya izin veriyor.
+            isAssigner    = !isAssignee && currentUser.role != "engineer" && currentUser.role != "manager",
             repo          = repo,
             workspaceId   = workspaceId,
             workspaceName = workspaceName,
