@@ -443,6 +443,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                     "localPath" to localPath,
                     "storagePath" to storagePath,
                     "workspaceId" to workspaceId,
+                    "projectId" to projectId,
                     "categoryId" to categoryId,
                     "taskId" to taskId,
                     "targetField" to "evidencePhotoUrl"
@@ -571,6 +572,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                     "localPath" to localPath,
                     "storagePath" to storagePath,
                     "workspaceId" to workspaceId,
+                    "projectId" to projectId,
                     "categoryId" to categoryId,
                     "taskId" to taskId,
                     "messageId" to messageId,

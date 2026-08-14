@@ -18,6 +18,7 @@ import kotlinx.coroutines.tasks.await
 // birebir aynı Türkçe değerler (o dosyadaki sabitler private olduğundan burada tekrarlanır).
 private const val SANTIYELER          = "Santiyeler"
 private const val GOREV_KATEGORILERI  = "GorevKategorileri"
+private const val KATEGORILER         = "Kategoriler"
 private const val AKTIF_GOVERLER      = "Aktif"
 private const val TAMAMLANAN_GOVERLER = "Tamamlanan"
 private const val MESAJLAR            = "Mesajlar"
@@ -47,6 +48,7 @@ class TaskPhotoSyncWorker(
         val localPath   = inputData.getString("localPath")   ?: return Result.failure()
         val storagePath = inputData.getString("storagePath") ?: return Result.failure()
         val workspaceId = inputData.getString("workspaceId")  ?: return Result.failure()
+        val projectId    = inputData.getString("projectId")    ?: return Result.failure()
         val categoryId   = inputData.getString("categoryId")   ?: return Result.failure()
         val taskId       = inputData.getString("taskId")       ?: return Result.failure()
         val messageId    = inputData.getString("messageId") // yalnız ilerleme fotoğraflarında dolu
@@ -61,8 +63,11 @@ class TaskPhotoSyncWorker(
 
         return try {
             val db = FirebaseFirestore.getInstance()
+            // Santiyeler/{ws}/GorevKategorileri/{projectId}/Kategoriler/{categoryId} — TasksRepository
+            // .android.kt'deki categoryRef() ile birebir aynı hiyerarşi (bkz. taskDocRef orada).
             val catRef = db.collection(SANTIYELER).document(workspaceId)
-                .collection(GOREV_KATEGORILERI).document(categoryId)
+                .collection(GOREV_KATEGORILERI).document(projectId)
+                .collection(KATEGORILER).document(categoryId)
 
             // İki aday yol: görev şu an Aktif'te mi Tamamlanan'da mı olduğu bilinmiyor —
             // ikisini de dene, gerçekten var olan hangisiyse ona yaz.

@@ -110,6 +110,9 @@ fun MainLayout(
 ) {
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var showNotifications by remember { mutableStateOf(false) }
+    // Bildirim panelinden "bu görev cardına git" tıklamasıyla TasksScreen'e iletilecek hedef —
+    // TasksScreen kendi içinde tükettiğinde onTargetTaskConsumed ile burası temizlenir.
+    var pendingTaskDeepLinkId by remember { mutableStateOf<String?>(null) }
     
     val registeredUsersFiltered = remember(registeredUsers, currentUser.workspaceId) {
         val myWs = currentUser.workspaceId
@@ -460,7 +463,9 @@ fun MainLayout(
                                         workspaceUsers = registeredUsersFiltered,
                                         workspaceName = currentWorkspace?.name ?: currentUser.workspaceId,
                                         onLogActivity = onLogActivity,
-                                        refreshKey = refreshTrigger
+                                        refreshKey = refreshTrigger,
+                                        targetTaskId = pendingTaskDeepLinkId,
+                                        onTargetTaskConsumed = { pendingTaskDeepLinkId = null }
                                     )
                                     ScreenTab.SETTINGS -> SettingsScreen(
                                         user = currentUser,
@@ -486,6 +491,12 @@ fun MainLayout(
                         "worker" -> ScreenTab.WORKSPACES
                         "task" -> ScreenTab.TASKS
                         else -> ScreenTab.LEAVES
+                    }
+                    // Görev bildirimleri, ilgili görevin proje/kategori/sekmesine kadar götürür
+                    // (bkz. TasksScreen'in targetTaskId/onTargetTaskConsumed parametreleri).
+                    // leaveId, task bildirimleri için task.id taşır (App.kt myNotifications).
+                    if (n.category == "task") {
+                        pendingTaskDeepLinkId = n.leaveId
                     }
                     onReadNotifications(setOf(n.id))
                     showNotifications = false

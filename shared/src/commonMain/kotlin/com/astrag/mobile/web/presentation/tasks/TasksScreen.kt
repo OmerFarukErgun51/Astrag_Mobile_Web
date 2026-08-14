@@ -124,7 +124,11 @@ fun TasksScreen(
     onLogActivity: (String, String, String) -> Unit,
     // Aşağı çekip yenilemede (App.kt'nin refreshTrigger'ı) bu ekranın kendi Firestore
     // dinleyicilerinin de (kategori/görev) koparılıp yeniden kurulması için.
-    refreshKey: Int = 0
+    refreshKey: Int = 0,
+    // Bildirim panelinden "bu görev cardına git" tıklamasıyla gelen hedef görev ID'si —
+    // ilgili proje/kategori/sekmeye otomatik geçilir ve karta kaydırılır.
+    targetTaskId: String? = null,
+    onTargetTaskConsumed: () -> Unit = {}
 ) {
     val repo        = rememberTasksRepository()
     val workspaceId = user.workspaceId
@@ -232,6 +236,22 @@ fun TasksScreen(
         repo.observeAllTasks(workspaceId) { all: List<Task> -> allTasks = all }
     }
 
+    // ── Bildirimden gelen hedef görev: proje/kategori/sekmeyi otomatik ayarla ──
+    // "all" (Tümü) kategorisi seçilir çünkü filteredTasks o durumda zaten workspace-wide
+    // yüklü allTasks'tan türer (allTasksInProject) — ayrı bir kategori dinleyicisinin
+    // (observeTasks) tamamlanmasını beklemeye gerek kalmaz, kart hemen listede belirir.
+    var localTargetTaskId by remember { mutableStateOf<String?>(null) }
+    val taskListState = rememberLazyListState()
+    LaunchedEffect(targetTaskId, allTasks) {
+        val target = targetTaskId ?: return@LaunchedEffect
+        val t = allTasks.firstOrNull { it.id == target } ?: return@LaunchedEffect
+        localTargetTaskId = target
+        selectedProjectId = t.projectId
+        selectedCategoryId = "all"
+        activeTab = if (t.status == "completed") 1 else 0
+        onTargetTaskConsumed()
+    }
+
     // ── Dinamik Kategori Adı Eşleme (Kategori ismi değiştiğinde Excel ve UI'da güncellenmesi için) ──
     val resolvedTasks = remember(tasks, categories) {
         tasks.map { t ->
@@ -272,6 +292,16 @@ fun TasksScreen(
             0    -> base.filter { it.status != "completed" }
             1    -> base.filter { it.status == "completed" }
             else -> base
+        }
+    }
+
+    // Hedef görev listeye girer girmez ona kaydır (proje/kategori/sekme zaten yukarıdaki
+    // efektle ayarlandı; filteredTasks bu değişikliği yansıtınca burası tetiklenir).
+    LaunchedEffect(localTargetTaskId, filteredTasks) {
+        val target = localTargetTaskId ?: return@LaunchedEffect
+        val index = filteredTasks.indexOfFirst { it.id == target }
+        if (index >= 0) {
+            taskListState.animateScrollToItem(index)
         }
     }
 
@@ -884,6 +914,7 @@ fun TasksScreen(
                 }
                 else -> {
                     LazyColumn(
+                        state             = taskListState,
                         modifier          = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding    = PaddingValues(vertical = 10.dp)
@@ -904,7 +935,8 @@ fun TasksScreen(
                                     repo.deleteTask(workspaceId, t.projectId, t.categoryId, t.id) { _, _ -> }
                                 },
                                 onSnack     = { snackMessage = it },
-                                onLogActivity = onLogActivity
+                                onLogActivity = onLogActivity,
+                                highlightTaskId = localTargetTaskId
                             )
                         }
                     }
@@ -933,7 +965,10 @@ internal fun TaskCard(
     workspaceUsers: List<User>,
     onDelete    : (Task) -> Unit,
     onSnack     : (String) -> Unit,
-    onLogActivity: (String, String, String) -> Unit
+    onLogActivity: (String, String, String) -> Unit,
+    // Bildirim panelinden "bu görev cardına git" tıklamasıyla gelen hedef görev ID'si — yalnız
+    // eşleşen kart kendini bir kez açar/işaretler (bkz. autoOpenHandled guard'ı aşağıda).
+    highlightTaskId: String? = null
 ) {
     val isCompleted = task.status == "completed"
     val isBlocked   = task.status == "blocked"
@@ -954,6 +989,16 @@ internal fun TaskCard(
     var showProgressFeed   by remember { mutableStateOf(false) }
     var showAddAssigneeDialog by remember { mutableStateOf(false) }
     var showAssigneesInfo by remember { mutableStateOf(false) }
+
+    // Bildirimden bu karta gelindiyse, Sorun diyaloğunu bir kez otomatik aç (tekrar tekrar
+    // açılmasın diye task.id bazlı guard — kullanıcı manuel kapatınca geri açılmamalı).
+    var autoOpenHandledFor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(highlightTaskId, task.id) {
+        if (highlightTaskId != null && highlightTaskId == task.id && autoOpenHandledFor != task.id) {
+            autoOpenHandledFor = task.id
+            showSorun = true
+        }
+    }
 
     val localStore = rememberLocalStore()
     var lastReadAt by remember(task.id) { mutableStateOf(localStore.loadTaskMessageReadAt(currentUser.email, task.id)) }
