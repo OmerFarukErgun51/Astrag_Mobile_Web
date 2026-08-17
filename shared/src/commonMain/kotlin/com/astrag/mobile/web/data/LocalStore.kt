@@ -28,6 +28,9 @@ interface LocalStore {
     /** Görev sohbetinde bu cihazda EN SON okunan mesaj anı (epoch ms) — okunmamış nokta göstergesi için. */
     fun loadTaskMessageReadAt(email: String, taskId: String): Long
     fun saveTaskMessageReadAt(email: String, taskId: String, timestamp: Long)
+    /** Çalışma Takvimi notları (gün anahtarı "yyyy-MM-dd" -> not metni), hesaba özel, cihazda kalıcı. */
+    fun loadCalendarNotes(email: String): Map<String, String>
+    fun saveCalendarNotes(email: String, notes: Map<String, String>)
     /** Tüm yerel test verisini (fiş + izin + şantiye akışı) siler. */
     fun clearAll()
 }

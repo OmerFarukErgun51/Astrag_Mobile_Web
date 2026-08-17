@@ -113,7 +113,7 @@ fun ManagerPanel(
         }
 
         // Yöneticinin de artık kendi not alabileceği premium takvim
-        AttendanceCalendar(lang = lang)
+        AttendanceCalendar(lang = lang, email = currentUser?.email ?: "")
     }
 }
 

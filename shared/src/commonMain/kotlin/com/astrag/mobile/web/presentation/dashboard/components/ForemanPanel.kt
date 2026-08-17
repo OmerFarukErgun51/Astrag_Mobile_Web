@@ -16,6 +16,6 @@ import com.astrag.mobile.web.presentation.navigation.Localization
 fun ForemanPanel(user: User, lang: String) {
     Column {
         // Çalışma Takvimi Bileşeni
-        AttendanceCalendar(lang = lang)
+        AttendanceCalendar(lang = lang, email = user.email)
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import com.astrag.mobile.web.data.rememberLocalStore
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.navigation.translateText
 
@@ -59,7 +60,8 @@ fun getFirstDayOfWeek(month: Int, year: Int): Int {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AttendanceCalendar(lang: String) {
+fun AttendanceCalendar(lang: String, email: String) {
+    val localStore = rememberLocalStore()
     val monthNames = if (lang == "en") {
         listOf(
             "January", "February", "March", "April", "May", "June",
@@ -87,7 +89,8 @@ fun AttendanceCalendar(lang: String) {
     // Başlangıçta bugünün günü seçili gelir
     var selectedDay by remember { mutableStateOf(todayDay) }
 
-    var notesMap by remember { mutableStateOf(mutableMapOf<String, String>()) }
+    // Notlar telefon hafızasında (hesaba özel) kalıcı — silinene kadar uygulama kapansa/açılsa da korunur.
+    var notesMap by remember(email) { mutableStateOf(localStore.loadCalendarNotes(email)) }
 
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteInputText by remember { mutableStateOf("") }
@@ -422,6 +425,7 @@ fun AttendanceCalendar(lang: String) {
                             updated.remove(selectedDateKey)
                         }
                         notesMap = updated
+                        localStore.saveCalendarNotes(email, updated)
                         showNoteDialog = false
                     }
                 ) {

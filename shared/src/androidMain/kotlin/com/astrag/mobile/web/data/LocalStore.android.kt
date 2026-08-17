@@ -173,6 +173,20 @@ private class AndroidLocalStore(context: Context) : LocalStore {
         prefs.edit().putLong("taskmsgread_${email.lowercase()}_$taskId", timestamp).apply()
     }
 
+    override fun loadCalendarNotes(email: String): Map<String, String> {
+        val raw = prefs.getString("calnotes_${email.lowercase()}", null) ?: return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            obj.keys().asSequence().associateWith { obj.getString(it) }
+        }.getOrDefault(emptyMap())
+    }
+
+    override fun saveCalendarNotes(email: String, notes: Map<String, String>) {
+        val obj = JSONObject()
+        notes.forEach { (dateKey, note) -> obj.put(dateKey, note) }
+        prefs.edit().putString("calnotes_${email.lowercase()}", obj.toString()).apply()
+    }
+
     override fun clearAll() {
         // Tema tercihi test verisi değildir; temizlemede korunur.
         prefs.edit().remove(KEY_RECEIPTS).remove(KEY_LEAVES).remove(KEY_ACTIVITY).apply()

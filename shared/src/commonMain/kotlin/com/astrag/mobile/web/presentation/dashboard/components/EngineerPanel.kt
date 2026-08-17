@@ -50,7 +50,7 @@ fun EngineerPanel(
         )
 
         // Çalışma Takvimi Bileşeni
-        AttendanceCalendar(lang = lang)
+        AttendanceCalendar(lang = lang, email = user.email)
     }
 }
 
