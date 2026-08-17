@@ -23,11 +23,14 @@ fun unescapeUnicode(str: String): String {
 }
 
 actual suspend fun translateText(text: String, targetLang: String): String = withContext(Dispatchers.IO) {
-    if (targetLang == "tr" || text.isBlank()) return@withContext text
-    
+    if (text.isBlank()) return@withContext text
+
     try {
         val encoded = URLEncoder.encode(text, "UTF-8")
-        val urlStr = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=tr&tl=$targetLang&dt=t&q=$encoded"
+        // sl=auto: kaynak dil ARTIK sabit "tr" değil, Google otomatik algılar — İki yönlü çeviri
+        // (TR->EN VE EN->TR) için gerekli. Metin zaten hedef dildeyse Google Translate bunu
+        // tespit edip metni olduğu gibi (ya da eşdeğer haliyle) döner, zararsızdır.
+        val urlStr = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t&q=$encoded"
         val url = URL(urlStr)
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "GET"

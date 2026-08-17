@@ -219,7 +219,7 @@ fun ProjectTaskBoard(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             items(tasksInCategory, key = { it.id }) { task ->
-                                ProjectBoardTaskRow(task = task, onClick = { selectedTaskForDetail = task })
+                                ProjectBoardTaskRow(task = task, lang = lang, onClick = { selectedTaskForDetail = task })
                             }
                         }
                     }
@@ -239,7 +239,7 @@ private fun taskStatusDotColor(status: String): Color = when (status) {
 
 /** Tek satırlık görev kartı: başlık solda, durum noktası sağda. Tıklanınca tam detay dialogu açılır. */
 @Composable
-private fun ProjectBoardTaskRow(task: Task, onClick: () -> Unit) {
+private fun ProjectBoardTaskRow(task: Task, lang: String, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
         shape = RoundedCornerShape(8.dp),
@@ -251,7 +251,7 @@ private fun ProjectBoardTaskRow(task: Task, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = task.title,
+                text = Localization.t(task.title, lang),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,

@@ -98,22 +98,18 @@ fun AttendanceCalendar(lang: String) {
     val selectedDateKey = "$currentYear-${if(currentMonth < 10) "0$currentMonth" else currentMonth}-${if(selectedDay < 10) "0$selectedDay" else selectedDay}"
     val activeNoteForSelectedDay = notesMap[selectedDateKey]
 
-    // Seçili günün notu (İngilizce ise önbellekten getir, yoksa direkt göster)
-    val translatedNote = if (lang == "en" && activeNoteForSelectedDay != null) {
-        Localization.t(activeNoteForSelectedDay, "en")
-    } else {
-        activeNoteForSelectedDay ?: ""
-    }
+    // Seçili günün notu — iki yönlü çeviri (bkz. Localization.t), her iki dil için de önbellekten
+    val translatedNote = activeNoteForSelectedDay?.let { Localization.t(it, lang) } ?: ""
 
-    // Google Translate sadece Dil Değişince veya Yeni Not Eklenince arka planda çalışır
+    // Google Translate sadece Dil Değişince veya Yeni Not Eklenince arka planda çalışır.
+    // lang="tr" dahil — notlar İngilizce yazılmışsa Türkçe moda geçince de çevrilsin diye
+    // artık yalnız "en" değil, HER dil için tetiklenir (bkz. Localization.t iki yönlü çeviri).
     LaunchedEffect(lang, notesMap) {
-        if (lang == "en") {
-            notesMap.values.forEach { note ->
-                val cached = Localization.t(note, "en")
-                if (cached == note) { // Henüz çevrilmemişse
-                    val translated = translateText(note, "en")
-                    Localization.cacheTranslation(note, translated)
-                }
+        notesMap.values.forEach { note ->
+            val cached = Localization.t(note, lang)
+            if (cached == note) { // Henüz çevrilmemişse
+                val translated = translateText(note, lang)
+                Localization.cacheTranslation(note, lang, translated)
             }
         }
     }

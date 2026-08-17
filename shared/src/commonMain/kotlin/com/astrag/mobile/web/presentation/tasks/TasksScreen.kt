@@ -1093,7 +1093,7 @@ internal fun TaskCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text       = task.title,
+                        text       = Localization.t(task.title, lang),
                         fontWeight = FontWeight.Bold,
                         fontSize   = 15.sp,
                         color      = when {
@@ -1227,7 +1227,7 @@ internal fun TaskCard(
             if (task.description.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text     = task.description,
+                    text     = Localization.t(task.description, lang),
                     fontSize = 12.sp,
                     color    = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -2099,7 +2099,7 @@ private fun TaskDashboardDialog(task: Task, lang: String, onDismiss: () -> Unit)
         onDismissRequest = onDismiss,
         title            = {
             Text(
-                "📊 ${task.title}",
+                "📊 ${Localization.t(task.title, lang)}",
                 fontWeight = FontWeight.Bold,
                 fontSize   = 16.sp,
                 maxLines   = 2
@@ -3246,7 +3246,7 @@ private fun ProgressFeedDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = task.title,
+                            text = Localization.t(task.title, lang),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
