@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,13 +33,13 @@ private fun availableScopes(userRole: String): List<LeaveExportScope> = when (us
 
 /**
  * İzin kayıtlarını Excel (.xlsx) olarak dışa aktarma penceresi.
- * Üstte role göre kapsam seçimi, altta "Görüntüle" (açar, klon yok) ve "İndir" (İndirilenler).
+ * Üstte role göre kapsam seçimi, altta İndirilenler klasörüne indirme (indirince "... ile aç"
+ * seçicisi otomatik açılır, bkz. LeaveExport.android.kt download).
  */
 @Composable
 fun ExcelExportDialog(
     lang: String,
     userRole: String,
-    onOpen: (LeaveExportScope) -> Unit,
     onDownload: (LeaveExportScope) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -99,16 +98,6 @@ fun ExcelExportDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
-                    onClick = { onOpen(scope) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(Localization.t("Excel Görüntüle", lang), fontWeight = FontWeight.Bold)
-                }
                 Button(
                     onClick = { onDownload(scope) },
                     modifier = Modifier.fillMaxWidth(),

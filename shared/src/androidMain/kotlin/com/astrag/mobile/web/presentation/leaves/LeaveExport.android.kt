@@ -30,28 +30,10 @@ actual fun rememberLeaveExporter(
     val context = LocalContext.current
 
     return LeaveExporter(
-        // AÇ: o günün AYNI isimli dosyasını güncel içerikle üzerine yazıp görüntüleyicide açar (klon yok)
-        open = open@{ leaves ->
-            if (leaves.isEmpty()) { onResult(false, "Dışa aktarılacak izin kaydı bulunmuyor."); return@open }
-            try {
-                val dir = File(context.cacheDir, "export").apply { mkdirs() }
-                val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                val file = File(dir, "${today}_Astrag_Izinler.xlsx") // sabit ad → üzerine yazılır, klon yok
-                writeLeavesXlsx(file, leaves)
-
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, XLSX_MIME)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                })
-                onResult(true, "") // görüntüleyici açıldı — bildirim gösterme
-            } catch (e: ActivityNotFoundException) {
-                onResult(false, "Excel (.xlsx) açacak bir uygulama bulunamadı. Google E-Tablolar gibi bir uygulama yükleyin.")
-            } catch (e: Exception) {
-                onResult(false, e.message ?: "Dosya açılamadı.")
-            }
-        },
-        // İNDİR: telefonun İndirilenler klasörüne kaydeder; aynı gün tekrarında (1),(2) klonlar
+        // İNDİR: telefonun İndirilenler klasörüne GERÇEKTEN kaydeder (MediaStore/FileProvider'dan
+        // taze bir URI alır), sonra "... ile aç" seçicisini açar — açılan dosya her zaman az önce
+        // indirilenin ta kendisidir, eski "Aç" akışındaki sabit önbellek dosyası gibi bir
+        // görüntüleyicide eski içerik gösterme riski yoktur.
         download = download@{ leaves ->
             if (leaves.isEmpty()) { onResult(false, "Dışa aktarılacak izin kaydı bulunmuyor."); return@download }
             try {
@@ -64,7 +46,20 @@ actual fun rememberLeaveExporter(
                 val saved = saveToDownloads(context, tmp, displayName)
                 tmp.delete() // geçici cache dosyasını temizle
 
-                onResult(true, "Excel İndirilenler klasörüne indirildi → $saved")
+                try {
+                    context.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(saved.uri, XLSX_MIME)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            },
+                            "Excel ile Aç"
+                        )
+                    )
+                } catch (e: ActivityNotFoundException) {
+                    // Seçici açılamasa bile indirme zaten tamamlandı — sadece bilgi ver.
+                }
+                onResult(true, "Excel İndirilenler klasörüne indirildi → ${saved.label}")
             } catch (e: Exception) {
                 onResult(false, e.message ?: "İndirme sırasında hata oluştu.")
             }
@@ -72,8 +67,11 @@ actual fun rememberLeaveExporter(
     )
 }
 
-/** Dosyayı İndirilenler klasörüne yazar; aynı isim varsa numaralanır. Gerçek adı döner. */
-private fun saveToDownloads(context: Context, file: File, displayName: String): String {
+/** İndirilen dosyanın gösterim etiketi + "... ile aç" seçicisinde kullanılacak URI'si. */
+private data class SavedDownload(val label: String, val uri: Uri)
+
+/** Dosyayı İndirilenler klasörüne yazar; aynı isim varsa numaralanır. */
+private fun saveToDownloads(context: Context, file: File, displayName: String): SavedDownload {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, displayName) // aynı isim varsa MediaStore (1) ekler
@@ -87,7 +85,7 @@ private fun saveToDownloads(context: Context, file: File, displayName: String): 
         values.clear()
         values.put(MediaStore.Downloads.IS_PENDING, 0)
         resolver.update(uri, values, null, null)
-        "İndirilenler/${queryDisplayName(resolver, uri) ?: displayName}"
+        SavedDownload("İndirilenler/${queryDisplayName(resolver, uri) ?: displayName}", uri)
     } else {
         // Eski Android: uygulamaya özel İndirilenler klasörü; aynı gün klon için numaralama
         val dl = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
@@ -95,7 +93,8 @@ private fun saveToDownloads(context: Context, file: File, displayName: String): 
         val ext = "." + displayName.substringAfterLast('.')
         val dst = uniqueFile(dl, base, ext)
         file.copyTo(dst, overwrite = true)
-        "İndirilenler/${dst.name}"
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", dst)
+        SavedDownload("İndirilenler/${dst.name}", uri)
     }
 }
 

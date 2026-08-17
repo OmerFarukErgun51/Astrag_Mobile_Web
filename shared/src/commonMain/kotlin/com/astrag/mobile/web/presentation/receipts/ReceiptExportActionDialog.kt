@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -16,14 +15,17 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 /**
- * Biçim (Excel/PDF) seçildikten sonra açılır. "Aç" dosyayı görüntüler (indirmez, klon üretmez);
- * "Telefona İndir" İndirilenler klasörüne kaydeder (aynı gün tekrarında klonlar).
+ * Biçim (Excel/PDF) seçildikten sonra açılır. Dosya İndirilenler klasörüne kaydedilir ve
+ * ardından "... ile aç" seçici otomatik açılır (bkz. ReceiptExport.android.kt download).
+ * KÖK NEDEN (eski "Aç" düğmesi kaldırıldı): önceki "Aç" akışı uygulama önbelleğinde SABİT
+ * isimli bir dosyayı üstüne yazıp doğrudan görüntüleyicide açıyordu — bazı görüntüleyici/Excel
+ * uygulamaları aynı dosya yolunu/URI'yi önbellekte tuttuğu için güncellenmiş içerik yerine ESKİ
+ * halini gösterebiliyordu. Artık tek yol: gerçek bir indirme + o indirmenin URI'siyle açma.
  */
 @Composable
 fun ReceiptExportActionDialog(
     format: String, // "excel" veya "pdf"
     lang: String,
-    onOpen: () -> Unit,
     onDownload: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -33,7 +35,7 @@ fun ReceiptExportActionDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "$formatLabel — ${Localization.t("Ne yapmak istersiniz?", lang)}",
+                text = "$formatLabel ${Localization.t("indir", lang)}",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black
@@ -41,7 +43,7 @@ fun ReceiptExportActionDialog(
         },
         text = {
             Text(
-                text = Localization.t("Dosyayı görüntüleyebilir ya da telefonunuza indirebilirsiniz.", lang),
+                text = Localization.t("Dosya telefonunuza indirilecek, ardından açacağınız uygulamayı seçebileceksiniz.", lang),
                 fontSize = 13.sp,
                 color = Color.DarkGray
             )
@@ -51,16 +53,6 @@ fun ReceiptExportActionDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
-                    onClick = onOpen,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(Localization.t("Aç (Görüntüle)", lang), fontWeight = FontWeight.Bold)
-                }
                 Button(
                     onClick = onDownload,
                     modifier = Modifier.fillMaxWidth(),

@@ -5,11 +5,10 @@ import com.astrag.mobile.web.domain.model.LeaveRequest
 
 /**
  * İzin dışa aktarma denetleyicisi (gerçek .xlsx).
- * - [open]: o günün AYNI isimli dosyasını (güncel içerikle) görüntüleyicide açar; klon üretmez.
- * - [download]: telefonun İndirilenler klasörüne indirir; aynı gün tekrar indirilirse (1),(2) klonlar.
+ * - [download]: telefonun İndirilenler klasörüne indirir (aynı gün tekrar indirilirse (1),(2)
+ *   klonlar), ardından hangi uygulamayla açılacağını soran bir seçici gösterir.
  */
 class LeaveExporter(
-    val open: (leaves: List<LeaveRequest>) -> Unit,
     val download: (leaves: List<LeaveRequest>) -> Unit
 )
 

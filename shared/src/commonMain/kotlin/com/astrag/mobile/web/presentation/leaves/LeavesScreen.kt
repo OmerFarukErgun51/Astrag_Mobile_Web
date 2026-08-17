@@ -220,7 +220,6 @@ fun LeavesScreen(
         ExcelExportDialog(
             lang = lang,
             userRole = user.role,
-            onOpen = { scope -> exporter.open(exportFor(scope)); viewModel.setShowExcelDialog(false) },
             onDownload = { scope -> exporter.download(exportFor(scope)); viewModel.setShowExcelDialog(false) },
             onDismiss = { viewModel.setShowExcelDialog(false) }
         )

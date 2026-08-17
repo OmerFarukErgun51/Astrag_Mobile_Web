@@ -12,12 +12,11 @@ expect fun loadReceiptImage(path: String): ImageBitmap?
 
 /**
  * Fiş dışa aktarma denetleyicisi.
- * - [open]: o tarihin AYNI isimli dosyasını (güncel içerikle) görüntüleyicide açar; klon üretmez.
- * - [download]: telefonun İndirilenler klasörüne indirir; aynı gün tekrar indirilirse (1),(2) klonlar.
+ * - [download]: telefonun İndirilenler klasörüne indirir (aynı gün tekrar indirilirse (1),(2)
+ *   klonlar), ardından hangi uygulamayla açılacağını soran bir seçici gösterir.
  * format: "excel" (gerçek .xlsx) veya "pdf" (fotoğraflı rapor).
  */
 class ReceiptExporter(
-    val open: (receipts: List<Receipt>, categoryLabel: String, format: String) -> Unit,
     val download: (receipts: List<Receipt>, categoryLabel: String, format: String) -> Unit
 )
 

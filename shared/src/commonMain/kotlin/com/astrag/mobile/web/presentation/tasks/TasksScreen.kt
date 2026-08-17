@@ -388,18 +388,6 @@ fun TasksScreen(
             categoryName     = selectedCategory?.name ?: "",
             general          = exportGeneral || selectedCategoryId == "all",
             onGeneralChange  = { exportGeneral = it },
-            onOpen = {
-                // "Genel" (tüm şantiye) seçiliyse ham allTasks kullanılır — kategori adı çözümlemesi
-                // yalnız seçili PROJENİN kategorileri yüklü olduğu için başka projelerin görevlerinde
-                // yapılamaz. "Tümü" (yalnız bu proje) ve tek kategori için isim her zaman güncel çözülür.
-                val exportList = when {
-                    exportGeneral               -> allTasks
-                    selectedCategoryId == "all" -> allTasksInProject
-                    else                        -> allTasksInCategory
-                }
-                exporter.open(exportList)
-                showExportDialog = false
-            },
             onDownload = {
                 val exportList = when {
                     exportGeneral               -> allTasks
@@ -2387,7 +2375,6 @@ internal fun TaskExportDialog(
     categoryName    : String,
     general         : Boolean,
     onGeneralChange : (Boolean) -> Unit,
-    onOpen          : () -> Unit,
     onDownload      : () -> Unit,
     onDismiss       : () -> Unit
 ) {
@@ -2435,14 +2422,6 @@ internal fun TaskExportDialog(
                 modifier              = Modifier.fillMaxWidth(),
                 verticalArrangement   = Arrangement.spacedBy(6.dp)
             ) {
-                Button(
-                    onClick        = onOpen,
-                    modifier       = Modifier.fillMaxWidth(),
-                    shape          = RoundedCornerShape(8.dp),
-                    colors         = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))
-                ) {
-                    Text(Localization.t("Aç (Excel)", lang), fontWeight = FontWeight.Bold)
-                }
                 Button(
                     onClick        = onDownload,
                     modifier       = Modifier.fillMaxWidth(),

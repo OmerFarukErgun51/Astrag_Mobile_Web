@@ -91,40 +91,11 @@ actual fun rememberReceiptExporter(
     val mainHandler = Handler(Looper.getMainLooper())
 
     return ReceiptExporter(
-        // AÇ: dosyayı ARKA PLANDA üretir (çok fişli/fotoğraflı PDF main thread'i dondurup ANR
-        // yaratıyordu), sonra ana iş parçacığında görüntüleyicide açar. Aynı isimli dosya → klon yok.
-        open = open@{ receipts, categoryLabel, format ->
-            if (receipts.isEmpty()) { onResult(false, "Dışa aktarılacak fiş bulunmuyor."); return@open }
-            Thread {
-                try {
-                    val dir = File(context.cacheDir, "export").apply { mkdirs() }
-                    val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                    val ext = if (format == "pdf") ".pdf" else ".xlsx"
-                    val mime = if (format == "pdf") "application/pdf" else XLSX_MIME
-                    val file = File(dir, "${today}_Astrag_${receiptExportFileLabel(categoryLabel)}$ext") // sabit ad → üzerine yazılır
-                    if (format == "pdf") writeReceiptsPdf(file, receipts, categoryLabel) else writeReceiptsXlsx(file, receipts)
-
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    mainHandler.post {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, mime)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            })
-                            onResult(true, "") // görüntüleyici açıldı — bildirim gösterme
-                        } catch (e: ActivityNotFoundException) {
-                            onResult(false, if (format == "pdf") "PDF açacak bir uygulama bulunamadı."
-                                else "Excel (.xlsx) açacak bir uygulama bulunamadı. Google E-Tablolar gibi bir uygulama yükleyin.")
-                        } catch (e: Exception) {
-                            onResult(false, e.message ?: "Dosya açılamadı.")
-                        }
-                    }
-                } catch (e: Exception) {
-                    mainHandler.post { onResult(false, e.message ?: "Dosya oluşturulamadı.") }
-                }
-            }.start()
-        },
-        // İNDİR: dosyayı ARKA PLANDA üretir ve İndirilenler klasörüne kaydeder; sonuç ana iş parçacığında.
+        // İNDİR: dosyayı ARKA PLANDA üretir, İndirilenler klasörüne GERÇEKTEN kaydeder (MediaStore/
+        // FileProvider üzerinden taze bir URI alır — eski "Aç" akışındaki sabit önbellek dosyası
+        // yerine), sonra ana iş parçacığında "... ile aç" seçicisini açar. Böylece açılan dosya
+        // her zaman az önce indirilenin ta kendisi olur, hiçbir görüntüleyici eski içeriği
+        // önbellekten göstermez.
         download = download@{ receipts, categoryLabel, format ->
             if (receipts.isEmpty()) { onResult(false, "Dışa aktarılacak fiş bulunmuyor."); return@download }
             Thread {
@@ -141,8 +112,21 @@ actual fun rememberReceiptExporter(
                     tmp.delete() // geçici cache dosyasını temizle
 
                     mainHandler.post {
-                        onResult(true, if (format == "pdf") "PDF İndirilenler klasörüne indirildi → $saved"
-                            else "Excel İndirilenler klasörüne indirildi → $saved")
+                        try {
+                            context.startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(saved.uri, mime)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    },
+                                    if (format == "pdf") "PDF ile Aç" else "Excel ile Aç"
+                                )
+                            )
+                        } catch (e: ActivityNotFoundException) {
+                            // Seçici açılamasa bile indirme zaten tamamlandı — sadece bilgi ver.
+                        }
+                        onResult(true, if (format == "pdf") "PDF İndirilenler klasörüne indirildi → ${saved.label}"
+                            else "Excel İndirilenler klasörüne indirildi → ${saved.label}")
                     }
                 } catch (e: Exception) {
                     mainHandler.post { onResult(false, e.message ?: "İndirme sırasında hata oluştu.") }
@@ -152,8 +136,11 @@ actual fun rememberReceiptExporter(
     )
 }
 
-/** Dosyayı İndirilenler klasörüne yazar; aynı isim varsa numaralanır. Gerçek adı döner. */
-private fun saveToDownloads(context: Context, file: File, displayName: String, mime: String): String {
+/** İndirilen dosyanın gösterim etiketi + "... ile aç" seçicisinde kullanılacak URI'si. */
+private data class SavedDownload(val label: String, val uri: Uri)
+
+/** Dosyayı İndirilenler klasörüne yazar; aynı isim varsa numaralanır. */
+private fun saveToDownloads(context: Context, file: File, displayName: String, mime: String): SavedDownload {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, displayName) // aynı isim varsa MediaStore (1) ekler
@@ -167,7 +154,7 @@ private fun saveToDownloads(context: Context, file: File, displayName: String, m
         values.clear()
         values.put(MediaStore.Downloads.IS_PENDING, 0)
         resolver.update(uri, values, null, null)
-        "İndirilenler/${queryDisplayName(resolver, uri) ?: displayName}"
+        SavedDownload("İndirilenler/${queryDisplayName(resolver, uri) ?: displayName}", uri)
     } else {
         // Eski Android: uygulamaya özel İndirilenler klasörü; aynı gün klon için numaralama
         val dl = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
@@ -175,7 +162,8 @@ private fun saveToDownloads(context: Context, file: File, displayName: String, m
         val ext = "." + displayName.substringAfterLast('.')
         val dst = uniqueFile(dl, base, ext)
         file.copyTo(dst, overwrite = true)
-        "İndirilenler/${dst.name}"
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", dst)
+        SavedDownload("İndirilenler/${dst.name}", uri)
     }
 }
 

@@ -60,39 +60,6 @@ actual fun rememberTaskExporter(
 
     return remember {
         object : TaskExporter {
-            override fun open(tasks: List<Task>) {
-                if (tasks.isEmpty()) {
-                    onResult(false, "Dışa aktarılacak görev bulunmuyor.")
-                    return
-                }
-                Thread {
-                    try {
-                        val dir = File(context.cacheDir, "export").apply { mkdirs() }
-                        val today = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())
-                        val categoryName = tasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
-                        val file = File(dir, "${today}_$categoryName.xlsx")
-                        writeTasksXlsx(file, tasks)
-
-                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                        mainHandler.post {
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(uri, XLSX_MIME)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                })
-                                onResult(true, "")
-                            } catch (e: ActivityNotFoundException) {
-                                onResult(false, "Excel (.xlsx) açacak bir uygulama bulunamadı. Google E-Tablolar gibi bir uygulama yükleyin.")
-                            } catch (e: Exception) {
-                                onResult(false, e.message ?: "Dosya açılamadı.")
-                            }
-                        }
-                    } catch (e: Exception) {
-                        mainHandler.post { onResult(false, e.message ?: "Dosya oluşturulamadı.") }
-                    }
-                }.start()
-            }
-
             override fun download(tasks: List<Task>) {
                 if (tasks.isEmpty()) {
                     onResult(false, "Dışa aktarılacak görev bulunmuyor.")
@@ -105,13 +72,27 @@ actual fun rememberTaskExporter(
                         val categoryName = tasks.firstOrNull { it.category.isNotBlank() }?.category?.replace(" ", "_") ?: "Astrag_Gorevler"
                         val displayName = "${today}_$categoryName.xlsx"
                         val tmp = File(dir, displayName)
-                        writeTasksXlsx(tmp, tasks)
+                        // İlk tamamlanan görev ilk satırda, sonrakiler altına — bkz. sortedByCompletionOrder.
+                        writeTasksXlsx(tmp, tasks.sortedByCompletionOrder())
 
                         val saved = saveToDownloads(context, tmp, displayName)
                         tmp.delete()
 
                         mainHandler.post {
-                            onResult(true, "Excel İndirilenler klasörüne indirildi → $saved")
+                            try {
+                                context.startActivity(
+                                    Intent.createChooser(
+                                        Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(saved.uri, XLSX_MIME)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        },
+                                        "Excel ile Aç"
+                                    )
+                                )
+                            } catch (e: ActivityNotFoundException) {
+                                // Seçici açılamasa bile indirme zaten tamamlandı — sadece bilgi ver.
+                            }
+                            onResult(true, "Excel İndirilenler klasörüne indirildi → ${saved.label}")
                         }
                     } catch (e: Exception) {
                         mainHandler.post { onResult(false, e.message ?: "İndirme sırasında hata oluştu.") }
@@ -122,7 +103,9 @@ actual fun rememberTaskExporter(
     }
 }
 
-private fun saveToDownloads(context: Context, file: File, displayName: String): String {
+private data class SavedDownload(val label: String, val uri: Uri)
+
+private fun saveToDownloads(context: Context, file: File, displayName: String): SavedDownload {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, displayName)
@@ -136,14 +119,15 @@ private fun saveToDownloads(context: Context, file: File, displayName: String): 
         values.clear()
         values.put(MediaStore.Downloads.IS_PENDING, 0)
         resolver.update(uri, values, null, null)
-        "İndirilenler/${queryDisplayName(resolver, uri) ?: displayName}"
+        SavedDownload("İndirilenler/${queryDisplayName(resolver, uri) ?: displayName}", uri)
     } else {
         val dl = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
         val base = displayName.substringBeforeLast('.')
         val ext = "." + displayName.substringAfterLast('.')
         val dst = uniqueFile(dl, base, ext)
         file.copyTo(dst, overwrite = true)
-        "İndirilenler/${dst.name}"
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", dst)
+        SavedDownload("İndirilenler/${dst.name}", uri)
     }
 }
 

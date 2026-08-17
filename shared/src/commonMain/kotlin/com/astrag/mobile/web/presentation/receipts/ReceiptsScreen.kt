@@ -264,16 +264,6 @@ fun ReceiptsScreen(
         ReceiptExportActionDialog(
             format = fmt,
             lang = lang,
-            onOpen = {
-                viewModel.setExportFormat(null)
-                if (state.exportGeneral) {
-                    onFetchAllReceipts { all ->
-                        exporter.open(all.filter { !it.paid }.sortedBy { it.id }, exportLbl, fmt)
-                    }
-                } else {
-                    exporter.open(exportData, exportLbl, fmt)
-                }
-            },
             onDownload = {
                 viewModel.setExportFormat(null)
                 if (state.exportGeneral) {

@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import com.astrag.mobile.web.domain.model.Task
 
 interface TaskExporter {
-    fun open(tasks: List<Task>)
     fun download(tasks: List<Task>)
 }
 
