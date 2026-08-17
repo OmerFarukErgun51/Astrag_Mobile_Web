@@ -77,20 +77,20 @@ internal fun priorityColor(p: String): Color = when (p) {
     else     -> Color(0xFF757575)
 }
 
-internal fun priorityLabel(p: String): String = when (p) {
-    "low"    -> "Düşük"
-    "medium" -> "Orta"
-    "high"   -> "Yüksek"
-    "urgent" -> "Acil"
+internal fun priorityLabel(p: String, lang: String): String = when (p) {
+    "low"    -> Localization.t("Düşük", lang)
+    "medium" -> Localization.t("Orta", lang)
+    "high"   -> Localization.t("Yüksek", lang)
+    "urgent" -> Localization.t("Acil", lang)
     else     -> p
 }
 
-internal fun statusLabel(s: String): String = when (s) {
-    "pending"     -> "Beklemede"
-    "in_progress" -> "Devam Ediyor"
-    "blocked"     -> "Sorun Bildirildi"
-    "review"      -> "Onay Bekliyor"
-    "completed"   -> "Tamamlandı"
+internal fun statusLabel(s: String, lang: String): String = when (s) {
+    "pending"     -> Localization.t("Beklemede", lang)
+    "in_progress" -> Localization.t("Devam Ediyor", lang)
+    "blocked"     -> Localization.t("Sorun Bildirildi", lang)
+    "review"      -> Localization.t("Onay Bekliyor", lang)
+    "completed"   -> Localization.t("Tamamlandı", lang)
     else          -> s
 }
 
@@ -265,25 +265,41 @@ fun TasksScreen(
         onTargetTaskConsumed()
     }
 
+    // projectId -> Proje adı: workspace çapında (tek projeyle sınırlı değil, observeProjects tüm
+    // projeleri getirir) — Excel'deki "Proje" sütunu ve "Genel" (çoklu proje) dışa aktarma için.
+    val projectNameById = remember(projectDocs) { projectDocs.associate { it.id to it.name } }
+
     // ── Dinamik Kategori Adı Eşleme (Kategori ismi değiştiğinde Excel ve UI'da güncellenmesi için) ──
-    val resolvedTasks = remember(tasks, categories) {
+    val resolvedTasks = remember(tasks, categories, projectNameById) {
         tasks.map { t ->
             val catName = categories.firstOrNull { it.id == t.categoryId }?.name ?: t.category
-            if (t.category != catName) t.copy(category = catName) else t
+            val projName = projectNameById[t.projectId] ?: t.projectName
+            if (t.category != catName || t.projectName != projName) t.copy(category = catName, projectName = projName) else t
         }
     }
 
     // Seçili projenin TÜM görevleri (kategori bazında değil, "Tümü" seçiliyken kullanılır) —
     // Task artık kendi projectId'sini taşıdığı için kategori ID listesi kesişimine gerek yok.
-    val allTasksInProject = remember(allTasks, selectedProjectId, categories) {
+    val allTasksInProject = remember(allTasks, selectedProjectId, categories, projectNameById) {
         allTasks.filter { it.projectId == selectedProjectId }.map { t ->
             val catName = categories.firstOrNull { it.id == t.categoryId }?.name ?: t.category
-            if (t.category != catName) t.copy(category = catName) else t
+            val projName = projectNameById[t.projectId] ?: t.projectName
+            if (t.category != catName || t.projectName != projName) t.copy(category = catName, projectName = projName) else t
         }
     }
 
     val allTasksInCategory = remember(allTasksInProject, selectedCategoryId) {
         allTasksInProject.filter { it.categoryId == selectedCategoryId }
+    }
+
+    // "Genel" (tüm projeler) dışa aktarma bunu kullanır — kategori adı yalnız SEÇİLİ projenin
+    // Kategoriler'i yüklüyken çözülebildiğinden (categories tek projeye özel), farklı projelerdeki
+    // görevlerin kategori adı dokümanda son yazılan haliyle kalır; Proje adı ise HER zaman çözülür.
+    val allTasksResolved = remember(allTasks, projectNameById) {
+        allTasks.map { t ->
+            val projName = projectNameById[t.projectId] ?: t.projectName
+            if (t.projectName != projName) t.copy(projectName = projName) else t
+        }
     }
 
     val projects = remember(projectDocs) { projectDocs.map { it.name }.sorted() }
@@ -379,7 +395,7 @@ fun TasksScreen(
             onDismiss         = { showCreateTask = false },
             onSave            = { task: Task, catId: String ->
                 repo.saveTask(workspaceId, selectedProjectId, catId, task) { ok: Boolean, err: String? ->
-                    snackMessage = if (ok) "Görev oluşturuldu." else "Hata: $err"
+                    snackMessage = if (ok) Localization.t("Görev oluşturuldu.", lang) else "${Localization.t("Hata:", lang)} $err"
                 }
                 val assigneeNames = task.assignees.map { it.name }.filter { it.isNotBlank() }
                 if (assigneeNames.isNotEmpty()) {
@@ -398,7 +414,7 @@ fun TasksScreen(
             onGeneralChange  = { exportGeneral = it },
             onDownload = {
                 val exportList = when {
-                    exportGeneral               -> allTasks
+                    exportGeneral               -> allTasksResolved
                     selectedCategoryId == "all" -> allTasksInProject
                     else                        -> allTasksInCategory
                 }
@@ -413,21 +429,21 @@ fun TasksScreen(
     categoryToDelete?.let { cat ->
         AlertDialog(
             onDismissRequest = { categoryToDelete = null },
-            title   = { Text("Kategoriyi Sil") },
-            text    = { Text("\"${cat.name}\" kategorisini ve altındaki TÜM görevleri kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.") },
+            title   = { Text(Localization.t("Kategoriyi Sil", lang)) },
+            text    = { Text(Localization.t("\"${cat.name}\" kategorisini ve altındaki TÜM görevleri kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.", lang)) },
             confirmButton = {
                 TextButton(onClick = {
                     repo.deleteCategory(workspaceId, cat.projectId, cat.id) { ok, err ->
-                        snackMessage = if (ok) "\"${cat.name}\" silindi." else "Hata: $err"
+                        snackMessage = if (ok) "\"${cat.name}\" ${Localization.t("silindi.", lang)}" else "${Localization.t("Hata:", lang)} $err"
                         if (ok && selectedCategoryId == cat.id) {
                             selectedCategoryId = categories.firstOrNull { it.id != cat.id }?.id ?: "all"
                         }
                     }
                     categoryToDelete = null
-                }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
+                }) { Text(Localization.t("Sil", lang), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { categoryToDelete = null }) { Text("İptal") }
+                TextButton(onClick = { categoryToDelete = null }) { Text(Localization.t("İptal", lang)) }
             }
         )
     }
@@ -439,12 +455,12 @@ fun TasksScreen(
         var newCatName by remember(cat.id) { mutableStateOf(cat.name) }
         AlertDialog(
             onDismissRequest = { categoryToRename = null },
-            title   = { Text("Kategoriyi Adlandır") },
+            title   = { Text(Localization.t("Kategoriyi Adlandır", lang)) },
             text    = {
                 OutlinedTextField(
                     value         = newCatName,
                     onValueChange = { newCatName = it },
-                    label         = { Text("Yeni İsim") },
+                    label         = { Text(Localization.t("Yeni İsim", lang)) },
                     singleLine    = true,
                     modifier      = Modifier.fillMaxWidth()
                 )
@@ -454,14 +470,14 @@ fun TasksScreen(
                     enabled = newCatName.isNotBlank() && newCatName != cat.name,
                     onClick = {
                         repo.renameCategory(workspaceId, cat.projectId, cat.id, newCatName) { ok, err ->
-                            snackMessage = if (ok) "\"${cat.name}\" → \"$newCatName\" olarak güncellendi." else "Hata: $err"
+                            snackMessage = if (ok) Localization.t("\"${cat.name}\" → \"$newCatName\" olarak güncellendi.", lang) else "${Localization.t("Hata:", lang)} $err"
                         }
                         categoryToRename = null
                     }
-                ) { Text("Kaydet") }
+                ) { Text(Localization.t("Kaydet", lang)) }
             },
             dismissButton = {
-                TextButton(onClick = { categoryToRename = null }) { Text("İptal") }
+                TextButton(onClick = { categoryToRename = null }) { Text(Localization.t("İptal", lang)) }
             }
         )
     }
@@ -472,19 +488,19 @@ fun TasksScreen(
     projectToDelete?.let { proj ->
         AlertDialog(
             onDismissRequest = { projectToDelete = null },
-            title   = { Text("Projeyi Sil") },
-            text    = { Text("\"${proj.name}\" projesini, altındaki TÜM kategorileri ve görevleri kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.") },
+            title   = { Text(Localization.t("Projeyi Sil", lang)) },
+            text    = { Text(Localization.t("\"${proj.name}\" projesini, altındaki TÜM kategorileri ve görevleri kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.", lang)) },
             confirmButton = {
                 TextButton(onClick = {
                     repo.deleteProject(workspaceId, proj.id) { ok, err ->
-                        snackMessage = if (ok) "\"${proj.name}\" silindi." else "Hata: $err"
+                        snackMessage = if (ok) "\"${proj.name}\" ${Localization.t("silindi.", lang)}" else "${Localization.t("Hata:", lang)} $err"
                     }
                     if (selectedProjectId == proj.id) selectedProjectId = ""
                     projectToDelete = null
-                }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
+                }) { Text(Localization.t("Sil", lang), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { projectToDelete = null }) { Text("İptal") }
+                TextButton(onClick = { projectToDelete = null }) { Text(Localization.t("İptal", lang)) }
             }
         )
     }
@@ -496,12 +512,12 @@ fun TasksScreen(
         var newProjName by remember(proj.id) { mutableStateOf(proj.name) }
         AlertDialog(
             onDismissRequest = { projectToRename = null },
-            title   = { Text("Projeyi Adlandır") },
+            title   = { Text(Localization.t("Projeyi Adlandır", lang)) },
             text    = {
                 OutlinedTextField(
                     value         = newProjName,
                     onValueChange = { newProjName = it },
-                    label         = { Text("Yeni İsim") },
+                    label         = { Text(Localization.t("Yeni İsim", lang)) },
                     singleLine    = true,
                     modifier      = Modifier.fillMaxWidth()
                 )
@@ -512,14 +528,14 @@ fun TasksScreen(
                     onClick = {
                         val trimmedNew = newProjName.trim()
                         repo.renameProject(workspaceId, proj.id, trimmedNew) { ok, err ->
-                            snackMessage = if (ok) "\"${proj.name}\" → \"$trimmedNew\" olarak güncellendi." else "Hata: $err"
+                            snackMessage = if (ok) Localization.t("\"${proj.name}\" → \"$trimmedNew\" olarak güncellendi.", lang) else "${Localization.t("Hata:", lang)} $err"
                         }
                         projectToRename = null
                     }
-                ) { Text("Kaydet") }
+                ) { Text(Localization.t("Kaydet", lang)) }
             },
             dismissButton = {
-                TextButton(onClick = { projectToRename = null }) { Text("İptal") }
+                TextButton(onClick = { projectToRename = null }) { Text(Localization.t("İptal", lang)) }
             }
         )
     }
@@ -639,7 +655,7 @@ fun TasksScreen(
                                                     onDismissRequest = { projContextMenuId = null }
                                                 ) {
                                                     DropdownMenuItem(
-                                                        text    = { Text("Yeniden Adlandır", fontSize = 13.sp) },
+                                                        text    = { Text(Localization.t("Yeniden Adlandır", lang), fontSize = 13.sp) },
                                                         onClick = {
                                                             projContextMenuId    = null
                                                             showProjectDropdown  = false
@@ -650,7 +666,7 @@ fun TasksScreen(
                                                         }
                                                     )
                                                     DropdownMenuItem(
-                                                        text    = { Text("Sil", fontSize = 13.sp, color = MaterialTheme.colorScheme.error) },
+                                                        text    = { Text(Localization.t("Sil", lang), fontSize = 13.sp, color = MaterialTheme.colorScheme.error) },
                                                         onClick = {
                                                             projContextMenuId    = null
                                                             showProjectDropdown  = false
@@ -713,12 +729,10 @@ fun TasksScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment     = Alignment.CenterVertically
                 ) {
-                    val categoryButtonText = remember(selectedCategoryId, selectedCategory) {
-                        when {
-                            selectedCategory != null    -> selectedCategory.name
-                            selectedCategoryId == "all" -> "Tümü"
-                            else                        -> "Kategori"
-                        }
+                    val categoryButtonText = when {
+                        selectedCategory != null    -> selectedCategory.name
+                        selectedCategoryId == "all" -> Localization.t("Tümü", lang)
+                        else                        -> Localization.t("Kategori", lang)
                     }
                     
                     Box {
@@ -792,7 +806,7 @@ fun TasksScreen(
                                                         onDismissRequest = { catContextMenuId = null }
                                                     ) {
                                                         DropdownMenuItem(
-                                                            text    = { Text("Yeniden Adlandır", fontSize = 13.sp) },
+                                                            text    = { Text(Localization.t("Yeniden Adlandır", lang), fontSize = 13.sp) },
                                                             onClick = {
                                                                 catContextMenuId     = null
                                                                 showCategoryDropdown = false
@@ -803,7 +817,7 @@ fun TasksScreen(
                                                             }
                                                         )
                                                         DropdownMenuItem(
-                                                            text    = { Text("Sil", fontSize = 13.sp, color = MaterialTheme.colorScheme.error) },
+                                                            text    = { Text(Localization.t("Sil", lang), fontSize = 13.sp, color = MaterialTheme.colorScheme.error) },
                                                             onClick = {
                                                                 catContextMenuId     = null
                                                                 showCategoryDropdown = false
@@ -1044,9 +1058,9 @@ internal fun TaskCard(
                         resolvedAt       = ""
                     )
                     repo.saveTask(workspaceId, projectId, categoryId, updatedWithPhoto) { _, _ -> }
-                    onSnack("Tamamlama fotoğrafı yüklendi ✓")
+                    onSnack(Localization.t("Tamamlama fotoğrafı yüklendi ✓", lang))
                 } else {
-                    onSnack("Fotoğraf yüklenemedi: $err")
+                    onSnack("${Localization.t("Fotoğraf yüklenemedi:", lang)} $err")
                 }
             }
         }
@@ -1113,7 +1127,7 @@ internal fun TaskCard(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text       = priorityLabel(task.priority),
+                            text       = priorityLabel(task.priority, lang),
                             fontSize   = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color      = priorityColor(task.priority)
@@ -1126,7 +1140,7 @@ internal fun TaskCard(
                         ) {
                             Icon(
                                 Icons.Default.Delete,
-                                contentDescription = "Sil",
+                                contentDescription = Localization.t("Sil", lang),
                                 tint               = MaterialTheme.colorScheme.error,
                                 modifier           = Modifier.size(16.dp)
                             )
@@ -1171,7 +1185,7 @@ internal fun TaskCard(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "${activeAssignees.size} Çalışan",
+                                text = Localization.t("${activeAssignees.size} Çalışan", lang),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.primary
@@ -1255,12 +1269,12 @@ internal fun TaskCard(
                     OutlinedTextField(
                         value         = editValue,
                         onValueChange = { editValue = it },
-                        label         = { Text("Eklenecek Miktar (${task.unit})", fontSize = 11.sp) },
+                        label         = { Text(Localization.t("Eklenecek Miktar (${task.unit})", lang), fontSize = 11.sp) },
                         placeholder   = {
                             val myContrib = task.assignees.find {
                                 it.email.equals(currentUser.email, ignoreCase = true)
                             }?.contributedValue ?: task.currentValue
-                            Text("Katkın: ${donutFmtCard(myContrib)} / Toplam: ${donutFmtCard(task.currentValue)} / Hedef: ${donutFmtCard(task.targetValue)} ${task.unit}")
+                            Text(Localization.t("Katkın: ${donutFmtCard(myContrib)} / Toplam: ${donutFmtCard(task.currentValue)} / Hedef: ${donutFmtCard(task.targetValue)} ${task.unit}", lang))
                         },
                         singleLine    = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1271,7 +1285,7 @@ internal fun TaskCard(
                     OutlinedTextField(
                         value         = editNote,
                         onValueChange = { editNote = it },
-                        label         = { Text("Not / Açıklama", fontSize = 11.sp) },
+                        label         = { Text(Localization.t("Not / Açıklama", lang), fontSize = 11.sp) },
                         singleLine    = true,
                         modifier      = Modifier.fillMaxWidth(),
                         textStyle     = androidx.compose.ui.text.TextStyle(fontSize = 14.sp)
@@ -1398,12 +1412,12 @@ internal fun TaskCard(
                                             color = if (isActive) MaterialTheme.colorScheme.primary else Color.Gray
                                         )
                                     }
-                                    val displayName = remember(a.name, isMe, isActive) {
+                                    val displayName = run {
                                         val first = a.name.split(" ").firstOrNull() ?: a.name
                                         val suffix = when {
-                                            isMe && isActive -> " (Sen)"
-                                            isMe && !isActive -> " (Sen/Ayrıldı)"
-                                            !isActive -> " (Ayrıldı)"
+                                            isMe && isActive -> " (${Localization.t("Sen", lang)})"
+                                            isMe && !isActive -> " (${Localization.t("Sen/Ayrıldı", lang)})"
+                                            !isActive -> " (${Localization.t("Ayrıldı", lang)})"
                                             else -> ""
                                         }
                                         "$first$suffix"
@@ -1454,9 +1468,9 @@ internal fun TaskCard(
                                                 repo.saveTask(workspaceId, projectId, categoryId, updatedTask) { success, msg ->
                                                     if (success) {
                                                         onLogActivity("task_assignee_removed", "${currentUser.name} '${task.title}' görevinden ${a.name} çalışanını çıkardı", currentUser.email)
-                                                        onSnack("Çalışan görevden çıkarıldı.")
+                                                        onSnack(Localization.t("Çalışan görevden çıkarıldı.", lang))
                                                     } else {
-                                                        onSnack(msg ?: "Hata oluştu.")
+                                                        onSnack(msg ?: Localization.t("Hata oluştu.", lang))
                                                     }
                                                 }
                                             },
@@ -1464,7 +1478,7 @@ internal fun TaskCard(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Close,
-                                                contentDescription = "Görevden Çıkar",
+                                                contentDescription = Localization.t("Görevden Çıkar", lang),
                                                 tint = Color(0xFFD32F2F),
                                                 modifier = Modifier.size(14.dp)
                                             )
@@ -1480,7 +1494,7 @@ internal fun TaskCard(
                 OutlinedTextField(
                     value         = editNote,
                     onValueChange = { editNote = it },
-                    label         = { Text("Not / Açıklama", fontSize = 11.sp) },
+                    label         = { Text(Localization.t("Not / Açıklama", lang), fontSize = 11.sp) },
                     singleLine    = true,
                     modifier      = Modifier.fillMaxWidth(),
                     textStyle     = androidx.compose.ui.text.TextStyle(fontSize = 14.sp)
@@ -1532,6 +1546,7 @@ internal fun TaskCard(
                     workspaceName = workspaceName,
                     projectId     = projectId,
                     categoryId    = categoryId,
+                    lang          = lang,
                     onSnack       = onSnack
                 )
             }
@@ -1546,14 +1561,14 @@ internal fun TaskCard(
                 ) {
                     if (task.evidencePhotoUrl.isNotBlank()) {
                         Text(
-                            text = "✅ Tamamlama fotoğrafı eklendi",
+                            text = "✅ ${Localization.t("Tamamlama fotoğrafı eklendi", lang)}",
                             fontSize = 12.sp,
                             color = Color(0xFF2E7D32),
                             modifier = Modifier.weight(1f)
                         )
                     } else {
                         Text(
-                            text = "📷 Tamamlama kanıtı ekleyebilirsiniz",
+                            text = "📷 ${Localization.t("Tamamlama kanıtı ekleyebilirsiniz", lang)}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
@@ -1570,7 +1585,7 @@ internal fun TaskCard(
                             CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
                         } else {
                             Text(
-                                text = if (task.evidencePhotoUrl.isNotBlank()) "📸 Değiştir" else "📸 Fotoğraf Ekle",
+                                text = if (task.evidencePhotoUrl.isNotBlank()) "📸 ${Localization.t("Değiştir", lang)}" else "📸 ${Localization.t("Fotoğraf Ekle", lang)}",
                                 fontSize = 12.sp,
                                 color = Color.White
                             )
@@ -1580,7 +1595,7 @@ internal fun TaskCard(
                 // Fotoğraf önizlemesi (assignee)
                 if (task.evidencePhotoUrl.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
-                    EvidencePhotoPreview(url = task.evidencePhotoUrl, label = "Tamamlama Fotoğrafı")
+                    EvidencePhotoPreview(url = task.evidencePhotoUrl, label = Localization.t("Tamamlama Fotoğrafı", lang), lang = lang)
                 }
             }
 
@@ -1590,7 +1605,7 @@ internal fun TaskCard(
                 Spacer(Modifier.height(10.dp))
                 // Fotoğraf varsa onaylayıcıya göster
                 if (task.evidencePhotoUrl.isNotBlank()) {
-                    EvidencePhotoPreview(url = task.evidencePhotoUrl, label = "📸 İşçinin Tamamlama Fotoğrafı")
+                    EvidencePhotoPreview(url = task.evidencePhotoUrl, label = "📸 ${Localization.t("İşçinin Tamamlama Fotoğrafı", lang)}", lang = lang)
                     Spacer(Modifier.height(8.dp))
                 }
                 Card(
@@ -1655,7 +1670,7 @@ internal fun TaskCard(
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text(
-                            text       = "⚠️ Görevde sorun bildirildi. Sorun çözüldü mü?",
+                            text       = "⚠️ ${Localization.t("Görevde sorun bildirildi. Sorun çözüldü mü?", lang)}",
                             fontSize   = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color      = MaterialTheme.colorScheme.onErrorContainer
@@ -1674,12 +1689,12 @@ internal fun TaskCard(
                                     resolvedAt       = today
                                 )
                                 repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, err ->
-                                    if (!ok) onSnack("Hata: $err")
+                                    if (!ok) onSnack("${Localization.t("Hata:", lang)} $err")
                                     else {
                                         onLogActivity("task_resolved", "${currentUser.name} '${task.title}' görevindeki sorunu çözdü", currentUser.email)
                                         repo.deleteEvidencePhoto(workspaceId, projectId, categoryId, task.id, "sorunlar") { success, deleteErr ->
                                             if (!success && deleteErr != null) {
-                                                onSnack("Fotoğraf silinemedi: $deleteErr")
+                                                onSnack("${Localization.t("Fotoğraf silinemedi:", lang)} $deleteErr")
                                             }
                                         }
                                     }
@@ -1690,7 +1705,7 @@ internal fun TaskCard(
                             shape          = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(vertical = 4.dp)
                         ) {
-                            Text("Sorun Çözüldü", fontSize = 12.sp, color = Color.White)
+                            Text(Localization.t("Sorun Çözüldü", lang), fontSize = 12.sp, color = Color.White)
                         }
                     }
                 }
@@ -1737,7 +1752,7 @@ internal fun TaskCard(
                         contentPadding = PaddingValues(vertical = 6.dp),
                         colors         = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Text("💬 Konuşma", fontSize = 12.sp, color = Color.White)
+                        Text("💬 ${Localization.t("Konuşma", lang)}", fontSize = 12.sp, color = Color.White)
                     }
                     if (hasUnreadMessage) {
                         Box(
@@ -1762,7 +1777,7 @@ internal fun TaskCard(
                     )
                 ) {
                     Text(
-                        text  = if (task.status == "blocked" || task.blockedReason.isNotBlank()) "⚠️ Sorun" else "⚠️",
+                        text  = if (task.status == "blocked" || task.blockedReason.isNotBlank()) "⚠️ ${Localization.t("Sorun", lang)}" else "⚠️",
                         fontSize = 12.sp,
                         color = Color.White
                     )
@@ -1787,6 +1802,7 @@ internal fun TaskCard(
             projectId     = projectId,
             categoryId    = categoryId,
             workspaceUsers = workspaceUsers,
+            lang          = lang,
             onDismiss     = { showProgressFeed = false },
             onSnack       = onSnack
         )
@@ -1820,15 +1836,15 @@ internal fun TaskCard(
     if (showDelete) {
         AlertDialog(
             onDismissRequest = { showDelete = false },
-            title            = { Text("Görevi Sil", fontWeight = FontWeight.Bold) },
-            text             = { Text("\"${task.title}\" görevi kalıcı olarak silinecek. Emin misiniz?") },
+            title            = { Text(Localization.t("Görevi Sil", lang), fontWeight = FontWeight.Bold) },
+            text             = { Text(Localization.t("\"${task.title}\" görevi kalıcı olarak silinecek. Emin misiniz?", lang)) },
             confirmButton    = {
                 TextButton(onClick = { onDelete(task); showDelete = false }) {
-                    Text("Evet, Sil", color = MaterialTheme.colorScheme.error)
+                    Text(Localization.t("Evet, Sil", lang), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDelete = false }) { Text("İptal") }
+                TextButton(onClick = { showDelete = false }) { Text(Localization.t("İptal", lang)) }
             }
         )
     }
@@ -1836,6 +1852,7 @@ internal fun TaskCard(
     if (showRevisionDialog) {
         RevisionNoteDialog(
             taskTitle   = task.title,
+            lang        = lang,
             onConfirm   = { note ->
                 val updated = task.copy(
                     status       = "revision",
@@ -1856,7 +1873,7 @@ internal fun TaskCard(
     if (showAssigneesInfo) {
         AlertDialog(
             onDismissRequest = { showAssigneesInfo = false },
-            title = { Text("Çalışanlar ve Katkıları", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            title = { Text(Localization.t("Çalışanlar ve Katkıları", lang), fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     task.assignees.filter { it.isActive }.filterNot { isEngineerAssignee(it) }.forEach { a ->
@@ -1884,7 +1901,7 @@ internal fun TaskCard(
                         Spacer(Modifier.height(2.dp))
                         val total = task.assignees.filter { it.isActive }.filterNot { isEngineerAssignee(it) }.sumOf { it.contributedValue }
                         Text(
-                            "Toplam: ${donutFmtCard(total)} / ${donutFmtCard(task.targetValue)} ${task.unit}",
+                            "${Localization.t("Toplam:", lang)} ${donutFmtCard(total)} / ${donutFmtCard(task.targetValue)} ${task.unit}",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
@@ -1892,7 +1909,7 @@ internal fun TaskCard(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAssigneesInfo = false }) { Text("Kapat") }
+                TextButton(onClick = { showAssigneesInfo = false }) { Text(Localization.t("Kapat", lang)) }
             }
         )
     }
@@ -1943,10 +1960,11 @@ internal fun TaskCard(
                         onLogActivity("task_assignee_added", "${currentUser.name} '${task.title}' görevine ${u.name} ${u.surname} çalışanını ekledi", currentUser.email)
                         showAddAssigneeDialog = false
                     } else {
-                        onSnack("Hata: $err")
+                        onSnack("${Localization.t("Hata:", lang)} $err")
                     }
                 }
             },
+            lang = lang,
             onDismiss = { showAddAssigneeDialog = false }
         )
     }
@@ -1958,6 +1976,7 @@ private fun AddAssigneeDialog(
     task: Task,
     workspaceUsers: List<User>,
     workspaceId: String,
+    lang: String,
     onAdd: (User) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1984,7 +2003,7 @@ private fun AddAssigneeDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("Göreve Çalışan Ekle", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(Localization.t("Göreve Çalışan Ekle", lang), fontWeight = FontWeight.Bold, fontSize = 16.sp)
         },
         text = {
             Column(
@@ -1994,7 +2013,7 @@ private fun AddAssigneeDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("İsim veya E-posta ara...", fontSize = 13.sp) },
+                    placeholder = { Text(Localization.t("İsim veya E-posta ara...", lang), fontSize = 13.sp) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
@@ -2009,7 +2028,7 @@ private fun AddAssigneeDialog(
                         modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 20.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Eklenebilecek çalışan bulunamadı.", fontSize = 12.sp, color = Color.Gray)
+                        Text(Localization.t("Eklenebilecek çalışan bulunamadı.", lang), fontSize = 12.sp, color = Color.Gray)
                     }
                 } else {
                     LazyColumn(
@@ -2045,9 +2064,9 @@ private fun AddAssigneeDialog(
                                 }
                                 Text(
                                     text = when(u.role) {
-                                        "worker" -> "İşçi"
-                                        "foreman" -> "Formen"
-                                        "engineer" -> "Müh."
+                                        "worker" -> Localization.t("İşçi", lang)
+                                        "foreman" -> Localization.t("Formen", lang)
+                                        "engineer" -> Localization.t("Müh.", lang)
                                         else -> u.role
                                     },
                                     fontSize = 11.sp,
@@ -2063,7 +2082,7 @@ private fun AddAssigneeDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Kapat", fontWeight = FontWeight.Bold)
+                Text(Localization.t("Kapat", lang), fontWeight = FontWeight.Bold)
             }
         },
         containerColor = Color.White
@@ -2108,17 +2127,17 @@ private fun TaskDashboardDialog(task: Task, lang: String, onDismiss: () -> Unit)
                 } else {
                     // Sayısal olmayan: durum + ilerleme özeti
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        InfoRow("Durum", statusLabel(task.status))
+                        InfoRow(Localization.t("Durum", lang), statusLabel(task.status, lang))
                         InfoRow(
-                            "Atanan",
+                            Localization.t("Atanan", lang),
                             task.assignees.filter { it.isActive }.map { it.name }
                                 .takeIf { it.size > 1 }?.joinToString(", ") ?: task.assigneeName
                         )
-                        if (task.deadline.isNotBlank()) InfoRow("Son Teslim", task.deadline)
-                        if (task.startedAt.isNotBlank()) InfoRow("Başlangıç", task.startedAt)
-                        if (task.completedAt.isNotBlank()) InfoRow("Bitiş", task.completedAt)
-                        if (task.note.isNotBlank()) InfoRow("Not", task.note)
-                        if (task.blockedReason.isNotBlank()) InfoRow("Sorun", task.blockedReason)
+                        if (task.deadline.isNotBlank()) InfoRow(Localization.t("Son Teslim", lang), task.deadline)
+                        if (task.startedAt.isNotBlank()) InfoRow(Localization.t("Başlangıç", lang), task.startedAt)
+                        if (task.completedAt.isNotBlank()) InfoRow(Localization.t("Bitiş", lang), task.completedAt)
+                        if (task.note.isNotBlank()) InfoRow(Localization.t("Not", lang), task.note)
+                        if (task.blockedReason.isNotBlank()) InfoRow(Localization.t("Sorun", lang), task.blockedReason)
                     }
                 }
             }
@@ -2181,9 +2200,9 @@ private fun TaskSorunDialog(
                         resolvedAt       = ""
                     )
                     repo.saveTask(workspaceId, projectId, categoryId, updated) { _, _ -> }
-                    onSnack("Fotoğraf yüklendi.")
+                    onSnack(Localization.t("Fotoğraf yüklendi.", lang))
                 } else {
-                    onSnack("Fotoğraf yüklenemedi: $err")
+                    onSnack("${Localization.t("Fotoğraf yüklenemedi:", lang)} $err")
                 }
             }
         }
@@ -2193,7 +2212,7 @@ private fun TaskSorunDialog(
         onDismissRequest = onDismiss,
         title            = {
             Text(
-                "⚠️ ${if (isAssigner) "Sorun Raporu" else "Sorun Bildir"}",
+                "⚠️ ${if (isAssigner) Localization.t("Sorun Raporu", lang) else Localization.t("Sorun Bildir", lang)}",
                 fontWeight = FontWeight.Bold,
                 fontSize   = 16.sp
             )
@@ -2206,14 +2225,14 @@ private fun TaskSorunDialog(
                 if (isAssigner) {
                     // Yönetici görünümü: sadece okuma
                     if (task.blockedReason.isNotBlank()) {
-                        Text("Bildirilen Sorun:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                        Text(Localization.t("Bildirilen Sorun:", lang), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
                         Text(task.blockedReason, fontSize = 14.sp)
                     } else {
                         Text(Localization.t("Henüz sorun bildirilmemiş.", lang), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (task.evidencePhotoUrl.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        Text("Kanıt Fotoğrafı (Büyütmek için dokunun):", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(Localization.t("Kanıt Fotoğrafı (Büyütmek için dokunun):", lang), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Spacer(Modifier.height(4.dp))
                         Box(
                             modifier = Modifier
@@ -2257,7 +2276,7 @@ private fun TaskSorunDialog(
                     }
                     if (photoUrl.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        Text("Yüklenen Fotoğraf (Büyütmek için dokunun):", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(Localization.t("Yüklenen Fotoğraf (Büyütmek için dokunun):", lang), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Spacer(Modifier.height(4.dp))
                         Box(
                             modifier = Modifier
@@ -2292,7 +2311,7 @@ private fun TaskSorunDialog(
                                     resolvedAt       = ""
                                 )
                                 repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, err ->
-                                    if (!ok) onSnack("Kayıt başarısız: $err")
+                                    if (!ok) onSnack("${Localization.t("Kayıt başarısız:", lang)} $err")
                                     else {
                                         onLogActivity("task_blocked", "${currentUser.name} '${task.title}' görevinde sorun bildirdi: $blockedReason", currentUser.email)
                                     }
@@ -2311,7 +2330,7 @@ private fun TaskSorunDialog(
 
     // Zoom Dialog
     zoomUrl?.let { url ->
-        ZoomableImageDialog(url = url, onDismiss = { zoomUrl = null })
+        ZoomableImageDialog(url = url, lang = lang, onDismiss = { zoomUrl = null })
     }
 }
 
@@ -2500,7 +2519,12 @@ private fun CreateTaskDialog(
         }
     }
 
-    val priorities = listOf("low" to "Düşük", "medium" to "Orta", "high" to "Yüksek", "urgent" to "Acil")
+    val priorities = listOf(
+        "low" to Localization.t("Düşük", lang),
+        "medium" to Localization.t("Orta", lang),
+        "high" to Localization.t("Yüksek", lang),
+        "urgent" to Localization.t("Acil", lang)
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2632,7 +2656,7 @@ private fun CreateTaskDialog(
                                 trailingIcon = {
                                     Icon(
                                         Icons.Default.Close,
-                                        contentDescription = "Çıkar",
+                                        contentDescription = Localization.t("Çıkar", lang),
                                         modifier = Modifier.size(14.dp)
                                     )
                                 },
@@ -2780,6 +2804,7 @@ expect fun TaskNetworkImage(url: String, modifier: Modifier = Modifier)
 @Composable
 fun ZoomableImageDialog(
     url: String,
+    lang: String,
     onDismiss: () -> Unit
 ) {
     var scale by remember { mutableStateOf(1f) }
@@ -2849,7 +2874,7 @@ fun ZoomableImageDialog(
                 ) {
                     Icon(
                         imageVector        = Icons.Default.Refresh,
-                        contentDescription = "Döndür",
+                        contentDescription = Localization.t("Döndür", lang),
                         tint               = Color.White
                     )
                 }
@@ -2862,7 +2887,7 @@ fun ZoomableImageDialog(
                 ) {
                     Icon(
                         imageVector        = Icons.Default.Close,
-                        contentDescription = "Kapat",
+                        contentDescription = Localization.t("Kapat", lang),
                         tint               = Color.White
                     )
                 }
@@ -2872,7 +2897,7 @@ fun ZoomableImageDialog(
 }
 
 @Composable
-private fun EvidencePhotoPreview(url: String, label: String) {
+private fun EvidencePhotoPreview(url: String, label: String, lang: String) {
     var showZoom by remember { mutableStateOf(false) }
 
     Column {
@@ -2907,13 +2932,13 @@ private fun EvidencePhotoPreview(url: String, label: String) {
                     .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 3.dp)
             ) {
-                Text("🔍 Büyüt", fontSize = 10.sp, color = Color.White)
+                Text("🔍 ${Localization.t("Büyüt", lang)}", fontSize = 10.sp, color = Color.White)
             }
         }
     }
 
     if (showZoom) {
-        ZoomableImageDialog(url = url, onDismiss = { showZoom = false })
+        ZoomableImageDialog(url = url, lang = lang, onDismiss = { showZoom = false })
     }
 }
 
@@ -2923,6 +2948,7 @@ private fun EvidencePhotoPreview(url: String, label: String) {
 @Composable
 private fun RevisionNoteDialog(
     taskTitle : String,
+    lang      : String,
     onConfirm : (String) -> Unit,
     onDismiss : () -> Unit
 ) {
@@ -2930,20 +2956,20 @@ private fun RevisionNoteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("↩ Revize İste", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("↩ ${Localization.t("Revize İste", lang)}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text     = "\"$taskTitle\" görevi için revize açıklaması girin:",
+                    text     = Localization.t("\"$taskTitle\" görevi için revize açıklaması girin:", lang),
                     fontSize = 13.sp,
                     color    = MaterialTheme.colorScheme.onSurface
                 )
                 OutlinedTextField(
                     value         = note,
                     onValueChange = { note = it },
-                    label         = { Text("Ne düzeltilmeli?", fontSize = 12.sp) },
-                    placeholder   = { Text("Örn: Ölçüler yanlış, lütfen tekrar kontrol edin.", fontSize = 12.sp) },
+                    label         = { Text(Localization.t("Ne düzeltilmeli?", lang), fontSize = 12.sp) },
+                    placeholder   = { Text(Localization.t("Örn: Ölçüler yanlış, lütfen tekrar kontrol edin.", lang), fontSize = 12.sp) },
                     minLines      = 3,
                     maxLines      = 5,
                     modifier      = Modifier.fillMaxWidth(),
@@ -2957,11 +2983,11 @@ private fun RevisionNoteDialog(
                 enabled  = note.isNotBlank(),
                 colors   = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))
             ) {
-                Text("Revize Gönder", color = Color.White, fontSize = 13.sp)
+                Text(Localization.t("Revize Gönder", lang), color = Color.White, fontSize = 13.sp)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("İptal") }
+            TextButton(onClick = onDismiss) { Text(Localization.t("İptal", lang)) }
         }
     )
 }
@@ -2977,6 +3003,7 @@ private fun RevisionFixPanel(
     workspaceName : String,
     projectId     : String,
     categoryId    : String,
+    lang          : String,
     onSnack       : (String) -> Unit
 ) {
     var fixNote      by remember(task.id) { mutableStateOf("") }
@@ -3001,9 +3028,9 @@ private fun RevisionFixPanel(
                         note             = fixNote
                     )
                     repo.saveTask(workspaceId, projectId, categoryId, updated) { _, _ -> }
-                    onSnack("Revize düzeltmesi gönderildi ✓")
+                    onSnack(Localization.t("Revize düzeltmesi gönderildi ✓", lang))
                 } else {
-                    onSnack("Fotoğraf yüklenemedi: $err")
+                    onSnack("${Localization.t("Fotoğraf yüklenemedi:", lang)} $err")
                 }
             }
         }
@@ -3022,7 +3049,7 @@ private fun RevisionFixPanel(
                 Text("↩", fontSize = 16.sp)
                 Column {
                     Text(
-                        text       = "Revize İstendi",
+                        text       = Localization.t("Revize İstendi", lang),
                         fontSize   = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color      = Color(0xFFC62828)
@@ -3044,8 +3071,8 @@ private fun RevisionFixPanel(
             OutlinedTextField(
                 value         = fixNote,
                 onValueChange = { fixNote = it },
-                label         = { Text("Düzeltme Açıklaması", fontSize = 11.sp) },
-                placeholder   = { Text("Ne yaptığınızı açıklayın...", fontSize = 11.sp) },
+                label         = { Text(Localization.t("Düzeltme Açıklaması", lang), fontSize = 11.sp) },
+                placeholder   = { Text(Localization.t("Ne yaptığınızı açıklayın...", lang), fontSize = 11.sp) },
                 singleLine    = true,
                 modifier      = Modifier.fillMaxWidth(),
                 textStyle     = androidx.compose.ui.text.TextStyle(fontSize = 13.sp)
@@ -3064,7 +3091,7 @@ private fun RevisionFixPanel(
                     if (isUploading) {
                         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                     } else {
-                        Text("📸 Fotoğrafla Gönder", fontSize = 12.sp)
+                        Text("📸 ${Localization.t("Fotoğrafla Gönder", lang)}", fontSize = 12.sp)
                     }
                 }
                 // Sadece notla gönder
@@ -3078,7 +3105,7 @@ private fun RevisionFixPanel(
                         )
                         repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, _ ->
                             isSending = false
-                            if (ok) onSnack("Düzeltme gönderildi ✓")
+                            if (ok) onSnack(Localization.t("Düzeltme gönderildi ✓", lang))
                         }
                     },
                     enabled  = !isUploading && !isSending,
@@ -3090,7 +3117,7 @@ private fun RevisionFixPanel(
                     if (isSending) {
                         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
                     } else {
-                        Text("✓ Gönder", fontSize = 12.sp, color = Color.White)
+                        Text("✓ ${Localization.t("Gönder", lang)}", fontSize = 12.sp, color = Color.White)
                     }
                 }
             }
@@ -3111,6 +3138,7 @@ private fun ProgressFeedDialog(
     projectId: String,
     categoryId: String,
     workspaceUsers: List<User>,
+    lang: String,
     onDismiss: () -> Unit,
     onSnack: (String) -> Unit
 ) {
@@ -3138,8 +3166,8 @@ private fun ProgressFeedDialog(
     if (showClearConvoConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConvoConfirm = false },
-            title = { Text("Konuşmayı Sil", fontWeight = FontWeight.Bold) },
-            text = { Text("Bu görevin tüm konuşma mesajları ve fotoğrafları kalıcı olarak silinecek. Emin misiniz?") },
+            title = { Text(Localization.t("Konuşmayı Sil", lang), fontWeight = FontWeight.Bold) },
+            text = { Text(Localization.t("Bu görevin tüm konuşma mesajları ve fotoğrafları kalıcı olarak silinecek. Emin misiniz?", lang)) },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
@@ -3147,10 +3175,10 @@ private fun ProgressFeedDialog(
                         showClearConvoConfirm = false
                         repo.clearTaskConversation(workspaceId, projectId, categoryId, task.id, task.status) { _, _ -> }
                     }
-                ) { Text("Sil") }
+                ) { Text(Localization.t("Sil", lang)) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearConvoConfirm = false }) { Text("İptal") }
+                TextButton(onClick = { showClearConvoConfirm = false }) { Text(Localization.t("İptal", lang)) }
             }
         )
     }
@@ -3226,7 +3254,7 @@ private fun ProgressFeedDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Görev Konuşması (Fotoğraf & Mesajlar)",
+                            text = Localization.t("Görev Konuşması (Fotoğraf & Mesajlar)", lang),
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                         )
@@ -3236,7 +3264,7 @@ private fun ProgressFeedDialog(
                         IconButton(onClick = { showClearConvoConfirm = true }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Konuşmayı Sil",
+                                contentDescription = Localization.t("Konuşmayı Sil", lang),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -3244,7 +3272,7 @@ private fun ProgressFeedDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Kapat",
+                            contentDescription = Localization.t("Kapat", lang),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
@@ -3272,7 +3300,7 @@ private fun ProgressFeedDialog(
                                     shape = RoundedCornerShape(20.dp)
                                 ) {
                                     Text(
-                                        text = "Henüz bir mesaj veya fotoğraf gönderilmedi.",
+                                        text = Localization.t("Henüz bir mesaj veya fotoğraf gönderilmedi.", lang),
                                         fontSize = 12.sp,
                                         color = Color.DarkGray,
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -3305,15 +3333,15 @@ private fun ProgressFeedDialog(
                                     Column(modifier = Modifier.padding(8.dp)) {
                                         val senderUser = workspaceUsers.find { it.email.equals(msg.authorEmail, ignoreCase = true) }
                                         val roleLabel = when (senderUser?.role) {
-                                            "boss" -> "Müdür"
-                                            "manager" -> "Yönetici"
-                                            "hr" -> "İK"
-                                            "engineer" -> "Mühendis"
-                                            "foreman" -> "Formen"
-                                            "worker" -> "İşçi"
+                                            "boss" -> Localization.t("Müdür", lang)
+                                            "manager" -> Localization.t("Yönetici", lang)
+                                            "hr" -> Localization.t("İK", lang)
+                                            "engineer" -> Localization.t("Mühendis", lang)
+                                            "foreman" -> Localization.t("Formen", lang)
+                                            "worker" -> Localization.t("İşçi", lang)
                                             else -> ""
                                         }
-                                        val authorText = if (isMe) "Sen" else msg.authorName
+                                        val authorText = if (isMe) Localization.t("Sen", lang) else msg.authorName
                                         val authorWithRole = if (roleLabel.isNotBlank()) "$authorText ($roleLabel)" else authorText
 
                                         Text(
@@ -3343,7 +3371,7 @@ private fun ProgressFeedDialog(
                                                         .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
                                                         .padding(horizontal = 4.dp, vertical = 2.dp)
                                                 ) {
-                                                    Text("🔍 Büyüt", fontSize = 8.sp, color = Color.White)
+                                                    Text("🔍 ${Localization.t("Büyüt", lang)}", fontSize = 8.sp, color = Color.White)
                                                 }
                                             }
                                         }
@@ -3403,7 +3431,7 @@ private fun ProgressFeedDialog(
                     OutlinedTextField(
                         value = messageText,
                         onValueChange = { messageText = it },
-                        placeholder = { Text("Mesaj yazın...", fontSize = 13.sp) },
+                        placeholder = { Text(Localization.t("Mesaj yazın...", lang), fontSize = 13.sp) },
                         modifier = Modifier.weight(1f),
                         singleLine = false,
                         maxLines = 3,
@@ -3443,7 +3471,7 @@ private fun ProgressFeedDialog(
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
                             Text(
-                                text = "Gönder",
+                                text = Localization.t("Gönder", lang),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
                             )
@@ -3455,7 +3483,7 @@ private fun ProgressFeedDialog(
     }
 
     if (isZoomedUrl != null) {
-        ZoomableImageDialog(url = isZoomedUrl!!, onDismiss = { isZoomedUrl = null })
+        ZoomableImageDialog(url = isZoomedUrl!!, lang = lang, onDismiss = { isZoomedUrl = null })
     }
 }
 
