@@ -498,17 +498,24 @@ fun MainLayout(
                 isAdmin = canManageWorkers(currentUser.role),
                 lang = lang,
                 onNotificationClick = { n ->
-                    activeTab = when (n.category) {
-                        "worker" -> ScreenTab.WORKSPACES
-                        "task" -> ScreenTab.TASKS
-                        else -> ScreenTab.LEAVES
-                    }
-                    // Görev bildirimleri, ilgili görevin proje/kategori/sekmesine kadar götürür
-                    // (bkz. TasksScreen'in targetTaskId/onTargetTaskConsumed parametreleri).
-                    // leaveId, task bildirimleri için task.id taşır (App.kt myNotifications).
-                    if (n.category == "task") {
-                        pendingTaskDeepLinkId = n.leaveId
-                        pendingTaskAutoOpenSorun = n.kind == "task_blocked"
+                    // KÖK NEDEN: İK'nın gönderdiği düz mesaj bildirimi (hr_direct_message) category="worker"
+                    // taşıyor (AppNotification'da özel bir kategorisi yok) — bu yüzden aşağıdaki genel
+                    // kategori haritalaması onu yanlışlıkla Şantiyeler sekmesine götürüyordu. Sadece bir
+                    // mesaj gösterimi olduğu için, tıklanınca hiçbir sekmeye geçilmez — yalnız okundu
+                    // işaretlenip panel kapanır.
+                    if (n.kind != "hr_direct_message") {
+                        activeTab = when (n.category) {
+                            "worker" -> ScreenTab.WORKSPACES
+                            "task" -> ScreenTab.TASKS
+                            else -> ScreenTab.LEAVES
+                        }
+                        // Görev bildirimleri, ilgili görevin proje/kategori/sekmesine kadar götürür
+                        // (bkz. TasksScreen'in targetTaskId/onTargetTaskConsumed parametreleri).
+                        // leaveId, task bildirimleri için task.id taşır (App.kt myNotifications).
+                        if (n.category == "task") {
+                            pendingTaskDeepLinkId = n.leaveId
+                            pendingTaskAutoOpenSorun = n.kind == "task_blocked"
+                        }
                     }
                     onReadNotifications(setOf(n.id))
                     showNotifications = false
