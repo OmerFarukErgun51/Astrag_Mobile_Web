@@ -1,7 +1,5 @@
 package com.astrag.mobile.web.domain
 
-import com.astrag.mobile.web.domain.model.User
-
 /**
  * Rol tabanlı yetki kuralları — tek kaynak.
  *
@@ -36,12 +34,6 @@ fun roleLevel(role: String): Int = when (role) {
 fun canManageWorkers(role: String): Boolean =
     role == "boss" || role == "manager" || role == "hr" || role == "engineer"
 
-/** Onay verebilen roller (sekmeyi görenlerle aynı). */
-fun canApproveWorkers(role: String): Boolean = canManageWorkers(role)
-
-/** Silme yetkisi olan roller (yönetici, İK ve mühendis silebilir). */
-fun canDeleteWorkers(role: String): Boolean = canManageWorkers(role)
-
 /**
  * Bir kullanıcının onay/atama sırasında verebileceği roller.
  * - Yönetici: hepsi
@@ -62,14 +54,6 @@ fun canManageLeaves(role: String): Boolean =
 
 /** İzin takvimini görebilen roller (ekip izinlerini görenlerle aynı). */
 fun canSeeLeaveCalendar(role: String): Boolean = canManageLeaves(role)
-
-/**
- * viewer, requesterRole seviyeli bir izin talebini yönetebilir (görür + onay/ret) mi?
- * Yalnız yetkili roller ve yalnız KENDİNDEN DÜŞÜK seviyedeki talepler.
- * (Kendi talebini görme mantığı çağıran tarafta ayrıca eklenir.)
- */
-fun canManageLeaveOf(viewerRole: String, requesterRole: String): Boolean =
-    canManageLeaves(viewerRole) && roleLevel(requesterRole) < roleLevel(viewerRole)
 
 /**
  * İzin ONAY/RET yetkisi (kesin matris — görünürlükten ayrı):
@@ -119,22 +103,5 @@ fun canSeeLeaveOf(viewerRole: String, requesterRole: String, isOwn: Boolean): Bo
         "hr" -> requesterRole == "engineer" || requesterRole == "foreman" || requesterRole == "worker"
         "engineer" -> requesterRole == "foreman" || requesterRole == "worker"
         else -> false // işçi / formen: yalnız kendi
-    }
-}
-
-/**
- * Çalışanlar listesinde bir kullanıcının görebileceği kişiler:
- * - Yönetici kayıtları asla gösterilmez (herkese gizli).
- * - Onay bekleyenler (rolü atanmamış) tüm yetkili rollere görünür.
- * - Aksi halde yalnızca kendinden düşük seviyedekiler görünür.
- */
-fun visiblePeopleFor(viewer: User, people: List<User>): List<User> {
-    val viewerLevel = roleLevel(viewer.role)
-    return people.filter { p ->
-        if (p.role == "boss") return@filter false // Müdür herkese gizli
-        // Yönetici yalnız Müdür'e görünür (diğerlerine gizli).
-        if (p.role == "manager" && viewer.role != "boss") return@filter false
-        val isPending = p.workspaceStatus == "pending" || p.role.isBlank()
-        isPending || roleLevel(p.role) < viewerLevel
     }
 }

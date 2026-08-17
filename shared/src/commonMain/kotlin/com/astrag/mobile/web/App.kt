@@ -1,3 +1,4 @@
+
 package com.astrag.mobile.web
 
 import com.astrag.mobile.web.presentation.workspace.WorkspacesScreen
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.ArrowDropDown
 import com.astrag.mobile.web.presentation.network.rememberIsOnline
 import androidx.compose.material3.*
@@ -1085,46 +1085,6 @@ fun App() {
                     refreshTrigger = refreshTrigger
                 )
             }
-        }
-    }
-}
-
-@Composable
-fun PlaceholderView(title: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text = title, fontSize = 16.sp, color = Color.Gray)
-    }
-}
-
-@Composable
-fun OfflineBanner(lang: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color(0xFFFFF3E0))
-            .padding(vertical = 8.dp, horizontal = 16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Warning,
-                contentDescription = "Offline",
-                tint = Color(0xFFE65100),
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = if (lang == "en") "Working offline (saving locally)" else "Çevrimdışı çalışılıyor (veriler yerel kaydediliyor)",
-                color = Color(0xFFE65100),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
         }
     }
 }
