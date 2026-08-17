@@ -251,7 +251,7 @@ private fun ProjectBoardTaskRow(task: Task, lang: String, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = Localization.t(task.title, lang),
+                text = Localization.tContent(task.title, lang),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,

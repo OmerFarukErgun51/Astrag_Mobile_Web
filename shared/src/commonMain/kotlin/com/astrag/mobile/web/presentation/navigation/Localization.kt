@@ -24,45 +24,69 @@ object Localization {
 
     private fun cacheKey(lang: String, text: String) = "$lang|$text"
 
+    // Türkçe'ye ÖZGÜ harfler (İngilizce'de hiç geçmez) — bir metnin muhtemelen ZATEN Türkçe
+    // olduğunu ucuza/güvenle anlamak için kullanılır (bkz. tContent). KÖK NEDEN (kullanıcı
+    // bildirimi: "Fişler" menü etiketi Türkçe moddayken "Balıklar"a döndü): Google'ın "sl=auto"
+    // algılaması KISA/BELİRSİZ metinlerde (özellikle bir dilden kendi diline "çeviri" istendiğinde)
+    // yanlış dil algılayıp gerçek bir kelimeyi TAMAMEN alakasız bir kelimeye çevirebiliyor. Bu
+    // yüzden hedef dil zaten metnin göründüğü dilse, Google'a hiç SORULMAZ — metin öylece kalır.
+    private val TURKISH_ONLY_CHARS = setOf('ı', 'İ', 'ğ', 'Ğ', 'ş', 'Ş', 'ç', 'Ç')
+    private fun looksTurkish(text: String): Boolean = text.any { it in TURKISH_ONLY_CHARS }
+
+    private fun translateAndCache(text: String, lang: String) {
+        val key = cacheKey(lang, text)
+        if (pendingRequests.contains(key)) return
+        pendingRequests.add(key)
+        scope.launch {
+            try {
+                val result = translateText(text, lang)
+                withContext(Dispatchers.Main) {
+                    translationMap = translationMap + (key to result)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    pendingRequests.remove(key)
+                }
+            }
+        }
+    }
+
     /**
-     * Yerelleştirme Fonksiyonu — İKİ YÖNLÜ.
-     * Metni verilen [lang]'a çevirir (kaynak dil otomatik algılanır, bkz. translateText).
-     * Örn. Türkçe yazılmış bir görev başlığı lang="en" iken İngilizce'ye; İngilizce yazılmış bir
-     * başlık lang="tr" iken Türkçe'ye çevrilir. Çeviri arka planda yapılıp önbelleğe alınır,
-     * tamamlandığında ekran otomatik güncellenir.
+     * Yerelleştirme Fonksiyonu — SABİT ARAYÜZ METNİ için (butonlar, başlıklar, etiketler).
+     * Bu projede sabit arayüz metinleri HER ZAMAN Türkçe yazılır; lang="tr" iken hiçbir ağ
+     * isteği atılmadan metin olduğu gibi döner (tek yönlü: yalnız TR->EN). Kullanıcı içeriği
+     * (görev başlığı, takvim notu gibi HER İKİ dilde de yazılmış olabilecek metinler) için
+     * bunun yerine [tContent] kullanılır — ikisinin karıştırılması "Fişler"in "Balıklar"a
+     * dönmesi gibi hatalara yol açar.
      */
     fun t(text: String, lang: String): String {
-        if (text.isEmpty()) {
+        if (lang == "tr" || text.isEmpty()) {
             return text
         }
 
         val key = cacheKey(lang, text)
-
-        // Önbellekte çeviri varsa anında döndür (0 ms gecikme)
         val translated = translationMap[key]
-        if (translated != null) {
-            return translated
-        }
+        if (translated != null) return translated
 
-        // Çeviri henüz yapılmamışsa ve sıraya alınmamışsa arka planda başlat
-        if (!pendingRequests.contains(key)) {
-            pendingRequests.add(key)
-            scope.launch {
-                try {
-                    val result = translateText(text, lang)
-                    // Compose state ve kuyruk güncellemelerini Main Thread'de güvenli şekilde yapıyoruz
-                    withContext(Dispatchers.Main) {
-                        translationMap = translationMap + (key to result)
-                    }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) {
-                        pendingRequests.remove(key)
-                    }
-                }
-            }
-        }
+        translateAndCache(text, lang)
+        return text
+    }
 
-        // Çeviri tamamlanana kadar orijinal metni ekranda göster (UI donmaz)
+    /**
+     * Yerelleştirme Fonksiyonu — KULLANICI İÇERİĞİ için (görev başlığı/açıklaması, takvim notu
+     * gibi kullanıcının Türkçe VEYA İngilizce yazmış olabileceği serbest metinler). İKİ YÖNLÜ:
+     * metin zaten [lang] dilinde GÖRÜNÜYORSA (bkz. looksTurkish) hiç dokunulmaz; değilse arka
+     * planda çevrilip önbelleğe alınır.
+     */
+    fun tContent(text: String, lang: String): String {
+        if (text.isEmpty()) return text
+        if (lang == "tr" && looksTurkish(text)) return text
+
+        val key = cacheKey(lang, text)
+        val translated = translationMap[key]
+        if (translated != null) return translated
+
+        translateAndCache(text, lang)
         return text
     }
 

@@ -101,21 +101,10 @@ fun AttendanceCalendar(lang: String, email: String) {
     val selectedDateKey = "$currentYear-${if(currentMonth < 10) "0$currentMonth" else currentMonth}-${if(selectedDay < 10) "0$selectedDay" else selectedDay}"
     val activeNoteForSelectedDay = notesMap[selectedDateKey]
 
-    // Seçili günün notu — iki yönlü çeviri (bkz. Localization.t), her iki dil için de önbellekten
-    val translatedNote = activeNoteForSelectedDay?.let { Localization.t(it, lang) } ?: ""
-
-    // Google Translate sadece Dil Değişince veya Yeni Not Eklenince arka planda çalışır.
-    // lang="tr" dahil — notlar İngilizce yazılmışsa Türkçe moda geçince de çevrilsin diye
-    // artık yalnız "en" değil, HER dil için tetiklenir (bkz. Localization.t iki yönlü çeviri).
-    LaunchedEffect(lang, notesMap) {
-        notesMap.values.forEach { note ->
-            val cached = Localization.t(note, lang)
-            if (cached == note) { // Henüz çevrilmemişse
-                val translated = translateText(note, lang)
-                Localization.cacheTranslation(note, lang, translated)
-            }
-        }
-    }
+    // Seçili günün notu — kullanıcı içeriği olduğu için tContent kullanılır (bkz. Localization.kt):
+    // not zaten Türkçe yazılmışsa Türkçe moddayken DOKUNULMAZ; İngilizce yazılmışsa Türkçe'ye,
+    // Türkçe yazılmışsa İngilizce'ye çevrilir. Önbellek/arka plan getirme tContent'in kendi işi.
+    val translatedNote = activeNoteForSelectedDay?.let { Localization.tContent(it, lang) } ?: ""
 
     Column(modifier = Modifier.fillMaxWidth()) {
 
