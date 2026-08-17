@@ -41,6 +41,11 @@ service cloud.firestore {
         : '';
     }
 
+    function amAdmin() {
+      return exists(userDoc(myEmail()))
+        && get(userDoc(myEmail())).data.get('isAdmin', false) == true;
+    }
+
     // Rütbe (büyük = daha yetkili)
     function rank(role) {
       return role == 'boss' ? 6
@@ -78,17 +83,31 @@ service cloud.firestore {
 
       // Oluşturma: yalnız KENDİ dokümanını; rol BOŞ ("") veya kurucu "boss".
       // (Kayıt her zaman role="" yazar; ilk kurucu bulut-kontrolüyle "boss" olur.)
+      // isAdmin YALNIZ false olarak oluşturulabilir — kimse kendi hesabını admin olarak
+      // yaratamaz (ilk admin bootstrap'i her zaman Firebase Console'dan elle yapılır).
       allow create: if signedIn()
         && email == myEmail()
-        && request.resource.data.get('role', '') in ['', 'boss'];
+        && request.resource.data.get('role', '') in ['', 'boss']
+        && request.resource.data.get('isAdmin', false) == false;
 
       // Güncelleme:
       //  - KENDİ dokümanın: rol SABİT kalmalı (profil/şantiye alanları serbest).
       //  - BAŞKASI: yalnız kendinden DÜŞÜK rütbeliyi ve yalnız kendi rütbenin ALTINDAKİ role.
       allow update: if signedIn() && (
-        (email == myEmail()
-          && request.resource.data.get('role', '') == resource.data.get('role', ''))
+        // Admin: HERKESİ günceller (rütbe kısıtı yok), AMA kendi isAdmin alanını değiştiremez —
+        // kendi kendine admin yetkisini kapatamaz (bkz. canRevokeAdminOf, aynı kural client'ta da var).
+        (amAdmin() && !(
+          email == myEmail()
+          && request.resource.data.get('isAdmin', false) != resource.data.get('isAdmin', false)
+        ))
         ||
+        // Kendi profilini düzenleme: rol VE isAdmin SABİT kalmalı (yalnız ad/telefon/foto gibi
+        // profil alanları serbest).
+        (email == myEmail()
+          && request.resource.data.get('role', '') == resource.data.get('role', '')
+          && request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false))
+        ||
+        // Mevcut şantiye-hiyerarşisi kuralı — değişmedi.
         (rank(myRole()) > rank(resource.data.get('role', ''))
           && rank(request.resource.data.get('role', '')) < rank(myRole()))
       );
@@ -97,6 +116,13 @@ service cloud.firestore {
       allow delete: if signedIn() && (
         email == myEmail() || rank(myRole()) > rank(resource.data.get('role', ''))
       );
+    }
+
+    // ---- Admin panel işlem günlüğü — yalnız admin yazar, yalnız admin okur, kimse silemez ----
+    match /adminAuditLog/{entryId} {
+      allow read: if signedIn() && amAdmin();
+      allow create: if signedIn() && amAdmin();
+      allow update, delete: if false;
     }
 
     // ---- Çalışanlardan TAMAMEN silinen kişilerin gerekçesi ----
