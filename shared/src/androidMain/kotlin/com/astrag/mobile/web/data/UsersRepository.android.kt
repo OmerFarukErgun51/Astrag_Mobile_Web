@@ -24,6 +24,8 @@ private const val SANTIYELER = "Santiyeler"
 // kaydı silme sırasında yok olduğu için bu bilgi ayrı bir koleksiyonda tutulur (bkz.
 // removeUserFromAllWorkspaces/getRemovalReason).
 private const val SILINEN_CALISANLAR = "SilinenCalisanlar"
+// Admin panelinden yapılan rol değişikliği / admin ver-al işlemlerinin audit log kaydı.
+private const val ADMIN_AUDIT_LOG = "adminAuditLog"
 
 private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr"))
 
@@ -497,6 +499,92 @@ actual fun rememberUsersRepository(): UsersRepository {
                     .addOnSuccessListener { snap -> onResult(!snap.isEmpty) }
                     // Okuma hatasında güvenli taraf: VAR say → kimse otomatik Müdür olmaz.
                     .addOnFailureListener { onResult(true) }
+            },
+            updateUserRole = { email, newRole, adminEmail, onDone ->
+                val docRef = db.collection(KULLANICILAR).document(email.lowercase())
+                docRef.get().addOnSuccessListener { doc ->
+                    if (!doc.exists()) {
+                        onDone(false, "Kullanıcı bulunamadı")
+                        return@addOnSuccessListener
+                    }
+                    val oldRole = doc.getString("role") ?: ""
+                    val workspaceIds = (doc.getString("workspaceIds") ?: "")
+                        .split(",").filter { it.isNotBlank() }
+                    val auditRef = db.collection(ADMIN_AUDIT_LOG).document()
+
+                    // KÖK NEDEN (bkz. approveUser 2026-08-11 yorumu): global doküman ile şantiye
+                    // mirror kopyaları ayrı, atomik olmayan yazılırsa senkron bozulur. Burada da
+                    // aynı desen: TEK transaction, kullanıcının ÜYE OLDUĞU TÜM şantiye mirror'ları
+                    // (yalnız aktif workspaceId değil) + audit log kaydı birlikte yazılır.
+                    db.runTransaction { txn ->
+                        txn.update(docRef, mapOf("role" to newRole))
+                        workspaceIds.forEach { wsId ->
+                            val profile = HashMap(doc.data ?: hashMapOf())
+                            profile["role"] = newRole
+                            val profileRef = db.collection(SANTIYELER).document(wsId)
+                                .collection(KULLANICILAR).document(email.lowercase())
+                            txn.set(profileRef, profile)
+                        }
+                        txn.set(auditRef, hashMapOf(
+                            "adminEmail" to adminEmail.lowercase(),
+                            "targetEmail" to email.lowercase(),
+                            "action" to "role_change",
+                            "oldValue" to oldRole,
+                            "newValue" to newRole,
+                            "timestamp" to FieldValue.serverTimestamp()
+                        ))
+                        null
+                    }.addOnSuccessListener { onDone(true, null) }
+                     .addOnFailureListener { e -> onDone(false, e.message) }
+                }.addOnFailureListener { e -> onDone(false, e.message) }
+            },
+            setAdminStatus = { email, isAdminValue, adminEmail, onDone ->
+                if (!com.astrag.mobile.web.domain.canRevokeAdminOf(adminEmail, email) && !isAdminValue) {
+                    onDone(false, "Kendi admin yetkinizi kapatamazsınız")
+                    return@UsersRepository
+                }
+                val docRef = db.collection(KULLANICILAR).document(email.lowercase())
+                val auditRef = db.collection(ADMIN_AUDIT_LOG).document()
+                db.runTransaction { txn ->
+                    val doc = txn.get(docRef)
+                    if (!doc.exists()) {
+                        throw com.google.firebase.firestore.FirebaseFirestoreException(
+                            "Kullanıcı bulunamadı",
+                            com.google.firebase.firestore.FirebaseFirestoreException.Code.NOT_FOUND
+                        )
+                    }
+                    val oldValue = doc.getBoolean("isAdmin") ?: false
+                    txn.update(docRef, mapOf("isAdmin" to isAdminValue))
+                    txn.set(auditRef, hashMapOf(
+                        "adminEmail" to adminEmail.lowercase(),
+                        "targetEmail" to email.lowercase(),
+                        "action" to (if (isAdminValue) "admin_grant" else "admin_revoke"),
+                        "oldValue" to oldValue.toString(),
+                        "newValue" to isAdminValue.toString(),
+                        "timestamp" to FieldValue.serverTimestamp()
+                    ))
+                    null
+                }.addOnSuccessListener { onDone(true, null) }
+                 .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+            observeAuditLog = { limit, onEntries ->
+                db.collection(ADMIN_AUDIT_LOG)
+                    .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                    .limit(limit.toLong())
+                    .addSnapshotListener { snapshot, error ->
+                        if (error != null || snapshot == null) return@addSnapshotListener
+                        onEntries(snapshot.documents.map { doc ->
+                            com.astrag.mobile.web.domain.model.AdminAuditEntry(
+                                id = doc.id,
+                                adminEmail = doc.getString("adminEmail") ?: "",
+                                targetEmail = doc.getString("targetEmail") ?: "",
+                                action = doc.getString("action") ?: "",
+                                oldValue = doc.getString("oldValue") ?: "",
+                                newValue = doc.getString("newValue") ?: "",
+                                timestampMillis = doc.getTimestamp("timestamp")?.toDate()?.time ?: 0L
+                            )
+                        })
+                    }
             }
         )
     }

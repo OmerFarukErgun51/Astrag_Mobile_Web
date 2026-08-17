@@ -1,6 +1,7 @@
 package com.astrag.mobile.web.data
 
 import androidx.compose.runtime.Composable
+import com.astrag.mobile.web.domain.model.AdminAuditEntry
 import com.astrag.mobile.web.domain.model.User
 
 /**
@@ -46,7 +47,16 @@ class UsersRepository(
     // Buluttan ANLIK kontrol: sistemde en az bir "boss" (Müdür) var mı? Kurucu (founder) kararı
     // bellekteki (bayat olabilen) listeye değil, buna göre verilir → "herkes yönetici oluyor" biter.
     // Okuma başarısızsa güvenli taraf: true (var say) → kimse otomatik Müdür olmaz.
-    val bossExists: (onResult: (Boolean) -> Unit) -> Unit
+    val bossExists: (onResult: (Boolean) -> Unit) -> Unit,
+    // Admin panelinden: bir kullanıcının rolünü, üye olduğu TÜM şantiye mirror'larıyla
+    // birlikte atomik değiştirir. Rütbe kısıtı YOK (assignableRolesFor admin'e uygulanmaz).
+    // adminEmail: işlemi yapan admin — audit log kaydına yazılır.
+    val updateUserRole: (email: String, newRole: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Admin panelinden: bir kullanıcının isAdmin bayrağını açar/kapatır. Kendi kendine
+    // kapatma repository seviyesinde de engellenir (bkz. canRevokeAdminOf).
+    val setAdminStatus: (email: String, isAdmin: Boolean, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // adminAuditLog koleksiyonunu en yeniden eskiye dinler (ilk `limit` kayıt).
+    val observeAuditLog: (limit: Int, onEntries: (List<AdminAuditEntry>) -> Unit) -> Unit
 )
 
 @Composable
