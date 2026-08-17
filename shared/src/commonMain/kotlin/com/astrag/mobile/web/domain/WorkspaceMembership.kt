@@ -64,8 +64,12 @@ fun banReasonFor(user: User, workspaceId: String): String? = user.bannedWorkspac
  * (izin, fiş, görev, canlı akış) kendi görünümünden gizlemek için kullanılır. Bir çalışan
  * şantiyeden atılıp tekrar katılınca bu değer YENİLENİR; böylece atılmadan önceki geçmişi
  * kendi ekranında görmez, ama diğer yetkililer (kendi eski katılım tarihleri daha eski
- * olduğu için) o veriyi görmeye devam eder. Müdür için her zaman 0 (kısıtlama yok); kayıt
- * yoksa (eski üyeler, ilk kurucu) da 0 kabul edilir.
+ * olduğu için) o veriyi görmeye devam eder. ROL AYRIMI YOK — Müdür dahil HERKES için
+ * uygulanır (kullanıcı talebi: yeni katılan hiç kimse, hangi rolde olursa olsun, önceki
+ * şantiye geçmişine erişemesin). Kayıt yoksa (workspaceJoinedAt'te bu şantiye için hiç
+ * damga yok — ör. şantiyeyi kuran ilk kurucu, ya da eski/göç etmiş üyeler) 0 kabul edilir,
+ * yani kısıtlama YOKTUR — bu, "hiç onay akışından geçmemiş" anlamına gelir, "kısıtlanmasın"
+ * diye özel bir rol istisnası DEĞİLDİR.
  */
 // Cihaz saati sapması + Firestore'un bekleyen yazımlarda "createdAt" için sunucu zaman damgası
 // yerine YEREL saat TAHMİNİ kullanması (ServerTimestampBehavior.ESTIMATE) yüzünden, katılım anına
@@ -74,7 +78,7 @@ fun banReasonFor(user: User, workspaceId: String): String? = user.bannedWorkspac
 private const val JOIN_CUTOFF_GRACE_MILLIS = 5 * 60 * 1000L // 5 dakika tolerans
 
 fun workspaceJoinCutoff(user: User?): Long {
-    if (user == null || user.role == "boss") return 0L
+    if (user == null) return 0L
     val joinedAt = user.workspaceJoinedAt[user.workspaceId] ?: return 0L
     return (joinedAt - JOIN_CUTOFF_GRACE_MILLIS).coerceAtLeast(0L)
 }

@@ -56,6 +56,7 @@ import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.ProgressUpdate
 import com.astrag.mobile.web.domain.roleLevel
 import com.astrag.mobile.web.domain.roleDisplayName
+import com.astrag.mobile.web.domain.workspaceJoinCutoff
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
@@ -223,10 +224,17 @@ fun TasksScreen(
         }
     }
 
+    // Bu şantiyeye EN SON onaylandığı andan ÖNCEKİ görevleri gizler — izin/fiş/canlı akışta
+    // zaten uygulanan aynı kural (bkz. workspaceJoinCutoff), Görevler ekranının kendi bağımsız
+    // Firestore dinleyicileri (tasks/allTasks) için burada da uygulanıyor.
+    val joinCutoff = remember(user.workspaceId, user.workspaceJoinedAt) { workspaceJoinCutoff(user) }
+
     // ── Seçili kategorinin görev dinleyicisi ──────────────────────────────────
     DisposableEffect(workspaceId, selectedProjectId, selectedCategoryId, refreshKey) {
         if (selectedProjectId.isNotBlank() && selectedCategoryId.isNotBlank() && selectedCategoryId != "all") {
-            val dispose = repo.observeTasks(workspaceId, selectedProjectId, selectedCategoryId) { list: List<Task> -> tasks = list }
+            val dispose = repo.observeTasks(workspaceId, selectedProjectId, selectedCategoryId) { list: List<Task> ->
+                tasks = list.filter { it.createdAt >= joinCutoff }
+            }
             onDispose { dispose() }
         } else {
             tasks = emptyList()
@@ -236,7 +244,7 @@ fun TasksScreen(
 
     // ── Tüm görevler (işçi ve genel liste için) ────────────────────────────────
     LaunchedEffect(workspaceId, refreshKey) {
-        repo.observeAllTasks(workspaceId) { all: List<Task> -> allTasks = all }
+        repo.observeAllTasks(workspaceId) { all: List<Task> -> allTasks = all.filter { it.createdAt >= joinCutoff } }
     }
 
     // ── Bildirimden gelen hedef görev: proje/kategori/sekmeyi otomatik ayarla ──

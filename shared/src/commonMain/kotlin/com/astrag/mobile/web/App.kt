@@ -851,7 +851,13 @@ fun App() {
                         logActivity("receipt", "${currentUser!!.name} ${toDelete.size} fişi toplu sildi", currentUser!!.email)
                     },
                     onFetchAllReceipts = { onResult ->
-                        receiptsRepo.fetchAllReceiptsAllTime(currentUser?.workspaceId ?: "", onResult)
+                        // Aynı katılım-tarihi kesimi (joinCutoffMillis) burada da uygulanır — "Genel"
+                        // dışa aktarma, aylık görünümü besleyen receiptsFiltered'ı DEĞİL, doğrudan
+                        // Firestore'dan TÜM zamanların ham listesini çektiği için bu koruma olmadan
+                        // katılım tarihinden önceki fişler de dışa aktarılabiliyordu.
+                        receiptsRepo.fetchAllReceiptsAllTime(currentUser?.workspaceId ?: "") { all ->
+                            onResult(all.filter { it.createdAt >= joinCutoffMillis })
+                        }
                     },
                     onAddUserToWorkspace = { person, workspaceId, role, note ->
                         usersRepo.updateUserWorkspace(person.email, workspaceId, "approved") { ok, _ ->
