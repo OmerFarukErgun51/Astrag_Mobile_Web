@@ -64,6 +64,13 @@ service cloud.firestore {
       return role == 'boss' || role == 'manager' || role == 'engineer' || role == 'foreman';
     }
 
+    // Çalışan onaylama/rol atama yetkisi olan roller — RolePermissions.kt canManageWorkers ile
+    // birebir aynı olmalı (Müdür, Yönetici, İK, Mühendis — Formen ve İşçi DAHİL DEĞİL). Görev
+    // atama yetkisinden (canAssignRole, formen dahil) KASITLI olarak farklı bir küme.
+    function canManageWorkersRole(role) {
+      return role == 'boss' || role == 'manager' || role == 'hr' || role == 'engineer';
+    }
+
     // ---- Global kimlik: /Kullanicilar/{email} ----
     match /Kullanicilar/{email} {
       // Giriş / kurucu tespiti için okuma girişe açık (uygulama tüm listeyi dinler).
@@ -110,9 +117,35 @@ service cloud.firestore {
         && (myRole() == 'boss' || myRole() == 'manager');
 
       // ---- Üyeler: kendi üyelik kopyanı yazabilirsin (katılma/pending); okuma üyelere ----
+      // KÖK NEDEN (kullanıcı bildirimi: "formen mühendisi işçi olarak onaylayabiliyor"): bu kural
+      // yalnız "şantiyenin üyesi mi" bakıyordu — hangi rolün onaylama/rol atama YETKİSİ olduğuna
+      // hiç bakmıyordu, oysa global /Kullanicilar/{email} kuralı (yukarıda) zaten rütbe kontrolü
+      // yapıyordu. İstemci tarafı (WorkspacesScreen.kt PersonCard) düzeltildi; burası da aynı
+      // kısıtı sunucu tarafında uygulasın diye create/update ayrıştırıldı.
       match /Kullanicilar/{memberEmail} {
         allow read: if signedIn() && memberOf(wsId);
-        allow write: if signedIn() && (memberEmail == myEmail() || memberOf(wsId));
+
+        // Oluşturma: KENDİ katılma kaydını her zaman yazabilirsin (rol istemci tarafında ""
+        // olarak gelir). BAŞKASININ kaydını yalnız onaylama yetkin varsa VE ona kendi rütbenin
+        // ALTINDA bir rol veriyorsan oluşturabilirsin (approveUser/updateUserWorkspace bu yolu
+        // kullanır — işlemi yapan onaylayan kişidir, onaylanan değil).
+        allow create: if signedIn() && (
+          memberEmail == myEmail()
+          || (canManageWorkersRole(myRole()) && rank(request.resource.data.get('role', '')) < rank(myRole()))
+        );
+
+        // Güncelleme: KENDİ kaydını rolünü DEĞİŞTİRMEDEN güncelleyebilirsin; BAŞKASININ kaydını
+        // yalnız onaylama yetkin varsa VE kendi rütbenin ALTINDAKİ bir role atıyorsan (global
+        // /Kullanicilar kuralıyla aynı desen + canManageWorkersRole eklendi).
+        allow update: if signedIn() && (
+          (memberEmail == myEmail()
+            && request.resource.data.get('role', '') == resource.data.get('role', ''))
+          || (canManageWorkersRole(myRole())
+              && rank(myRole()) > rank(resource.data.get('role', ''))
+              && rank(request.resource.data.get('role', '')) < rank(myRole()))
+        );
+
+        allow delete: if signedIn() && (memberEmail == myEmail() || memberOf(wsId));
       }
 
       // ---- Diğer şantiye verisi: yalnız o şantiyenin ONAYLI üyeleri (+ Müdür) ----

@@ -534,9 +534,14 @@ private fun WorkspaceDetailCatalog(
         listOf("manager", "hr", "engineer", "foreman", "worker")
             .filter { roleRank(it) < roleRank(user.role) }
     }
-    val tabs = remember(pending, visibleRoleCats) {
+    val tabs = remember(pending, visibleRoleCats, user.role) {
         buildList {
-            if (pending.isNotEmpty()) add("pending")
+            // KÖK NEDEN: "Onay Bekleyen" sekmesi eskiden yalnız "pending.isNotEmpty()" ile
+            // gösteriliyordu — kimin onay YAPMAYA yetkili olduğuna hiç bakmıyordu. Formen (hatta
+            // İşçi) bir şantiyenin onaylı üyesiyse bu sekmeyi görüp aşağıdaki PersonCard'daki rol
+            // atama arayüzünü kullanabiliyordu; RolePermissions.canManageWorkers'a göre onay
+            // yetkisi yalnız boss/manager/hr/engineer'da olmalıydı.
+            if (pending.isNotEmpty() && canManageWorkers(user.role)) add("pending")
             addAll(visibleRoleCats)
         }
     }
@@ -719,10 +724,14 @@ private fun PersonCard(
     var selectedRole by remember { mutableStateOf<String?>(null) }
     var removeReason by remember { mutableStateOf("") }
 
+    // KÖK NEDEN: burası eskiden "kendinden düşük rütbe" (roleRank <) diye kendi ayrı mantığını
+    // uyguluyordu — bu, "hangi rolün hangi rolleri atayabileceği" kararını RolePermissions.kt'deki
+    // TEK doğru kaynaktan (assignableRolesFor) ayırıp kopyalıyordu ve formen için YANLIŞLIKLA
+    // "işçi" atamasına izin veriyordu (formen'in assignableRolesFor'da hiç karşılığı yok —
+    // onay yetkisi olmamalı). Artık tek kaynağa uyuyor: formen için bu liste boş döner, PersonCard
+    // aşağıdaki "isPending && assignable.isNotEmpty()" kontrolüyle onay arayüzünü hiç göstermez.
     val assignable = remember(currentUser.role) {
-        // "manager" yalnız Müdür (rütbe 6) için < filtresini geçer → Yönetici atamasını yalnız Müdür yapar.
-        listOf("manager", "hr", "engineer", "foreman", "worker")
-            .filter { roleRank(it) < roleRank(currentUser.role) }
+        com.astrag.mobile.web.domain.assignableRolesFor(currentUser.role)
             .map { it to roleName(it) }
     }
 
