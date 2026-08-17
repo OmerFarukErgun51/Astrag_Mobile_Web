@@ -109,7 +109,8 @@ service cloud.firestore {
         ||
         // Mevcut şantiye-hiyerarşisi kuralı — değişmedi.
         (rank(myRole()) > rank(resource.data.get('role', ''))
-          && rank(request.resource.data.get('role', '')) < rank(myRole()))
+          && rank(request.resource.data.get('role', '')) < rank(myRole())
+          && request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false))
       );
 
       // Silme: kendi hesabın veya kendinden düşük rütbeli.
