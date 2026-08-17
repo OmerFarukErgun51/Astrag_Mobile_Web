@@ -13,6 +13,9 @@ data class User(
     val dailyWage: Double = 0.0, // (Kullanılmıyor) Günlük yevmiye — sahte değer tutulmuyor
     val profilePictureUrl: String = "",
     val isActive: Boolean = true,
+    // Uygulama geneli admin yetkisi — şantiye `role` hiyerarşisinden TAMAMEN bağımsız.
+    // İlk admin Firestore konsolundan elle atanır (bkz. spec "Veri Modeli").
+    val isAdmin: Boolean = false,
 
     // YENİ GÜVENLİK ALANLARI:
     val workspaceId: String = "", // Aktif Şantiye ID'si

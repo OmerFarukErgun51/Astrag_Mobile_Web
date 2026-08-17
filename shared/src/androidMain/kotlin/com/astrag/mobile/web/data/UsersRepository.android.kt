@@ -74,6 +74,7 @@ private fun docToUser(doc: DocumentSnapshot): User? {
         workspaceIds = doc.getString("workspaceIds") ?: "",
         approvedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: "",
         uid = doc.getString("uid") ?: "",
+        isAdmin = doc.getBoolean("isAdmin") ?: false,
         shortId = doc.getString("shortId") ?: "",
         createdAt = createdStr,
         approvedAt = approvedStr,
@@ -91,6 +92,7 @@ private fun userToData(user: User, createdAt: Any): HashMap<String, Any> = hashM
     // Konsolda dokümana basınca üstte görünsün diye birleşik ad ("a..." → alfabetik başta).
     "adSoyad" to "${user.name} ${user.surname}".trim(),
     "uid" to (FirebaseAuth.getInstance().currentUser?.uid ?: user.uid),
+    "isAdmin" to user.isAdmin,
     "shortId" to user.shortId,
     "email" to user.email,
     "name" to user.name,
