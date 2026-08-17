@@ -2,6 +2,7 @@ package com.astrag.mobile.web.presentation.receipts
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.astrag.mobile.web.domain.model.Receipt
+import com.astrag.mobile.web.presentation.components.ZoomableBitmapDialog
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 /**
@@ -73,6 +75,8 @@ fun ReceiptDetailDialog(
         }
     }
 
+    var showFullScreenPhoto by remember { mutableStateOf(false) }
+
     var vendor by remember(receipt.id) { mutableStateOf(receipt.vendor) }
     var date by remember(receipt.id) { mutableStateOf(receipt.date) }
     var amount by remember(receipt.id) { mutableStateOf(receipt.amount.toString()) }
@@ -109,6 +113,7 @@ fun ReceiptDetailDialog(
                             .fillMaxWidth()
                             .heightIn(max = 200.dp)
                             .background(Color(0xFFEDEDED), RoundedCornerShape(8.dp))
+                            .clickable { showFullScreenPhoto = true }
                     )
                 } else {
                     Box(
@@ -227,4 +232,12 @@ fun ReceiptDetailDialog(
         },
         containerColor = Color.White
     )
+
+    val fullScreenImage = image
+    if (showFullScreenPhoto && fullScreenImage != null) {
+        ZoomableBitmapDialog(
+            image = fullScreenImage,
+            onDismiss = { showFullScreenPhoto = false }
+        )
+    }
 }
