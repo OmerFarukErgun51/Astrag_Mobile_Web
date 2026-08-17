@@ -310,6 +310,15 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     }
             },
             deleteReceipt = { workspaceId, id, category, monthFolder, deleteStorage, onDone ->
+                // KÖK NEDEN: fotoğraf henüz Storage'a yüklenmemişken (saveReceipt'in kuyruğa aldığı
+                // WorkManager işi "sync_$id" hâlâ bekliyor/çalışıyorken) fiş silinirse, aşağıdaki
+                // Storage.delete() o an ORTADA OLMAYAN bir dosyayı silmeye çalışıp sessizce başarısız
+                // olur — SONRA yükleme işi tamamlanıp dosyayı Storage'a YENİDEN oluşturur. Fiş zaten
+                // silindiği için bu dosyayı bir daha kimse silmez → kalıcı yetim dosya. Bu yüzden
+                // silmeden ÖNCE bekleyen/çalışan yükleme işi iptal edilir (ReceiptsRepository.android.kt
+                // saveReceipt'teki "sync_${receipt.id}" adıyla aynı iş).
+                androidx.work.WorkManager.getInstance(context).cancelUniqueWork("sync_$id")
+
                 // Firestore belgesini anında sil (yerel veritabanında hemen kaybolur, çevrimdışı-dostu!)
                 receiptDoc(db, workspaceId, category, monthFolder, id).delete()
                     .addOnCompleteListener { task ->
@@ -321,11 +330,16 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     }
                 pendingReceiptDoc(db, workspaceId, id).delete()
 
-                // Eğer deleteStorage true ise resmi Storage'dan da arka planda sil
+                // Eğer deleteStorage true ise resmi Storage'dan da arka planda sil. Başarısız olursa
+                // artık ESKİDEN OLDUĞU GİBİ sessizce yutulmuyor — en azından logda görünür kalır
+                // (bu repo'da Crashlytics/merkezi hata raporlama yok, bkz. admin panel Faz 3 planı).
                 if (deleteStorage) {
                     FirebaseStorage.getInstance().reference
                         .child(receiptStoragePath(workspaceId, category, monthFolder, id))
                         .delete()
+                        .addOnFailureListener { e ->
+                            android.util.Log.e("ReceiptsRepository", "Storage silme başarısız: $id (${e.message})", e)
+                        }
                 }
             },
             payReceipt = { workspaceId, id, category, monthFolder, onDone ->
@@ -346,6 +360,12 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 if (receiptsToDelete.isEmpty()) {
                     onDone(true, null)
                 } else {
+                    // Aynı yarış durumu tekli silmedeki gibi: her fiş için bekleyen/çalışan yükleme
+                    // işi, Firestore/Storage silmelerinden ÖNCE iptal edilir (bkz. deleteReceipt).
+                    receiptsToDelete.forEach { r ->
+                        androidx.work.WorkManager.getInstance(context).cancelUniqueWork("sync_${r.id}")
+                    }
+
                     // Firestore WriteBatch en fazla 500 işlem alır — 500'lük gruplara böl.
                     val chunks = receiptsToDelete.chunked(500)
                     var remaining = chunks.size
@@ -370,6 +390,9 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                         FirebaseStorage.getInstance().reference
                             .child(receiptStoragePath(workspaceId, r.category, monthFolder, r.id))
                             .delete()
+                            .addOnFailureListener { e ->
+                                android.util.Log.e("ReceiptsRepository", "Storage toplu silme başarısız: ${r.id} (${e.message})", e)
+                            }
                     }
                 }
             },
