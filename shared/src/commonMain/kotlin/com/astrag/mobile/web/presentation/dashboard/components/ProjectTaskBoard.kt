@@ -120,7 +120,7 @@ fun ProjectTaskBoard(
                         horizontalArrangement = Arrangement.End
                     ) {
                         IconButton(onClick = { selectedTaskForDetail = null }) {
-                            Icon(Icons.Default.Close, contentDescription = "Kapat")
+                            Icon(Icons.Default.Close, contentDescription = Localization.t("Kapat", lang))
                         }
                     }
                     Box(

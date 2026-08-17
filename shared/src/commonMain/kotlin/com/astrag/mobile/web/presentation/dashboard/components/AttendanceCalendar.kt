@@ -198,7 +198,7 @@ fun AttendanceCalendar(lang: String) {
                             },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(Icons.Default.ArrowBack, contentDescription = Localization.t("Geri", lang), tint = MaterialTheme.colorScheme.onSurface)
                         }
 
                         // BAŞLIĞA TIKLAYINCA AY/YIL SEÇİM PENCERESİ AÇILIR
@@ -224,7 +224,7 @@ fun AttendanceCalendar(lang: String) {
                             },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Default.ArrowForward, contentDescription = "İleri", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(Icons.Default.ArrowForward, contentDescription = Localization.t("İleri", lang), tint = MaterialTheme.colorScheme.onSurface)
                         }
                     }
 
@@ -357,7 +357,7 @@ fun AttendanceCalendar(lang: String) {
                         },
                         modifier = Modifier.size(24.dp)
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Düzenle", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.Edit, contentDescription = Localization.t("Düzenle", lang), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
 

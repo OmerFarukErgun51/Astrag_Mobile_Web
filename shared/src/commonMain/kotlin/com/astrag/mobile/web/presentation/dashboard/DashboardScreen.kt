@@ -207,7 +207,7 @@ private fun WeatherWidget(lang: String) {
             ) {
                 Icon(
                     imageVector = Icons.Default.Info,
-                    contentDescription = "Hava Durumu",
+                    contentDescription = Localization.t("Hava Durumu", lang),
                     modifier = Modifier.size(20.dp),
                     tint = Color(0xFFFFA726)
                 )
@@ -235,7 +235,7 @@ private fun WeatherWidget(lang: String) {
                             fontSize = 15.sp
                         )
                         Text(
-                            text = "${weather!!.temperatureC.roundToInt()}°C · ${weather!!.description}",
+                            text = "${weather!!.temperatureC.roundToInt()}°C · ${Localization.t(weather!!.description, lang)}",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

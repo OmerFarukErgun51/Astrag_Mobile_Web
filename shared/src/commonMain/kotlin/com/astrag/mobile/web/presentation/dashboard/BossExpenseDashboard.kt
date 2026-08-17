@@ -78,16 +78,16 @@ fun BossExpenseDashboard(
         ) {
             IconButton(onClick = {
                 if (month == 1) onMonthChange(year - 1, 12) else onMonthChange(year, month - 1)
-            }) { Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Önceki ay") }
+            }) { Icon(Icons.Default.KeyboardArrowLeft, contentDescription = Localization.t("Önceki ay", lang)) }
             Text(
-                text = "${MONTH_NAMES[(month - 1).coerceIn(0, 11)]} $year",
+                text = "${Localization.t(MONTH_NAMES[(month - 1).coerceIn(0, 11)], lang)} $year",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             IconButton(onClick = {
                 if (month == 12) onMonthChange(year + 1, 1) else onMonthChange(year, month + 1)
-            }) { Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Sonraki ay") }
+            }) { Icon(Icons.Default.KeyboardArrowRight, contentDescription = Localization.t("Sonraki ay", lang)) }
         }
 
         // Hero: toplam gider
@@ -151,7 +151,7 @@ fun BossExpenseDashboard(
         } else {
             perCategory.forEach { (catId, total) ->
                 BarRow(
-                    label = receiptCategoryName(catId),
+                    label = Localization.t(receiptCategoryName(catId), lang),
                     amount = total,
                     fraction = (total / maxCat).toFloat(),
                     color = receiptCategoryColor(catId)

@@ -49,7 +49,7 @@ fun HRPanel(
             Snackbar(
                 action = {
                     TextButton(onClick = { snackbarMessage = null }) {
-                        Text("Tamam", color = MaterialTheme.colorScheme.inversePrimary)
+                        Text(Localization.t("Tamam", lang), color = MaterialTheme.colorScheme.inversePrimary)
                     }
                 },
                 modifier = Modifier.padding(bottom = 8.dp)
@@ -226,7 +226,7 @@ fun HRPanel(
             onSend = { text ->
                 if (currentUser != null) {
                     onSendHrMessage(worker.email, text)
-                    snackbarMessage = "Mesaj '${worker.name}' adlı çalışana iletildi."
+                    snackbarMessage = Localization.t("Mesaj '${worker.name}' adlı çalışana iletildi.", lang)
                 }
                 selectedUserForMsg = null
             }
