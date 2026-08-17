@@ -1206,8 +1206,18 @@ private fun AddUserToWorkspaceDialog(
 
 @Composable
 private fun InfoRow(label: String, value: String) {
-    Row {
+    // KÖK NEDEN: Row sınırsız genişlikte ölçüldüğü için (fillMaxWidth/weight yoktu), İngilizce
+    // çeviri Türkçe orijinalinden uzun geldiğinde (ör. "Şantiyeye Katılım Tarihi" -> daha uzun bir
+    // İngilizce karşılık + saat damgası) satır kartın sağından taşıp kırpılıyordu. value alanına
+    // weight verilip Row genişliğe sabitlenince, sığmayan metin ikinci satıra sarılır — taşmaz.
+    Row(modifier = Modifier.fillMaxWidth()) {
         Text(text = "$label: ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text = value, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+        Text(
+            text = value,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
