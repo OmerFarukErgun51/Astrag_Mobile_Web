@@ -231,21 +231,47 @@ actual fun rememberUsersRepository(): UsersRepository {
                 }
             },
             deleteUser = { email, onDone ->
-                db.collection(KULLANICILAR).document(email.lowercase())
-                    .delete()
-                    .addOnSuccessListener {
-                        val auth = FirebaseAuth.getInstance()
-                        val currentUser = auth.currentUser
-                        if (currentUser != null && currentUser.email?.lowercase() == email.lowercase()) {
-                            currentUser.delete()
-                                .addOnCompleteListener {
-                                    onDone(true, null)
-                                }
-                        } else {
-                            onDone(true, null)
+                // KÖK NEDEN (kullanıcı bildirimi: "hesabı sildim ama Firestore'da hâlâ duruyor"):
+                // bu fonksiyon SADECE global /Kullanicilar/{email} dokümanını siliyordu — üye
+                // olunan şantiyelerin /Santiyeler/{ws}/Kullanicilar/{email} ayna kopyaları hiç
+                // silinmiyordu. Uygulama giriş kararını (kayıt ol / giriş yap) global dokümana
+                // bakarak verdiği için silme "başarılı" görünüyordu, ama Firestore konsolunda o
+                // kullanıcının kaydı şantiye ayna kopyalarında yetim olarak kalıyordu. Aynı kök
+                // neden daha önce removeUserFromAllWorkspaces'te bulunup düzeltilmişti (TÜM
+                // şantiyeler taranır, yalnız workspaceIds alanına güvenilmez); aynı düzeltme
+                // burada da uygulanıyor.
+                val emailLower = email.lowercase()
+                val docRef = db.collection(KULLANICILAR).document(emailLower)
+
+                fun deleteGlobalAndAuth() {
+                    docRef.delete()
+                        .addOnSuccessListener {
+                            val auth = FirebaseAuth.getInstance()
+                            val authUser = auth.currentUser
+                            if (authUser != null && authUser.email?.lowercase() == emailLower) {
+                                authUser.delete().addOnCompleteListener { onDone(true, null) }
+                            } else {
+                                onDone(true, null)
+                            }
                         }
+                        .addOnFailureListener { e -> onDone(false, e.message) }
+                }
+
+                db.collection(SANTIYELER).get().addOnSuccessListener { wsSnap ->
+                    val allWorkspaceIds = wsSnap.documents.map { it.id }
+                    if (allWorkspaceIds.isEmpty()) {
+                        deleteGlobalAndAuth()
+                        return@addOnSuccessListener
                     }
-                    .addOnFailureListener { e -> onDone(false, e.message) }
+                    val remaining = AtomicInteger(allWorkspaceIds.size)
+                    fun subDone() { if (remaining.decrementAndGet() <= 0) deleteGlobalAndAuth() }
+                    allWorkspaceIds.forEach { wsId ->
+                        db.collection(SANTIYELER).document(wsId)
+                            .collection(KULLANICILAR).document(emailLower)
+                            .delete()
+                            .addOnCompleteListener { subDone() }
+                    }
+                }.addOnFailureListener { e -> onDone(false, e.message) }
             },
             getUser = { email, onResult ->
                 db.collection(KULLANICILAR).document(email.lowercase()).get()
