@@ -3,6 +3,7 @@ package com.astrag.mobile.web.data
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.LeaveRequest
+import com.astrag.mobile.web.presentation.leaves.newLeaveId
 import com.google.firebase.firestore.FirebaseFirestore
 
 // Hiyerarşik yapı: /Şantiyeler/{workspaceId}/İzinler/{id}
@@ -14,6 +15,23 @@ actual fun rememberLeavesRepository(): LeavesRepository {
     val db = remember { FirebaseFirestore.getInstance() }
     return remember {
         LeavesRepository(
+            getNextLeaveId = { workspaceId, onResult ->
+                val counterRef = db.collection(SANTIYELER).document(workspaceId)
+                    .collection("Sayaclar").document("izinSayaci")
+                db.runTransaction { txn ->
+                    val current = txn.get(counterRef).getLong("sonNumara") ?: 0L
+                    val next = current + 1
+                    txn.set(counterRef, mapOf("sonNumara" to next))
+                    next
+                }.addOnSuccessListener { next ->
+                    onResult("IZN-" + next.toString().padStart(5, '0'))
+                }.addOnFailureListener {
+                    // Transaction başarısız olursa (ör. çevrimdışı) sıralı olmasa da ASLA
+                    // çakışmayan zaman damgalı bir kimliğe düşer (bkz. ReceiptsRepository
+                    // getNextReceiptId ile aynı desen).
+                    onResult(newLeaveId())
+                }
+            },
             saveLeave = { workspaceId, leave, onDone ->
                 val createdAtVal = if (leave.createdAt == 0L) System.currentTimeMillis() else leave.createdAt
                 val data = hashMapOf(

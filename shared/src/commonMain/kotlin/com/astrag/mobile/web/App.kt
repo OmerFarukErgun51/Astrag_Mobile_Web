@@ -4,7 +4,6 @@ import com.astrag.mobile.web.presentation.workspace.WorkspacesScreen
 import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
 import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
-import com.astrag.mobile.web.presentation.leaves.nextLeaveId
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -764,10 +763,12 @@ fun App() {
                     },
                     onLanguageChange = { currentLanguage = it },
                     onSubmitLeave = { raw ->
-                        val newId = nextLeaveId(leaveRequests)
-                        val req = raw.copy(id = newId)
-                        leavesRepo.saveLeave(currentUser?.workspaceId ?: "", req) { _, _ -> }
-                        logActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
+                        val wsId = currentUser?.workspaceId ?: ""
+                        leavesRepo.getNextLeaveId(wsId) { newId ->
+                            val req = raw.copy(id = newId)
+                            leavesRepo.saveLeave(wsId, req) { _, _ -> }
+                            logActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
+                        }
                     },
                     onUpdateLeave = { req, originalDays ->
                         val isLengthened = req.totalDays > originalDays
