@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -357,9 +358,14 @@ private fun RegisterForm(
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
-            value = phone, onValueChange = { phone = it; errorMessage = "" },
+            // Sadece rakam kabul edilir, 11 haneyle sınırlıdır (0 + 10 hane) — harf veya
+            // rastgele uzunlukta bir "numara" ile kayıt olunamasın diye girişte filtrelenir.
+            value = phone,
+            onValueChange = { input -> phone = input.filter { it.isDigit() }.take(11); errorMessage = "" },
             label = { Text("Telefon Numarası") }, placeholder = { Text("05xx xxx xx xx") },
-            singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors
+            singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Phone),
+            modifier = Modifier.fillMaxWidth(), colors = fieldColors
         )
 
         Spacer(Modifier.height(12.dp))
@@ -387,6 +393,8 @@ private fun RegisterForm(
                     !(mail.endsWith("@gmail.com") || mail.endsWith("@astrag.com.tr")) ->
                         errorMessage = "Geçerli bir Google hesabı gerekli (@gmail.com veya @astrag.com.tr)."
                     phone.isBlank() -> errorMessage = "Telefon numarası zorunludur."
+                    phone.length != 11 || !phone.startsWith("0") ->
+                        errorMessage = "Geçerli bir telefon numarası girin (0 ile başlayan 11 haneli)."
                     else -> onRegister(
                         User(
                             username = mail.substringBefore("@"),
