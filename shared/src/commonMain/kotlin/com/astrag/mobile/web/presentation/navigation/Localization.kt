@@ -33,6 +33,14 @@ object Localization {
     private val TURKISH_ONLY_CHARS = setOf('ı', 'İ', 'ğ', 'Ğ', 'ş', 'Ş', 'ç', 'Ç')
     private fun looksTurkish(text: String): Boolean = text.any { it in TURKISH_ONLY_CHARS }
 
+    // Google'ın ücretsiz/resmi olmayan çeviri uç noktası KISA/BELİRSİZ Türkçe kelimelerde bazen
+    // tamamen alakasız bir sonuç veriyor (kanıtlanmış örnek: "Fişler" -> "Fishes"/"Balıklar",
+    // "fiş" kelimesi "fish" ile karıştırılıyor). Böyle BİLİNEN, tekrar tekrar yanlış çıkan sabit
+    // arayüz etiketleri için canlı çeviriye hiç gitmeden doğru sonucu doğrudan döneriz.
+    private val KNOWN_TRANSLATIONS = mapOf(
+        ("en" to "Fişler") to "Receipts"
+    )
+
     private fun translateAndCache(text: String, lang: String) {
         val key = cacheKey(lang, text)
         if (pendingRequests.contains(key)) return
@@ -63,6 +71,8 @@ object Localization {
         if (lang == "tr" || text.isEmpty()) {
             return text
         }
+
+        KNOWN_TRANSLATIONS[lang to text]?.let { return it }
 
         val key = cacheKey(lang, text)
         val translated = translationMap[key]
