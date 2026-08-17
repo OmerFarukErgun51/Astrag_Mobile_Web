@@ -5,7 +5,10 @@ data class Task(
     val title: String, // Görev Başlığı
     val projectId: String = "", // GörevKategorileri (proje) belge ID'si — kategori bunun altında yaşar
     val categoryId: String = "", // Kategoriler alt-koleksiyonu belge ID'si
-    val category: String = "", // Görüntülenen kategori adı (UI'da okunabilirlik için)
+    val category: String = "", // Görüntülenen KATEGORİ adı (UI'da okunabilirlik için)
+    val projectName: String = "", // Görüntülenen PROJE adı — TasksScreen'de projectId'den çözülür,
+                                   // yalnız Excel dışa aktarmada "Proje" sütunu için kullanılır
+                                   // (category'den ayrı: category = alt-kategori, projectName = proje)
     val description: String, // Görev Detayları / Talimatlar
     val location: String = "", // Görevin yapılacağı yer/konum (ADIM 9 — Excel'e dahil edilmez)
     val assigneeEmail: String, // Görevlendirilen Çalışanın E-postası (gerük. uyumluluk, ilk kisi)

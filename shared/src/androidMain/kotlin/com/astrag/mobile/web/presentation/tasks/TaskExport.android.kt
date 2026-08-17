@@ -169,12 +169,16 @@ private fun statusLabel(status: String): String = when (status) {
 }
 
 private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
+    // KÖK NEDEN: "PROJE" sütunu t.category'den (asıl adıyla ALT-KATEGORİ, bkz. Task.kt) doluyordu —
+    // gerçek proje adı (t.projectName) hiç dışa aktarılmıyordu. Artık "Proje" gerçek proje adını,
+    // yanındaki yeni "Kategori" sütunu da alt-kategori adını gösteriyor.
     val headers = listOf(
         "#",
         "Yapılacak İş",
         "Açıklama / Notlar",
         "İlgili",
-        "PROJE",
+        "Proje",
+        "Kategori",
         "İş Açılış Tarihi",
         "İşe Başlama Tarihi",
         "Tamamlanma Tarihi"
@@ -188,6 +192,7 @@ private fun writeTasksXlsx(out: File, tasks: List<Task>): File {
             t.title,
             t.description,
             t.assigneeName,
+            t.projectName.ifBlank { t.category },
             t.category,
             createdDateStr,
             if (t.startedAt.isNotBlank()) t.startedAt else "-",

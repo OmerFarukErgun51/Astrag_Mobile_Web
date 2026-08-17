@@ -244,37 +244,31 @@ fun ReceiptsScreen(
         .sortedBy { it.id }
     val exportLbl = if (state.exportGeneral) "Genel" else receiptCategoryExportLabel(state.selectedCategory)
 
-    // 5a. DIŞA AKTARMA: kapsam (kategori/genel) + biçim (Excel / PDF)
+    // 5. DIŞA AKTARMA: kapsam (kategori/genel) + biçim (Excel / PDF) seçilir seçilmez doğrudan
+    // indirilir — ayrı bir "İndir"i onayla" ara ekranı YOK (tek eylem kaldığı için gereksiz bir
+    // ekstra tıklamaydı, bkz. exporter.download artık indirdikten hemen sonra "... ile aç"
+    // seçicisini kendisi açıyor).
+    // "Genel" seçiliyse yalnız o an yüklü ay değil, TÜM aylar taranıp getirilir (bkz.
+    // onFetchAllReceipts) — aksi halde "Genel" adı yanıltıcı olurdu (yalnız görüntülenen ayı verir).
+    fun downloadReceipts(fmt: String) {
+        if (state.exportGeneral) {
+            onFetchAllReceipts { all ->
+                exporter.download(all.filter { !it.paid }.sortedBy { it.id }, exportLbl, fmt)
+            }
+        } else {
+            exporter.download(exportData, exportLbl, fmt)
+        }
+    }
+
     if (state.showExportDialog) {
         ReceiptExportDialog(
             lang = lang,
             categoryName = receiptCategoryName(state.selectedCategory),
             general = state.exportGeneral,
             onGeneralChange = { viewModel.setExportGeneral(it) },
-            onExcel = { viewModel.setShowExportDialog(false); viewModel.setExportFormat("excel") },
-            onPdf = { viewModel.setShowExportDialog(false); viewModel.setExportFormat("pdf") },
+            onExcel = { viewModel.setShowExportDialog(false); downloadReceipts("excel") },
+            onPdf = { viewModel.setShowExportDialog(false); downloadReceipts("pdf") },
             onDismiss = { viewModel.setShowExportDialog(false) }
-        )
-    }
-
-    // 5b. AÇ (görüntüle, klon yok) / İNDİR (klonlu)
-    // "Genel" seçiliyse yalnız o an yüklü ay değil, TÜM aylar taranıp getirilir (bkz.
-    // onFetchAllReceipts) — aksi halde "Genel" adı yanıltıcı olurdu (yalnız görüntülenen ayı verir).
-    state.exportFormat?.let { fmt ->
-        ReceiptExportActionDialog(
-            format = fmt,
-            lang = lang,
-            onDownload = {
-                viewModel.setExportFormat(null)
-                if (state.exportGeneral) {
-                    onFetchAllReceipts { all ->
-                        exporter.download(all.filter { !it.paid }.sortedBy { it.id }, exportLbl, fmt)
-                    }
-                } else {
-                    exporter.download(exportData, exportLbl, fmt)
-                }
-            },
-            onDismiss = { viewModel.setExportFormat(null) }
         )
     }
 
