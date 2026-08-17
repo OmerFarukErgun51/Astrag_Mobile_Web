@@ -273,23 +273,6 @@ fun ReceiptScanDialog(
     }
 }
 
-/** Triple(yıl, ay, gün) -> "gg.AA.yyyy" */
-private fun tripleToDdmmyyyy(t: Triple<Int, Int, Int>): String {
-    val dd = t.third.toString().padStart(2, '0')
-    val mm = t.second.toString().padStart(2, '0')
-    return "$dd.$mm.${t.first}"
-}
-
-/** "gg.AA.yyyy" -> Triple(yıl, ay, gün); ayrıştırılamazsa null. */
-private fun ddmmyyyyToTriple(s: String): Triple<Int, Int, Int>? {
-    val p = s.split(".")
-    if (p.size != 3) return null
-    val d = p[0].toIntOrNull() ?: return null
-    val m = p[1].toIntOrNull() ?: return null
-    val y = p[2].toIntOrNull() ?: return null
-    return Triple(y, m, d)
-}
-
 /** 1850.0 -> "1850.00" düzenlenebilir metin alanı için sade gösterim */
 private fun formatAmount(value: Double): String {
     val rounded = (value * 100).toLong()

@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.presentation.components.ZoomableBitmapDialog
+import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.navigation.Localization
 
 /**
@@ -76,6 +77,8 @@ fun ReceiptDetailDialog(
     }
 
     var showFullScreenPhoto by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    val currentYr = remember { currentDate().first }
 
     var vendor by remember(receipt.id) { mutableStateOf(receipt.vendor) }
     var date by remember(receipt.id) { mutableStateOf(receipt.date) }
@@ -139,14 +142,34 @@ fun ReceiptDetailDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = date,
-                    onValueChange = { date = it },
-                    label = { Text(Localization.t("Fiş Tarihi (gg.AA.yyyy)", lang)) },
-                    singleLine = true,
-                    colors = receiptFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
+                // TARİH: KÖK NEDEN — bu alan eskiden elle yazılan bir metin kutusuydu; "gg.AA.yyyy"
+                // dışında bir şey yazılırsa (ör. boş bırakılıp "-" olarak kaydedilirse) fiş
+                // receiptMonthFolder() tarafından "Bilinmeyen_..." klasörüne yazılıyor, uygulama
+                // hiçbir zaman o klasörü sorgulamadığı için fiş Firestore'da kalıp uygulamada
+                // hiç görünmez oluyordu. ReceiptScanDialog (yeni fiş ekleme) aynı sorunu zaten
+                // dokunmatik takvime geçerek çözmüştü — burada da aynı çözüm uygulanıyor.
+                Text(
+                    text = Localization.t("Fiş Tarihi", lang),
+                    fontSize = 11.sp,
+                    color = Color.Gray,
+                    modifier = Modifier.padding(bottom = 4.dp).align(Alignment.Start)
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFEDEDED), RoundedCornerShape(4.dp))
+                        .clickable { showDatePicker = true }
+                        .padding(horizontal = 14.dp, vertical = 16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = date.ifBlank { "gg.AA.yyyy" }, fontSize = 15.sp, color = Color.Black)
+                        Text("📅", fontSize = 18.sp)
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = amount,
@@ -238,6 +261,17 @@ fun ReceiptDetailDialog(
         ZoomableBitmapDialog(
             image = fullScreenImage,
             onDismiss = { showFullScreenPhoto = false }
+        )
+    }
+
+    if (showDatePicker) {
+        ReceiptDatePickerDialog(
+            lang = lang,
+            initial = ddmmyyyyToTriple(date) ?: currentDate(),
+            minYear = currentYr - 1,
+            maxYear = currentYr + 1,
+            onPick = { picked -> date = tripleToDdmmyyyy(picked); showDatePicker = false },
+            onDismiss = { showDatePicker = false }
         )
     }
 }

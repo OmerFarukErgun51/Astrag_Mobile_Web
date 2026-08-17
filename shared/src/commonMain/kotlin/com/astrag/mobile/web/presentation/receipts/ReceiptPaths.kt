@@ -36,3 +36,20 @@ fun receiptMonthLabel(year: Int, month: Int, lang: String): String {
     val name = if (month in 1..12) names[month - 1] else "?"
     return "$name $year"
 }
+
+/** Triple(yıl, ay, gün) -> "gg.AA.yyyy" */
+fun tripleToDdmmyyyy(t: Triple<Int, Int, Int>): String {
+    val dd = t.third.toString().padStart(2, '0')
+    val mm = t.second.toString().padStart(2, '0')
+    return "$dd.$mm.${t.first}"
+}
+
+/** "gg.AA.yyyy" -> Triple(yıl, ay, gün); ayrıştırılamazsa null. */
+fun ddmmyyyyToTriple(s: String): Triple<Int, Int, Int>? {
+    val p = s.split(".")
+    if (p.size != 3) return null
+    val d = p[0].toIntOrNull() ?: return null
+    val m = p[1].toIntOrNull() ?: return null
+    val y = p[2].toIntOrNull() ?: return null
+    return Triple(y, m, d)
+}
