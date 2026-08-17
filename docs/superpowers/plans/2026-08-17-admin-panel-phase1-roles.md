@@ -61,7 +61,7 @@ In `UsersRepository.android.kt`, inside `userToData` (around line 93, right afte
 
 - [ ] **Step 4: Compile check**
 
-Run: `.\gradlew.bat :shared:compileDebugKotlinAndroid`
+Run: `.\gradlew.bat :shared:compileAndroidMain`
 Expected: BUILD SUCCESSFUL (no other code references `isAdmin` yet, so nothing else should break).
 
 - [ ] **Step 5: Commit**
@@ -123,7 +123,7 @@ class AdminPermissionsTest {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `.\gradlew.bat :shared:testDebugUnitTest --tests "com.astrag.mobile.web.AdminPermissionsTest"`
+Run: `.\gradlew.bat :shared:testAndroidHostTest --tests "com.astrag.mobile.web.AdminPermissionsTest"`
 Expected: FAIL — `Unresolved reference: ALL_ROLES` / `Unresolved reference: canRevokeAdminOf` (file doesn't exist yet).
 
 - [ ] **Step 3: Implement**
@@ -152,7 +152,7 @@ fun canRevokeAdminOf(actorEmail: String, targetEmail: String): Boolean =
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `.\gradlew.bat :shared:testDebugUnitTest --tests "com.astrag.mobile.web.AdminPermissionsTest"`
+Run: `.\gradlew.bat :shared:testAndroidHostTest --tests "com.astrag.mobile.web.AdminPermissionsTest"`
 Expected: PASS (4 tests).
 
 - [ ] **Step 5: Commit**
@@ -196,7 +196,7 @@ data class AdminAuditEntry(
 
 - [ ] **Step 2: Compile check**
 
-Run: `.\gradlew.bat :shared:compileDebugKotlinAndroid`
+Run: `.\gradlew.bat :shared:compileAndroidMain`
 Expected: BUILD SUCCESSFUL.
 
 - [ ] **Step 3: Commit**
@@ -355,7 +355,7 @@ Then, inside the `UsersRepository(...)` constructor call in `rememberUsersReposi
 
 - [ ] **Step 3: Compile check**
 
-Run: `.\gradlew.bat :shared:compileDebugKotlinAndroid`
+Run: `.\gradlew.bat :shared:compileAndroidMain`
 Expected: BUILD SUCCESSFUL.
 
 - [ ] **Step 4: Manual verification (no automated test available)**
@@ -710,7 +710,7 @@ fun AdminScreen(
 
 - [ ] **Step 2: Compile check**
 
-Run: `.\gradlew.bat :shared:compileDebugKotlinAndroid`
+Run: `.\gradlew.bat :shared:compileAndroidMain`
 Expected: BUILD SUCCESSFUL.
 
 - [ ] **Step 3: Commit**
@@ -846,7 +846,7 @@ In the `MainLayout(...)` call (around line 741-745), add the three new arguments
 
 - [ ] **Step 4: Full compile check**
 
-Run: `.\gradlew.bat :shared:compileDebugKotlinAndroid :androidApp:compileDebugKotlin`
+Run: `.\gradlew.bat :shared:compileAndroidMain :androidApp:compileDebugKotlin`
 Expected: BUILD SUCCESSFUL.
 
 - [ ] **Step 5: Commit**
@@ -864,7 +864,7 @@ git commit -m "Wire Admin tab into navigation and App state"
 
 - [ ] **Step 1: Run the full test suite**
 
-Run: `.\gradlew.bat :shared:testDebugUnitTest`
+Run: `.\gradlew.bat :shared:testAndroidHostTest`
 Expected: all tests pass, including the new `AdminPermissionsTest`.
 
 - [ ] **Step 2: Build the debug APK**
