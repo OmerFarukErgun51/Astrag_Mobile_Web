@@ -100,6 +100,7 @@ fun MainLayout(
     primaryAdminEmail: String = "omer.f.ergun51@gmail.com",
     onSendAnnouncement: (String, String) -> Unit = { _, _ -> },
     onUnbanUser: (String, String) -> Unit = { _, _ -> },
+    onAssignWorkspaceManager: (String, String) -> Unit = { _, _ -> },
 
     // Notifications Callbacks
     readNotificationIds: Set<String>,
@@ -571,7 +572,9 @@ fun MainLayout(
                                         onSendAnnouncement = onSendAnnouncement,
                                         activeTab = activeAdminTab,
                                         onTabChange = { activeAdminTab = it },
-                                        onUnbanUser = onUnbanUser
+                                        onUnbanUser = onUnbanUser,
+                                        workspaces = workspaces,
+                                        onAssignWorkspaceManager = onAssignWorkspaceManager
                                     )
                                 }
                             }

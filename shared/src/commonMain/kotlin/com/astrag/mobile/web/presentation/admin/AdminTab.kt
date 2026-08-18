@@ -9,5 +9,6 @@ enum class AdminTab(val titleTr: String, val titleEn: String, val icon: ImageVec
     MAINTENANCE("Bakım Modu", "Maintenance Mode", Icons.Default.Build),
     BROADCAST("Global Duyurular", "Global Broadcasts", Icons.Default.Send),
     UNBAN("Engeli Kaldır", "Unban Management", Icons.Default.Refresh),
+    RECOVERY("Şantiye Kurtarma", "Workspace Recovery", Icons.Default.LocationOn),
     AUDIT_LOGS("Sistem Günlükleri", "System Logs", Icons.Default.List)
 }

@@ -688,6 +688,62 @@ actual fun rememberUsersRepository(): UsersRepository {
                     null
                 }.addOnSuccessListener { onDone(true, null) }
                  .addOnFailureListener { err -> onDone(false, err.message) }
+            },
+            assignWorkspaceManager = { userEmail, wsId, adminEmail, onDone ->
+                val docRef = db.collection(KULLANICILAR).document(userEmail.lowercase())
+                val wsUserRef = db.collection("Santiyeler").document(wsId).collection("Kullanicilar").document(userEmail.lowercase())
+                val auditRef = db.collection(ADMIN_AUDIT_LOG).document()
+                
+                db.runTransaction { txn ->
+                    val userDoc = txn.get(docRef)
+                    if (!userDoc.exists()) throw Exception("Kullanıcı bulunamadı")
+                    
+                    val currentWsIds = userDoc.getString("workspaceIds") ?: ""
+                    val currentApprWsIds = userDoc.getString("approvedWorkspaceIds") ?: ""
+                    
+                    val updatedWsIds = if (currentWsIds.isBlank()) wsId else {
+                        if (currentWsIds.split(",").contains(wsId)) currentWsIds else "$currentWsIds,$wsId"
+                    }
+                    val updatedApprWsIds = if (currentApprWsIds.isBlank()) wsId else {
+                        if (currentApprWsIds.split(",").contains(wsId)) currentApprWsIds else "$currentApprWsIds,$wsId"
+                    }
+                    
+                    val oldRole = userDoc.getString("role") ?: ""
+                    val oldWsId = userDoc.getString("workspaceId") ?: ""
+                    
+                    txn.update(docRef, mapOf(
+                        "role" to "manager",
+                        "workspaceId" to wsId,
+                        "workspaceStatus" to "approved",
+                        "workspaceIds" to updatedWsIds,
+                        "approvedWorkspaceIds" to updatedApprWsIds
+                    ))
+                    
+                    val wsUserData = hashMapOf(
+                        "email" to userEmail.lowercase(),
+                        "name" to (userDoc.getString("name") ?: ""),
+                        "surname" to (userDoc.getString("surname") ?: ""),
+                        "role" to "manager",
+                        "workspaceStatus" to "approved",
+                        "isActive" to true,
+                        "isAdmin" to (userDoc.getBoolean("isAdmin") ?: false),
+                        "workspaceId" to wsId,
+                        "shortId" to (userDoc.getString("shortId") ?: ""),
+                        "createdAt" to (userDoc.getLong("createdAt") ?: System.currentTimeMillis())
+                    )
+                    txn.set(wsUserRef, wsUserData)
+                    
+                    txn.set(auditRef, hashMapOf(
+                        "adminEmail" to adminEmail.lowercase(),
+                        "targetEmail" to userEmail.lowercase(),
+                        "action" to "workspace_recover",
+                        "oldValue" to "ws:$oldWsId,role:$oldRole",
+                        "newValue" to "ws:$wsId,role:manager",
+                        "timestamp" to FieldValue.serverTimestamp()
+                    ))
+                    null
+                }.addOnSuccessListener { onDone(true, null) }
+                 .addOnFailureListener { err -> onDone(false, err.message) }
             }
         )
     }

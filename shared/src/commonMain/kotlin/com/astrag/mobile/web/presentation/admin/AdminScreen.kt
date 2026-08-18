@@ -23,11 +23,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.ALL_ROLES
-import com.astrag.mobile.web.domain.canRevokeAdminOf
 import com.astrag.mobile.web.domain.canGiveAdminTo
+import com.astrag.mobile.web.domain.canRevokeAdminOf
 import com.astrag.mobile.web.domain.model.AdminAuditEntry
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.Announcement
+import com.astrag.mobile.web.domain.model.Workspace
 import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.navigation.Localization
@@ -61,10 +62,13 @@ fun AdminScreen(
     onSendAnnouncement: (String, String) -> Unit = { _, _ -> },
     activeTab: AdminTab = AdminTab.PERMISSIONS,
     onTabChange: (AdminTab) -> Unit = {},
-    onUnbanUser: (String, String) -> Unit = { _, _ -> }
+    onUnbanUser: (String, String) -> Unit = { _, _ -> },
+    workspaces: List<Workspace> = emptyList(),
+    onAssignWorkspaceManager: (String, String) -> Unit = { _, _ -> }
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedUser by remember { mutableStateOf<User?>(null) }
+    var selectedWorkspaceForRecovery by remember { mutableStateOf<Workspace?>(null) }
 
     val filtered = remember(users, searchQuery) {
         if (searchQuery.isBlank()) users
@@ -365,6 +369,70 @@ fun AdminScreen(
                         }
                     }
                 }
+                AdminTab.RECOVERY -> {
+                    if (workspaces.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = Localization.t("Kayıtlı şantiye bulunmuyor.", lang),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp
+                            )
+                        }
+                    } else {
+                        LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(workspaces, key = { it.id }) { ws ->
+                                val hasManager = users.any { u ->
+                                    u.role == "manager" && u.approvedWorkspaceIds.split(",").contains(ws.id)
+                                }
+                                AppCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    accentColor = if (hasManager) Color(0xFF43A047) else Color(0xFFD32F2F)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(ws.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                            Text("ID: ${ws.id}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            if (!hasManager) {
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = "⚠️ " + Localization.t("SAHİPSİZ / YÖNETİCİSİZ", lang),
+                                                    color = Color(0xFFD32F2F),
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp
+                                                )
+                                            } else {
+                                                val managerName = users.firstOrNull { u ->
+                                                    u.role == "manager" && u.approvedWorkspaceIds.split(",").contains(ws.id)
+                                                }?.let { fullName(it) } ?: ""
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = Localization.t("Yönetici", lang) + ": $managerName",
+                                                    color = Color(0xFF43A047),
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp
+                                                )
+                                            }
+                                        }
+                                        Button(
+                                            onClick = { selectedWorkspaceForRecovery = ws },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(Localization.t("Yönetici Ata", lang), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 AdminTab.AUDIT_LOGS -> {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (auditLog.isEmpty()) {
@@ -446,6 +514,63 @@ fun AdminScreen(
             },
             confirmButton = {
                 TextButton(onClick = { selectedUser = null }) { Text(Localization.t("Kapat", lang)) }
+            }
+        )
+    }
+
+    val recoveryTarget = selectedWorkspaceForRecovery
+    if (recoveryTarget != null) {
+        var recoverySearchQuery by remember { mutableStateOf("") }
+        val candidateUsers = remember(users, recoverySearchQuery) {
+            users.filter { !it.isAdmin }.filter {
+                if (recoverySearchQuery.isBlank()) true
+                else {
+                    fullName(it).contains(recoverySearchQuery, ignoreCase = true) ||
+                        it.email.contains(recoverySearchQuery, ignoreCase = true)
+                }
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { selectedWorkspaceForRecovery = null },
+            title = { Text(Localization.t("Yönetici Ata", lang) + ": " + recoveryTarget.name) },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+                    OutlinedTextField(
+                        value = recoverySearchQuery,
+                        onValueChange = { recoverySearchQuery = it },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        placeholder = { Text(Localization.t("İsim veya E-posta ile ara...", lang)) },
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    if (candidateUsers.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Text(Localization.t("Aday kullanıcı bulunamadı.", lang), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(candidateUsers, key = { it.email }) { user ->
+                                AppCard(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        onAssignWorkspaceManager(user.email, recoveryTarget.id)
+                                        selectedWorkspaceForRecovery = null
+                                    }
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                                        Text(fullName(user), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text(user.email, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedWorkspaceForRecovery = null }) {
+                    Text(Localization.t("Kapat", lang))
+                }
             }
         )
     }

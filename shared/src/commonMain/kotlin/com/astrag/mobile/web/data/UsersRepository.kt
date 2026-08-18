@@ -67,7 +67,9 @@ class UsersRepository(
     // Global duyuru gönderir
     val sendAnnouncement: (title: String, message: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Çalışanın bir şantiyedeki engelini kaldırır (bannedWorkspaces map'inden siler)
-    val unbanUser: (email: String, workspaceId: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    val unbanUser: (email: String, workspaceId: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Şantiyeye dışarıdan yönetici atar (sahipsiz şantiye kurtarma)
+    val assignWorkspaceManager: (userEmail: String, workspaceId: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable
