@@ -122,7 +122,12 @@ service cloud.firestore {
     // ---- Admin panel işlem günlüğü — yalnız admin yazar, yalnız admin okur, kimse silemez ----
     match /adminAuditLog/{entryId} {
       allow read: if signedIn() && amAdmin();
-      allow create: if signedIn() && amAdmin();
+      // adminEmail == myEmail(): kayıt sahte olmasın diye — bu kısıt olmadan bir admin,
+      // eylemi BAŞKA bir admine ait gibi yazabilirdi. İstemci (Kotlin) zaten adminEmail'i
+      // her zaman çağıranın küçük harfli e-postası olarak yazıyor; myEmail() de küçük
+      // harfli döndürdüğü için gerçek yazmalar etkilenmez.
+      allow create: if signedIn() && amAdmin()
+        && request.resource.data.get('adminEmail', '') == myEmail();
       allow update, delete: if false;
     }
 
@@ -156,17 +161,24 @@ service cloud.firestore {
         // olarak gelir). BAŞKASININ kaydını yalnız onaylama yetkin varsa VE ona kendi rütbenin
         // ALTINDA bir rol veriyorsan oluşturabilirsin (approveUser/updateUserWorkspace bu yolu
         // kullanır — işlemi yapan onaylayan kişidir, onaylanan değil).
+        // amAdmin(): admin panelin updateUserRole işlemi TEK bir transaction içinde global
+        // /Kullanicilar/{email} dokümanını VE her şantiyedeki bu ayna dokümanı birlikte yazar
+        // (txn.set); global dokümanda olduğu gibi burada da admin bypass'ı olmazsa txn.set bu
+        // kuralda reddedilir ve TÜM transaction (global yazma dahil) geri alınır.
         allow create: if signedIn() && (
           memberEmail == myEmail()
+          || amAdmin()
           || (canManageWorkersRole(myRole()) && rank(request.resource.data.get('role', '')) < rank(myRole()))
         );
 
         // Güncelleme: KENDİ kaydını rolünü DEĞİŞTİRMEDEN güncelleyebilirsin; BAŞKASININ kaydını
         // yalnız onaylama yetkin varsa VE kendi rütbenin ALTINDAKİ bir role atıyorsan (global
-        // /Kullanicilar kuralıyla aynı desen + canManageWorkersRole eklendi).
+        // /Kullanicilar kuralıyla aynı desen + canManageWorkersRole eklendi). amAdmin(): yukarıdaki
+        // yorumdaki aynı sebep — admin'in updateUserRole transaction'ı bu aynayı da güncelliyor.
         allow update: if signedIn() && (
           (memberEmail == myEmail()
             && request.resource.data.get('role', '') == resource.data.get('role', ''))
+          || amAdmin()
           || (canManageWorkersRole(myRole())
               && rank(myRole()) > rank(resource.data.get('role', ''))
               && rank(request.resource.data.get('role', '')) < rank(myRole()))
