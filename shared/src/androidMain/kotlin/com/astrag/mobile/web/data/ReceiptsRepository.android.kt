@@ -57,41 +57,14 @@ private fun candidateMonthFolders(): List<String> {
     }
 }
 
-/** material_saf -> "saf", material_el_aletleri -> "el_aletleri" (İş Malzemesi alt-klasör adı). */
-private fun materialSubName(category: String): String = category.removePrefix("material_")
-
-/**
- * Fişin ay-KOLEKSİYONU (o kategori+ay için fiş dokümanlarını tutan koleksiyon).
- *
- * İş Malzemesi alt-kategorileri (material_saf / material_el_aletleri) ORTAK "material" klasörü
- * altında DALLANIR: Fisler > material > AltKategoriler > (saf | el_aletleri) > Ay_Yıl > fiş.
- * Diğer kategoriler düz kalır: Fisler > kategori > Ay_Yıl > fiş.
- *
- * Depolama (Storage) yolu da aynı mantıkla dallanır (bkz. receiptStoragePath). Save/observe/
- * delete/fetch ve WorkspaceRepository.deleteFisler HEP bu tek kaynaktan yol kurmalı — aksi halde
- * bir yerde düz, bir yerde dallı yol oluşup fiş yazıldığı halde okunamaz (path uyuşmazlığı).
- */
-private fun receiptMonthCollection(
-    db: FirebaseFirestore, workspaceId: String, category: String, monthFolder: String
-) = if (category.startsWith("material_")) {
-    db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
-        .document("material").collection("AltKategoriler")
-        .document(materialSubName(category)).collection(monthFolder)
-} else {
-    db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
-        .document(categoryFolder(category)).collection(monthFolder)
-}
-
-/** Fişin Storage yolu — İş Malzemesi alt-kategorileri Fisler/material/<alt>/ altında dallanır. */
+/** Fişin Storage yolu: Şantiyeler/<workspaceId>/Fişler/<kategori>/<Ay_Yıl>/<id>.jpg */
 private fun receiptStoragePath(workspaceId: String, category: String, monthFolder: String, id: String): String =
-    if (category.startsWith("material_"))
-        "$SANTIYELER/$workspaceId/$FISLER/material/${materialSubName(category)}/$monthFolder/$id.jpg"
-    else
-        "$SANTIYELER/$workspaceId/$FISLER/${categoryFolder(category)}/$monthFolder/$id.jpg"
+    "$SANTIYELER/$workspaceId/$FISLER/${categoryFolder(category)}/$monthFolder/$id.jpg"
 
-/** Firestore fiş dokümanı — receiptMonthCollection üzerinden (düz veya dallı, kategoriye göre). */
+/** Firestore fiş dokümanı: /Şantiyeler/<workspaceId>/Fişler/<kategori>/<Ay_Yıl>/<id> */
 private fun receiptDoc(db: FirebaseFirestore, workspaceId: String, category: String, monthFolder: String, id: String) =
-    receiptMonthCollection(db, workspaceId, category, monthFolder).document(id)
+    db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
+        .document(categoryFolder(category)).collection(monthFolder).document(id)
 
 /** Ödenmemiş fiş ay-bağımsız aynası: /Şantiyeler/<workspaceId>/BekleyenFişler/<id> */
 private fun pendingReceiptDoc(db: FirebaseFirestore, workspaceId: String, id: String) =
@@ -235,7 +208,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 activeRegs.clear()
                 perCat.clear()
                 RECEIPT_CATEGORIES.forEach { cat ->
-                    val reg = receiptMonthCollection(db, workspaceId, cat, monthFolder)
+                    val reg = db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
+                        .document(cat).collection(monthFolder)
                         .addSnapshotListener { snap, err ->
                             if (err == null && snap != null) {
                                 val list = snap.documents.mapNotNull { doc ->
@@ -252,7 +226,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                                                 ref.metadata.addOnSuccessListener { metadata ->
                                                     val timeCreated = metadata.creationTimeMillis
                                                     if (timeCreated > 0L) {
-                                                        receiptMonthCollection(db, workspaceId, cat, monthFolder).document(r.id)
+                                                        db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
+                                                            .document(cat).collection(monthFolder).document(r.id)
                                                             .update("createdAt", timeCreated)
                                                     }
                                                 }
@@ -436,7 +411,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     val done = { pending -= 1; if (pending == 0) onResult(acc.mapValues { it.value.toList() }) }
                     workspaceIds.forEach { wsId ->
                         RECEIPT_CATEGORIES.forEach { cat ->
-                            receiptMonthCollection(db, wsId, cat, monthFolder).get()
+                            db.collection(SANTIYELER).document(wsId).collection(FISLER)
+                                .document(cat).collection(monthFolder).get()
                                 .addOnSuccessListener { snap ->
                                     snap.documents.mapNotNull { parseReceipt(it) }.let { acc[wsId]?.addAll(it) }
                                     done()
@@ -457,7 +433,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     val done = { pending -= 1; if (pending == 0) onResult(acc.toList()) }
                     months.forEach { monthFolder ->
                         RECEIPT_CATEGORIES.forEach { cat ->
-                            receiptMonthCollection(db, workspaceId, cat, monthFolder).get()
+                            db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
+                                .document(cat).collection(monthFolder).get()
                                 .addOnSuccessListener { snap ->
                                     acc.addAll(snap.documents.mapNotNull { parseReceipt(it) })
                                     done()
@@ -478,7 +455,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     val done = { pending -= 1; if (pending == 0) onDone(repaired) }
                     months.forEach { monthFolder ->
                         RECEIPT_CATEGORIES.forEach { cat ->
-                            receiptMonthCollection(db, workspaceId, cat, monthFolder).get()
+                            db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
+                                .document(cat).collection(monthFolder).get()
                                 .addOnSuccessListener { snap ->
                                     val unpaid = snap.documents.mapNotNull { parseReceipt(it) }.filter { !it.paid }
                                     if (unpaid.isEmpty()) {

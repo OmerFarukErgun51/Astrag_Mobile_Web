@@ -315,19 +315,6 @@ private fun deleteGorevKategorileri(
         .addOnFailureListener { onComplete() }
 }
 
-// İş Malzemesi alt-kategorileri (material_saf/material_el_aletleri) Fisler/material/AltKategoriler/<alt>
-// altında dallanır (bkz. ReceiptsRepository.android.kt receiptMonthCollection). Silme de aynı yolu
-// kullanmalı, yoksa dallı yoldaki fişler bulunamaz. "material" (eski düz) ise doğrudan Fisler/material.
-private fun fislerCategoryDoc(db: FirebaseFirestore, workspaceId: String, cat: String) =
-    if (cat.startsWith("material_"))
-        db.collection(WORKSPACES).document(workspaceId).collection("Fisler")
-            .document("material").collection("AltKategoriler").document(cat.removePrefix("material_"))
-    else
-        db.collection(WORKSPACES).document(workspaceId).collection("Fisler").document(cat)
-
-private fun fislerMonthCollection(db: FirebaseFirestore, workspaceId: String, cat: String, month: String) =
-    fislerCategoryDoc(db, workspaceId, cat).collection(month)
-
 /** Fişler: fuel/meal/transport/material(+alt) > ay klasörleri > dokümanlar hiyerarşisini sil */
 private fun deleteFisler(
     db: FirebaseFirestore,
@@ -354,14 +341,17 @@ private fun deleteFisler(
 
     fun jobDone() {
         if (done.incrementAndGet() >= totalJobs) {
-            val catRefs = categories.map { fislerCategoryDoc(db, workspaceId, it) }
+            val catRefs = categories.map {
+                db.collection(WORKSPACES).document(workspaceId).collection("Fisler").document(it)
+            }
             commitChunkedDeletes(db, catRefs, onComplete)
         }
     }
 
     for (cat in categories) {
         for (month in months) {
-            fislerMonthCollection(db, workspaceId, cat, month)
+            db.collection(WORKSPACES).document(workspaceId)
+                .collection("Fisler").document(cat).collection(month)
                 .get()
                 .addOnSuccessListener { snap ->
                     if (snap.isEmpty) { jobDone(); return@addOnSuccessListener }
