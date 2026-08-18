@@ -77,6 +77,11 @@ fun App() {
     var currentUser by remember { mutableStateOf<User?>(null) }
     // Kayıt olan tüm kişiler artık Firestore 'users' koleksiyonunda tutulur; canlı dinlenir.
     var registeredUsers by remember { mutableStateOf<List<User>>(emptyList()) }
+    var adminAuditLog by remember { mutableStateOf<List<com.astrag.mobile.web.domain.model.AdminAuditEntry>>(emptyList()) }
+    // Rol değişikliği/admin ver-al Firestore transaction'ı başarısız olursa buraya yazılır ve
+    // Admin ekranında bir hata banner'ı olarak gösterilir (bkz. spec "Hata Yönetimi" — sessiz
+    // başarısızlık yok).
+    var adminActionError by remember { mutableStateOf<String?>(null) }
     // Kullanıcı listesi buluttan İLK kez gelene kadar giriş/kayıt kararı verilmez.
     // "Henüz yüklenmedi" ile "gerçekten boş"u ayırır; boş pencere kaynaklı rol/giriş hatalarını önler.
     var usersLoaded by remember { mutableStateOf(false) }
@@ -115,6 +120,12 @@ fun App() {
     LaunchedEffect(refreshTrigger) {
         usersRepo.observeGlobalUsers { registeredUsers = it; usersLoaded = true }
         workspaceRepo.observeWorkspaces { workspaces = it }
+    }
+
+    LaunchedEffect(currentUser?.email, currentUser?.isAdmin) {
+        if (currentUser?.isAdmin == true) {
+            usersRepo.observeAuditLog(50) { adminAuditLog = it }
+        }
     }
 
     // İK, sisteme yeni eklenen (kendisinin henüz üye olmadığı) her şantiyeye otomatik onaylı üye
@@ -1043,6 +1054,19 @@ fun App() {
                             }
                         }
                     },
+                    onUpdateUserRole = { email, newRole ->
+                        usersRepo.updateUserRole(email, newRole, currentUser?.email ?: "") { ok, err ->
+                            if (!ok) adminActionError = err ?: "Rol değiştirilemedi"
+                        }
+                    },
+                    onSetAdminStatus = { email, isAdminValue ->
+                        usersRepo.setAdminStatus(email, isAdminValue, currentUser?.email ?: "") { ok, err ->
+                            if (!ok) adminActionError = err ?: "Admin yetkisi güncellenemedi"
+                        }
+                    },
+                    adminAuditLog = adminAuditLog,
+                    adminActionError = adminActionError,
+                    onDismissAdminActionError = { adminActionError = null },
                     readNotificationIds = readNotificationIds,
                     onReadNotifications = { ids ->
                         val updated = readNotificationIds + ids

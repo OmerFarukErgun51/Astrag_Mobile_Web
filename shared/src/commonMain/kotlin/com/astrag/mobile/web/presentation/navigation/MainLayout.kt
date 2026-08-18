@@ -88,7 +88,12 @@ fun MainLayout(
     onUpdateWorkspace: (String, String, String) -> Unit,
     onSwitchAccount: (String, String, (Boolean, String?) -> Unit) -> Unit,
     onDeleteAccount: ((Boolean, String?) -> Unit) -> Unit,
-    
+    onUpdateUserRole: (String, String) -> Unit = { _, _ -> },
+    onSetAdminStatus: (String, Boolean) -> Unit = { _, _ -> },
+    adminAuditLog: List<com.astrag.mobile.web.domain.model.AdminAuditEntry> = emptyList(),
+    adminActionError: String? = null,
+    onDismissAdminActionError: () -> Unit = {},
+
     // Notifications Callbacks
     readNotificationIds: Set<String>,
     onReadNotifications: (Set<String>) -> Unit,
@@ -126,7 +131,7 @@ fun MainLayout(
         else registeredUsers.filter { it.workspaceIds.split(",").contains(myWs) }
     }
     
-    val visibleTabs = remember(currentUser.role) {
+    val visibleTabs = remember(currentUser.role, currentUser.isAdmin) {
         val r = currentUser.role
         ScreenTab.entries.filter { tab ->
             when (tab) {
@@ -138,6 +143,7 @@ fun MainLayout(
                 ScreenTab.LEAVES -> r != "boss"
                 ScreenTab.RECEIPTS -> r != "boss"
                 ScreenTab.TASKS -> r != "boss" && r != "hr"
+                ScreenTab.ADMIN -> currentUser.isAdmin
                 else -> true // DASHBOARD, SETTINGS
             }
         }
@@ -262,6 +268,7 @@ fun MainLayout(
                                 ScreenTab.WORKERS -> Localization.t("Çalışanlar", lang)
                                 ScreenTab.TASKS -> Localization.t(tabDisplayTitle(ScreenTab.TASKS, currentUser.role), lang)
                                 ScreenTab.SETTINGS -> Localization.t("Ayarlar", lang)
+                                ScreenTab.ADMIN -> Localization.t("Admin", lang)
                             }
                             var showTopWsSwitcher by remember { mutableStateOf(false) }
                             val selectableWorkspaces = if (currentUser.role == "manager" || currentUser.role == "boss") {
@@ -484,6 +491,16 @@ fun MainLayout(
                                         onLanguageChange = onLanguageChange,
                                         onSwitchAccount = onSwitchAccount,
                                         onDeleteAccount = onDeleteAccount
+                                    )
+                                    ScreenTab.ADMIN -> com.astrag.mobile.web.presentation.admin.AdminScreen(
+                                        currentUserEmail = currentUser.email,
+                                        users = registeredUsers,
+                                        auditLog = adminAuditLog,
+                                        lang = lang,
+                                        errorMessage = adminActionError,
+                                        onDismissError = onDismissAdminActionError,
+                                        onUpdateUserRole = onUpdateUserRole,
+                                        onSetAdminStatus = onSetAdminStatus
                                     )
                                 }
                             }

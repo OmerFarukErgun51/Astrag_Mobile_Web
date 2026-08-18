@@ -10,5 +10,6 @@ enum class ScreenTab(val title: String, val icon: ImageVector) {
     WORKSPACES("Şantiyeler", Icons.Default.LocationOn),
     WORKERS("Çalışanlar", Icons.Default.Person),
     TASKS("Görevler", Icons.Default.List),
-    SETTINGS("Ayarlar", Icons.Default.Settings)
+    SETTINGS("Ayarlar", Icons.Default.Settings),
+    ADMIN("Admin", Icons.Default.Lock)
 }
