@@ -32,6 +32,7 @@ import com.astrag.mobile.web.domain.model.Workspace
 import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.navigation.Localization
+import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 
 private fun roleColor(role: String): Color = when (role) {
     "boss" -> Color(0xFFD81B60)
@@ -456,9 +457,20 @@ fun AdminScreen(
                                                 "maintenance_disable" -> "${entry.adminEmail}: ${Localization.t("bakım modu kapatıldı", lang)}"
                                                 "user_unban" -> "${entry.adminEmail}: ${entry.targetEmail} ${Localization.t("şantiye engeli kaldırıldı", lang)} (${entry.oldValue})"
                                                 "broadcast_send" -> "${entry.adminEmail}: ${Localization.t("duyuru gönderildi", lang)} (${entry.newValue})"
+                                                "workspace_recover" -> {
+                                                    val newWs = entry.newValue.substringAfter("ws:").substringBefore(",")
+                                                    "${entry.adminEmail}: ${entry.targetEmail} ${Localization.t("şantiyesine yönetici olarak atandı", lang)} ($newWs)"
+                                                }
                                                 else -> "${entry.adminEmail} → ${entry.targetEmail}: ${entry.action}"
                                             }
                                             Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                text = formatTimestamp(entry.timestampMillis),
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                                            )
                                         }
                                     }
                                 }
