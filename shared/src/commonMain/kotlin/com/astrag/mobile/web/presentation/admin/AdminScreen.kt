@@ -145,9 +145,9 @@ fun AdminScreen(
             LazyColumn(modifier = Modifier.heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(auditLog, key = { it.id }) { entry ->
                     val label = when (entry.action) {
-                        "role_change" -> "${entry.adminEmail} → ${entry.targetEmail}: ${entry.oldValue} → ${entry.newValue}"
-                        "admin_grant" -> "${entry.adminEmail} → ${entry.targetEmail}: admin verildi"
-                        "admin_revoke" -> "${entry.adminEmail} → ${entry.targetEmail}: admin alındı"
+                        "role_change" -> "${entry.adminEmail} → ${entry.targetEmail}: ${roleDisplayName(entry.oldValue, lang)} → ${roleDisplayName(entry.newValue, lang)}"
+                        "admin_grant" -> "${entry.adminEmail} → ${entry.targetEmail}: ${Localization.t("admin verildi", lang)}"
+                        "admin_revoke" -> "${entry.adminEmail} → ${entry.targetEmail}: ${Localization.t("admin alındı", lang)}"
                         else -> "${entry.adminEmail} → ${entry.targetEmail}: ${entry.action}"
                     }
                     Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -156,7 +156,7 @@ fun AdminScreen(
         }
     }
 
-    val target = selectedUser
+    val target = selectedUser?.let { sel -> users.find { it.email == sel.email } ?: sel }
     if (target != null) {
         AlertDialog(
             onDismissRequest = { selectedUser = null },
