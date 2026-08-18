@@ -21,6 +21,7 @@ import com.astrag.mobile.web.domain.canRevokeAdminOf
 import com.astrag.mobile.web.domain.canGiveAdminTo
 import com.astrag.mobile.web.domain.model.AdminAuditEntry
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.model.Announcement
 import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.components.AppCard
 import com.astrag.mobile.web.presentation.navigation.Localization
@@ -50,7 +51,8 @@ fun AdminScreen(
     isMaintenanceActive: Boolean = false,
     maintenanceMessage: String = "",
     onSetMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> },
-    primaryAdminEmail: String = "omer.f.ergun51@gmail.com"
+    primaryAdminEmail: String = "omer.f.ergun51@gmail.com",
+    onSendAnnouncement: (String, String) -> Unit = { _, _ -> }
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedUser by remember { mutableStateOf<User?>(null) }
@@ -126,6 +128,65 @@ fun AdminScreen(
                             }
                         )
                     }
+                }
+            }
+        }
+
+        // Global Duyuru Gönderme Kartı
+        var announcementTitle by remember { mutableStateOf("") }
+        var announcementBody by remember { mutableStateOf("") }
+        AppCard(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            accentColor = Color(0xFF1E88E5)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                Text(
+                    text = Localization.t("Global Sistem Duyurusu Gönder", lang),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = Color(0xFF1E88E5)
+                )
+                Text(
+                    text = Localization.t("Tüm kullanıcılara anlık mavi zarf bildirimi olarak gönderilir.", lang),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = announcementTitle,
+                    onValueChange = { announcementTitle = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(Localization.t("Duyuru Başlığı", lang)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(8.dp)
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = announcementBody,
+                    onValueChange = { announcementBody = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(Localization.t("Duyuru içeriği...", lang)) },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(8.dp)
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        if (announcementTitle.isNotBlank() && announcementBody.isNotBlank()) {
+                            onSendAnnouncement(announcementTitle, announcementBody)
+                            announcementTitle = ""
+                            announcementBody = ""
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.End),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1E88E5),
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    enabled = announcementTitle.isNotBlank() && announcementBody.isNotBlank()
+                ) {
+                    Text(Localization.t("Duyuruyu Yayınla", lang), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
         }

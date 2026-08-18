@@ -97,6 +97,7 @@ fun MainLayout(
     maintenanceMessage: String = "",
     onSetMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> },
     primaryAdminEmail: String = "omer.f.ergun51@gmail.com",
+    onSendAnnouncement: (String, String) -> Unit = { _, _ -> },
 
     // Notifications Callbacks
     readNotificationIds: Set<String>,
@@ -508,7 +509,8 @@ fun MainLayout(
                                         isMaintenanceActive = isMaintenanceActive,
                                         maintenanceMessage = maintenanceMessage,
                                         onSetMaintenanceMode = onSetMaintenanceMode,
-                                        primaryAdminEmail = primaryAdminEmail
+                                        primaryAdminEmail = primaryAdminEmail,
+                                        onSendAnnouncement = onSendAnnouncement
                                     )
                                 }
                             }

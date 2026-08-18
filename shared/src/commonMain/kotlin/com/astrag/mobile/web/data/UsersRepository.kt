@@ -3,6 +3,7 @@ package com.astrag.mobile.web.data
 import androidx.compose.runtime.Composable
 import com.astrag.mobile.web.domain.model.AdminAuditEntry
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.model.Announcement
 
 /**
  * Firestore 'users' koleksiyonu ile çalışan depo.
@@ -60,7 +61,11 @@ class UsersRepository(
     // Bakım modunu dinler: (aktif, mesaj, primaryAdminEmail) -> Unit
     val observeMaintenanceMode: (onUpdate: (Boolean, String, String) -> Unit) -> Unit,
     // Bakım modunu günceller
-    val setMaintenanceMode: (aktif: Boolean, mesaj: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    val setMaintenanceMode: (aktif: Boolean, mesaj: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Global duyuruları dinler
+    val observeAnnouncements: (onUpdate: (List<Announcement>) -> Unit) -> Unit,
+    // Global duyuru gönderir
+    val sendAnnouncement: (title: String, message: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable

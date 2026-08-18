@@ -53,6 +53,7 @@ import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.domain.model.AppNotification
 import com.astrag.mobile.web.domain.model.ActivityEvent
+import com.astrag.mobile.web.domain.model.Announcement
 import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
@@ -97,6 +98,7 @@ fun App() {
     var maintenanceMessage by remember { mutableStateOf("") }
     var primaryAdminEmail by remember { mutableStateOf("omer.f.ergun51@gmail.com") }
     var showLoginDuringMaintenance by remember { mutableStateOf(false) }
+    var globalAnnouncements by remember { mutableStateOf<List<Announcement>>(emptyList()) }
     var activityEventsRaw by remember { mutableStateOf<List<ActivityEvent>>(emptyList()) }
     var activityCounter by remember { mutableStateOf(0) }
     var currentWorkspace by remember { mutableStateOf<Workspace?>(null) }
@@ -129,6 +131,9 @@ fun App() {
             isMaintenanceActive = active
             maintenanceMessage = msg
             primaryAdminEmail = primary
+        }
+        usersRepo.observeAnnouncements { announcements ->
+            globalAnnouncements = announcements
         }
     }
 
@@ -499,11 +504,35 @@ fun App() {
                     }
                 }
 
-                val myNotifications = remember(leaveRequestsFiltered, registeredUsersFiltered, tasksFiltered, currentUser, readNotificationIds, deletedNotificationIds, activityEventsRaw) {
+                val myNotifications = remember(leaveRequestsFiltered, registeredUsersFiltered, tasksFiltered, currentUser, readNotificationIds, deletedNotificationIds, activityEventsRaw, globalAnnouncements) {
                     val cu = currentUser ?: return@remember emptyList<AppNotification>()
-                    // Müdür (boss) alt-rütbe işlem bildirimleri ALMAZ; işleri Dashboard/akıştan izler.
-                    if (cu.role == "boss") return@remember emptyList<AppNotification>()
                     val list = mutableListOf<AppNotification>()
+
+                    // 0. Global System Announcements (received by everyone, even boss)
+                    globalAnnouncements.forEach { ann ->
+                        val notifId = "broadcast_${ann.id}"
+                        if (notifId !in deletedNotificationIds) {
+                            list.add(
+                                AppNotification(
+                                    id = notifId,
+                                    leaveId = ann.id,
+                                    kind = "broadcast",
+                                    recipientName = cu.name,
+                                    recipientEmail = cu.email,
+                                    workerName = ann.title,
+                                    message = ann.message,
+                                    category = "system",
+                                    actorName = ann.senderEmail,
+                                    actorEmail = ann.senderEmail,
+                                    dateRange = "",
+                                    read = notifId in readNotificationIds
+                                )
+                            )
+                        }
+                    }
+
+                    // Müdür (boss) alt-rütbe işlem bildirimleri ALMAZ; işleri Dashboard/akıştan izler.
+                    if (cu.role == "boss") return@remember list
 
                     // 1. Pending Workers -> "worker_new"
                     // O ŞANTİYEYE ÖZEL pending (kartın rozetiyle birebir): üye ama bu şantiyede onaysız.
@@ -1089,6 +1118,11 @@ fun App() {
                         }
                     },
                     primaryAdminEmail = primaryAdminEmail,
+                    onSendAnnouncement = { title, message ->
+                        usersRepo.sendAnnouncement(title, message, currentUser?.email ?: "") { ok, err ->
+                            if (!ok) adminActionError = err ?: "Duyuru gönderilemedi"
+                        }
+                    },
                     adminAuditLog = adminAuditLog,
                     adminActionError = adminActionError,
                     onDismissAdminActionError = { adminActionError = null },

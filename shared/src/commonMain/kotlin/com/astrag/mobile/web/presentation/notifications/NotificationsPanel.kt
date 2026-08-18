@@ -367,6 +367,11 @@ private fun NotificationRow(
             "${Localization.t("İK Mesajı", lang)} • ${n.workerName}",
             n.message
         )
+        "broadcast" -> Triple(
+            Color(0xFF1E88E5),
+            n.workerName,
+            n.message
+        )
         else -> Triple(
             Color(0xFFC62828),
             nameRank,

@@ -3,6 +3,7 @@ package com.astrag.mobile.web.data
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.model.Announcement
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -629,6 +630,46 @@ actual fun rememberUsersRepository(): UsersRepository {
                             .addOnCompleteListener { onDone(true, null) }
                     }
                     .addOnFailureListener { err -> onDone(false, err.message) }
+            },
+            observeAnnouncements = { onUpdate ->
+                db.collection("SistemDuyurulari")
+                    .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                    .addSnapshotListener { snapshot, error ->
+                        if (error != null || snapshot == null) return@addSnapshotListener
+                        onUpdate(snapshot.documents.map { doc ->
+                            Announcement(
+                                id = doc.id,
+                                title = doc.getString("title") ?: "",
+                                message = doc.getString("message") ?: "",
+                                senderEmail = doc.getString("senderEmail") ?: "",
+                                timestamp = doc.getLong("timestamp") ?: 0L
+                            )
+                        })
+                    }
+            },
+            sendAnnouncement = { title, message, adminEmail, onDone ->
+                val docRef = db.collection("SistemDuyurulari").document()
+                val data = hashMapOf(
+                    "title" to title,
+                    "message" to message,
+                    "senderEmail" to adminEmail.lowercase(),
+                    "timestamp" to System.currentTimeMillis()
+                )
+                db.runTransaction { txn ->
+                    txn.set(docRef, data)
+                    
+                    val logRef = db.collection(ADMIN_AUDIT_LOG).document()
+                    txn.set(logRef, hashMapOf(
+                        "adminEmail" to adminEmail.lowercase(),
+                        "targetEmail" to "broadcast",
+                        "action" to "broadcast_send",
+                        "oldValue" to "",
+                        "newValue" to title,
+                        "timestamp" to FieldValue.serverTimestamp()
+                    ))
+                    null
+                }.addOnSuccessListener { onDone(true, null) }
+                 .addOnFailureListener { err -> onDone(false, err.message) }
             }
         )
     }

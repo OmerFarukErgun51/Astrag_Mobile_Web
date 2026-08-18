@@ -82,6 +82,12 @@ service cloud.firestore {
       allow write: if signedIn() && amAdmin();
     }
 
+    // ---- Sistem Duyuruları: /SistemDuyurulari/{id} ----
+    match /SistemDuyurulari/{id} {
+      allow read: if signedIn();
+      allow write: if signedIn() && amAdmin();
+    }
+
     // ---- Global kimlik: /Kullanicilar/{email} ----
     match /Kullanicilar/{email} {
       // Giriş / kurucu tespiti için okuma girişe açık (uygulama tüm listeyi dinler).
