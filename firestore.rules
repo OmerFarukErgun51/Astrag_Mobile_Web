@@ -120,6 +120,9 @@ service cloud.firestore {
       ) && !(
         request.resource.data.get('isAdmin', false) == true
         && request.resource.data.get('role', '') in ['foreman', 'worker']
+      ) && (
+        request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false)
+        || (myEmail() == 'omer.f.ergun51@gmail.com' && email != 'omer.f.ergun51@gmail.com')
       );
 
       // Silme: kendi hesabın veya kendinden düşük rütbeli.

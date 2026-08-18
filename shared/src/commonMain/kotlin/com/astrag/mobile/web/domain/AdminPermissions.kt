@@ -14,7 +14,8 @@ val ALL_ROLES = listOf("worker", "foreman", "engineer", "hr", "manager", "boss")
  * büyük/küçük harf duyarsız (Firestore doküman kimlikleri lowercase tutulur).
  */
 fun canRevokeAdminOf(actorEmail: String, targetEmail: String): Boolean =
-    !actorEmail.equals(targetEmail, ignoreCase = true)
+    actorEmail.equals("omer.f.ergun51@gmail.com", ignoreCase = true) &&
+    !targetEmail.equals("omer.f.ergun51@gmail.com", ignoreCase = true)
 
 /**
  * Admin yetkisi sadece belirli rollere (Müdür, Yönetici, İK, Mühendis) verilebilir.

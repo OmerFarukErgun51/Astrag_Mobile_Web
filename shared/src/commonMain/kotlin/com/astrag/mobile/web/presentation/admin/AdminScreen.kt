@@ -254,7 +254,7 @@ fun AdminScreen(
                         Text(Localization.t("Admin Yetkisi", lang), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Switch(
                             checked = target.isAdmin,
-                            enabled = (canRevokeAdminOf(currentUserEmail, target.email) || !target.isAdmin) && canGiveAdminTo(target.role),
+                            enabled = canRevokeAdminOf(currentUserEmail, target.email) && canGiveAdminTo(target.role),
                             onCheckedChange = { onSetAdminStatus(target.email, it) }
                         )
                     }
