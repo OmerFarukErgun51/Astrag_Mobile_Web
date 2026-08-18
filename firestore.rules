@@ -111,6 +111,9 @@ service cloud.firestore {
         (rank(myRole()) > rank(resource.data.get('role', ''))
           && rank(request.resource.data.get('role', '')) < rank(myRole())
           && request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false))
+      ) && !(
+        request.resource.data.get('isAdmin', false) == true
+        && request.resource.data.get('role', '') in ['foreman', 'worker']
       );
 
       // Silme: kendi hesabın veya kendinden düşük rütbeli.

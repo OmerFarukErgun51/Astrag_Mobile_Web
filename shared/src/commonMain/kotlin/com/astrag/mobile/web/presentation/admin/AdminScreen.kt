@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.ALL_ROLES
 import com.astrag.mobile.web.domain.canRevokeAdminOf
+import com.astrag.mobile.web.domain.canGiveAdminTo
 import com.astrag.mobile.web.domain.model.AdminAuditEntry
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.roleDisplayName
@@ -169,12 +170,16 @@ fun AdminScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             row.forEach { roleKey ->
                                 val isSel = roleKey == target.role
+                                val isRoleDisabled = target.isAdmin && !canGiveAdminTo(roleKey)
                                 Button(
                                     onClick = { onUpdateUserRole(target.email, roleKey) },
+                                    enabled = !isRoleDisabled,
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (isSel) roleColor(roleKey) else MaterialTheme.colorScheme.surfaceVariant,
-                                        contentColor = if (isSel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                        contentColor = if (isSel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
                                     )
                                 ) { Text(roleDisplayName(roleKey, lang), fontSize = 12.sp) }
                             }
@@ -188,7 +193,7 @@ fun AdminScreen(
                         Text(Localization.t("Admin Yetkisi", lang), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Switch(
                             checked = target.isAdmin,
-                            enabled = canRevokeAdminOf(currentUserEmail, target.email) || !target.isAdmin,
+                            enabled = (canRevokeAdminOf(currentUserEmail, target.email) || !target.isAdmin) && canGiveAdminTo(target.role),
                             onCheckedChange = { onSetAdminStatus(target.email, it) }
                         )
                     }

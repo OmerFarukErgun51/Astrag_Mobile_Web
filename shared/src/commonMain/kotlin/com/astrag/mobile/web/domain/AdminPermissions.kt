@@ -15,3 +15,10 @@ val ALL_ROLES = listOf("worker", "foreman", "engineer", "hr", "manager", "boss")
  */
 fun canRevokeAdminOf(actorEmail: String, targetEmail: String): Boolean =
     !actorEmail.equals(targetEmail, ignoreCase = true)
+
+/**
+ * Admin yetkisi sadece belirli rollere (Müdür, Yönetici, İK, Mühendis) verilebilir.
+ * Formen ve İşçi rollerine admin yetkisi verilemez.
+ */
+fun canGiveAdminTo(role: String): Boolean =
+    role != "foreman" && role != "worker"
