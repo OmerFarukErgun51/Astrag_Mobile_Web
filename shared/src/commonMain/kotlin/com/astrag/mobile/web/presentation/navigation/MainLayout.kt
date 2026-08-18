@@ -2,6 +2,7 @@ package com.astrag.mobile.web.presentation.navigation
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -124,6 +125,9 @@ fun MainLayout(
     // dinleyicilerini yöneten alt ekranlara (ör. TasksScreen) iletilir ki onlar da yenilensin.
     refreshTrigger: Int = 0
 ) {
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val coroutineScope = rememberCoroutineScope()
+
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var activeAdminTab by remember { mutableStateOf(AdminTab.PERMISSIONS) }
     var isAdminMenuExpanded by remember { mutableStateOf(false) }
@@ -134,6 +138,13 @@ fun MainLayout(
     // Yalnız gerçek bir sorun bildirimine (task_blocked) tıklanınca true — diğer görev
     // bildirimlerinde (yeni görev/onay bekliyor/vs.) karta gidilir ama hiçbir diyalog açılmaz.
     var pendingTaskAutoOpenSorun by remember { mutableStateOf(false) }
+
+    val isDrawerOpen = drawerState.isOpen
+    LaunchedEffect(isDrawerOpen) {
+        if (isDrawerOpen) {
+            isAdminMenuExpanded = (activeTab == ScreenTab.ADMIN)
+        }
+    }
     
     val registeredUsersFiltered = remember(registeredUsers, currentUser.workspaceId) {
         val myWs = currentUser.workspaceId
@@ -159,110 +170,67 @@ fun MainLayout(
         }
     }
     
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val coroutineScope = rememberCoroutineScope()
-
     ModalNavigationDrawer(
         drawerState = drawerState,
         // Bildirim açıkken menü kaydırmayla açılamaz (üst üste binmesin; önce biri kapanmalı).
         gesturesEnabled = drawerState.isOpen || !showNotifications,
         drawerContent = {
+            val drawerWidth by animateDpAsState(targetValue = if (isAdminMenuExpanded) 530.dp else 268.dp)
             ModalDrawerSheet(
                 drawerContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.width(268.dp)
+                modifier = Modifier.width(drawerWidth)
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-                    // Başlık — menüyü çıpalayan sade marka satırı.
-                    Text(
-                        text = "AstraG",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp)
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    // LEFT COLUMN (Main items - fixed width 268.dp)
+                    Column(
+                        modifier = Modifier
+                            .width(268.dp)
+                            .fillMaxHeight()
+                            .padding(vertical = 16.dp)
+                    ) {
+                        // Title
                         Text(
-                            text = "${currentUser.name} ${currentUser.surname}".trim(),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = "AstraG",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp)
                         )
-                        Text(
-                            text = currentUser.email,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            Text(
+                                text = "${currentUser.name} ${currentUser.surname}".trim(),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = currentUser.email,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                    // Menü öğeleri (yalnız menüler; şantiye/mail paneli üst bardadır)
-                    visibleTabs.forEach { tab ->
-                        val isSelected = activeTab == tab
-                        if (tab == ScreenTab.ADMIN) {
-                            Column {
-                                NavigationDrawerItem(
-                                    label = { Text(Localization.t(tabDisplayTitle(tab, currentUser.role), lang), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-                                    selected = isSelected,
-                                    icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(24.dp)) },
-                                    onClick = {
-                                        activeTab = tab
-                                        isAdminMenuExpanded = !isAdminMenuExpanded
-                                    },
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = NavigationDrawerItemDefaults.colors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedIconColor = Color.White,
-                                        selectedTextColor = Color.White,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
-
-                                AnimatedVisibility(
-                                    visible = isAdminMenuExpanded,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut()
-                                ) {
-                                    Column(modifier = Modifier.padding(start = 16.dp, top = 2.dp, bottom = 4.dp)) {
-                                        AdminTab.entries.forEach { subTab ->
-                                            val isSubSelected = activeTab == ScreenTab.ADMIN && activeAdminTab == subTab
-                                            NavigationDrawerItem(
-                                                label = { Text(if (lang == "en") subTab.titleEn else subTab.titleTr, fontSize = 14.sp, fontWeight = FontWeight.Bold) },
-                                                selected = isSubSelected,
-                                                icon = { Icon(subTab.icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                                onClick = {
-                                                    activeTab = ScreenTab.ADMIN
-                                                    activeAdminTab = subTab
-                                                    coroutineScope.launch { drawerState.close() }
-                                                },
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-                                                shape = RoundedCornerShape(8.dp),
-                                                colors = NavigationDrawerItemDefaults.colors(
-                                                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
+                        // Navigation Items
+                        visibleTabs.forEach { tab ->
+                            val isSelected = activeTab == tab
                             NavigationDrawerItem(
                                 label = { Text(Localization.t(tabDisplayTitle(tab, currentUser.role), lang), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                                 selected = isSelected,
                                 icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(24.dp)) },
                                 onClick = {
                                     activeTab = tab
-                                    coroutineScope.launch { drawerState.close() }
+                                    if (tab == ScreenTab.ADMIN) {
+                                        isAdminMenuExpanded = !isAdminMenuExpanded
+                                    } else {
+                                        isAdminMenuExpanded = false
+                                        coroutineScope.launch { drawerState.close() }
+                                    }
                                 },
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
                                 shape = RoundedCornerShape(10.dp),
@@ -275,21 +243,69 @@ fun MainLayout(
                                 )
                             )
                         }
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        Button(
+                            onClick = {
+                                onLogout()
+                                activeTab = ScreenTab.DASHBOARD
+                                isAdminMenuExpanded = false
+                                coroutineScope.launch { drawerState.close() }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(Localization.t("Oturumu Kapat", lang), fontWeight = FontWeight.Bold)
+                        }
                     }
 
-                    Spacer(modifier = Modifier.weight(1f))
+                    // RIGHT COLUMN (Admin sub-items - only rendered when isAdminMenuExpanded is true)
+                    if (isAdminMenuExpanded) {
+                        VerticalDivider(
+                            modifier = Modifier.fillMaxHeight(),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(vertical = 16.dp)
+                        ) {
+                            Text(
+                                text = Localization.t("Yönetim Paneli", lang),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 12.dp)
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
 
-                    Button(
-                        onClick = {
-                            onLogout()
-                            activeTab = ScreenTab.DASHBOARD
-                            coroutineScope.launch { drawerState.close() }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(Localization.t("Oturumu Kapat", lang), fontWeight = FontWeight.Bold)
+                            AdminTab.entries.forEach { subTab ->
+                                val isSubSelected = activeTab == ScreenTab.ADMIN && activeAdminTab == subTab
+                                NavigationDrawerItem(
+                                    label = { Text(if (lang == "en") subTab.titleEn else subTab.titleTr, fontSize = 14.sp, fontWeight = FontWeight.Bold) },
+                                    selected = isSubSelected,
+                                    icon = { Icon(subTab.icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    onClick = {
+                                        activeTab = ScreenTab.ADMIN
+                                        activeAdminTab = subTab
+                                        coroutineScope.launch { drawerState.close() }
+                                    },
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = NavigationDrawerItemDefaults.colors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
             }
