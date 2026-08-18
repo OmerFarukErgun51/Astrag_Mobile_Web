@@ -81,42 +81,97 @@ fun ReceiptsHeader(
             }
         }
 
-        // KATEGORİ TAB'LERİ (YAKIT / YEMEK) — yalnız liste görünümünde
-        if (!chartView) Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            val categories = receiptCategories.map { it.id to Localization.t(it.label, lang) }
-            categories.forEach { (catId, catLabel) ->
-                val isSelected = selectedCategory == catId
-                val catColor = receiptCategoryColor(catId)
-                Box(
+        // KATEGORİ TAB'LERİ — yalnız liste görünümünde. Üst satır: Yakıt/Yemek/Ulaşım/İş Malzemesi.
+        // "İş Malzemesi" bir GRUP başlığıdır: seçiliyken altında iki satır (Saf Malzeme / El Aletleri)
+        // açılır ve fiş bunlardan birinin kategorisine yazılır (bkz. ReceiptCategory.kt).
+        if (!chartView) {
+            // Aktif yaprak kategori bir İş Malzemesi alt-kategorisi mi?
+            val materialGroupActive = isMaterialSubCategory(selectedCategory)
+
+            // ── Üst sekme satırı ──
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                receiptTopCategories.forEach { cat ->
+                    val catId = cat.id
+                    val isGroup = catId == "material"
+                    // Grup sekmesi, alt-kategorilerinden biri seçiliyken "seçili" görünür.
+                    val isSelected = if (isGroup) materialGroupActive else selectedCategory == catId
+                    val catColor = receiptCategoryColor(catId)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(
+                                color = if (isSelected) catColor.copy(alpha = 0.22f) else Color.Transparent,
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .border(
+                                width = if (isSelected) 1.dp else 0.dp,
+                                color = if (isSelected) catColor else Color.Transparent,
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            // Grup sekmesine basınca ilk alt-kategoriye (Saf Malzeme) geçilir; alt satır açılır.
+                            .clickable {
+                                if (isGroup) {
+                                    if (!materialGroupActive) onCategorySelected(materialSubCategories.first().id)
+                                } else onCategorySelected(catId)
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = Localization.t(cat.label, lang),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            color = catColor
+                        )
+                    }
+                }
+            }
+
+            // ── İş Malzemesi ALT-satırı (yalnız grup aktifken) ──
+            if (materialGroupActive) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .background(
-                            color = if (isSelected) catColor.copy(alpha = 0.22f) else Color.Transparent,
-                            shape = RoundedCornerShape(6.dp)
-                        )
-                        .border(
-                            width = if (isSelected) 1.dp else 0.dp,
-                            color = if (isSelected) catColor else Color.Transparent,
-                            shape = RoundedCornerShape(6.dp)
-                        )
-                        .clickable { onCategorySelected(catId) }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = catLabel,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        // Her kategori her zaman kendi rengini alır (boş olsa da)
-                        color = catColor
-                    )
+                    materialSubCategories.forEach { sub ->
+                        val isSelected = selectedCategory == sub.id
+                        val subColor = receiptCategoryColor(sub.id)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(
+                                    color = if (isSelected) subColor.copy(alpha = 0.22f) else Color.Transparent,
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .border(
+                                    width = if (isSelected) 1.dp else 0.dp,
+                                    color = if (isSelected) subColor else Color.Transparent,
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .clickable { onCategorySelected(sub.id) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = Localization.t(sub.label, lang),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                color = subColor
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -315,13 +315,15 @@ private fun deleteGorevKategorileri(
         .addOnFailureListener { onComplete() }
 }
 
-/** Fişler: fuel/meal/transport/material > ay klasörleri > dokümanlar hiyerarşisini sil */
+/** Fişler: fuel/meal/transport/material(+alt) > ay klasörleri > dokümanlar hiyerarşisini sil */
 private fun deleteFisler(
     db: FirebaseFirestore,
     workspaceId: String,
     onComplete: () -> Unit
 ) {
-    val categories = listOf("fuel", "meal", "transport", "material")
+    // "material" (eski) + iki yeni alt-kategori de dahil — bölünmeden önce/sonra yazılmış tüm
+    // İş Malzemesi fişleri silinsin (bkz. ReceiptCategory.kt / ReceiptsRepository RECEIPT_CATEGORIES).
+    val categories = listOf("fuel", "meal", "transport", "material", "material_saf", "material_el_aletleri")
 
     // Son 3 yıl + gelecek 1 yıl ay listesi
     val months = mutableListOf<String>()

@@ -32,7 +32,11 @@ private const val FISLER = "Fisler"
 // Fişler koleksiyonu her ay için AYRI bir alt-koleksiyon adı kullandığından (Ay_Yıl), collectionGroup
 // ile aylar arası tek sorguda toplanamaz — bu yüzden ödenmemiş fişler ayrıca burada tutulur.
 private const val BEKLEYEN_FISLER = "BekleyenFisler"
-private val RECEIPT_CATEGORIES = listOf("fuel", "meal", "transport", "material")
+// "material" (İş Malzemesi) artık iki alt-kategoriye bölündü: material_saf / material_el_aletleri.
+// Eski "material" da listede KALIR — bu kategoriye daha önce (bölünmeden önce) yazılmış fişler
+// okunmaya/silinmeye devam etsin diye (geriye dönük uyumluluk). Yeni fişler yalnız alt-kategorilere
+// yazılır (bkz. ReceiptCategory.kt receiptCategories yaprak listesi ve ReceiptHeader alt-satırları).
+private val RECEIPT_CATEGORIES = listOf("fuel", "meal", "transport", "material", "material_saf", "material_el_aletleri")
 
 /** Kategori klasör/doküman adı (boşsa "diger"). */
 private fun categoryFolder(category: String): String =
