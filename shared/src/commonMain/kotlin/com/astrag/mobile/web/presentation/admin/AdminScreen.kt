@@ -49,7 +49,8 @@ fun AdminScreen(
     onSetAdminStatus: (String, Boolean) -> Unit,
     isMaintenanceActive: Boolean = false,
     maintenanceMessage: String = "",
-    onSetMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> }
+    onSetMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> },
+    primaryAdminEmail: String = "omer.f.ergun51@gmail.com"
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedUser by remember { mutableStateOf<User?>(null) }
@@ -71,7 +72,7 @@ fun AdminScreen(
             modifier = Modifier.padding(bottom = 12.dp)
         )
 
-        val isPrimaryAdmin = currentUserEmail.equals("omer.f.ergun51@gmail.com", ignoreCase = true)
+        val isPrimaryAdmin = currentUserEmail.equals(primaryAdminEmail, ignoreCase = true)
         if (isPrimaryAdmin) {
             var tempMsg by remember(maintenanceMessage) { mutableStateOf(maintenanceMessage) }
             AppCard(
@@ -254,7 +255,7 @@ fun AdminScreen(
                         Text(Localization.t("Admin Yetkisi", lang), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Switch(
                             checked = target.isAdmin,
-                            enabled = canRevokeAdminOf(currentUserEmail, target.email) && canGiveAdminTo(target.role),
+                            enabled = canRevokeAdminOf(currentUserEmail, target.email, primaryAdminEmail) && canGiveAdminTo(target.role),
                             onCheckedChange = { onSetAdminStatus(target.email, it) }
                         )
                     }

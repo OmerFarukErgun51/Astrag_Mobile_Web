@@ -13,9 +13,9 @@ val ALL_ROLES = listOf("worker", "foreman", "engineer", "hr", "manager", "boss")
  * önler (bkz. spec "Admin Yetkisi Verme / Alma"). E-posta karşılaştırması
  * büyük/küçük harf duyarsız (Firestore doküman kimlikleri lowercase tutulur).
  */
-fun canRevokeAdminOf(actorEmail: String, targetEmail: String): Boolean =
-    actorEmail.equals("omer.f.ergun51@gmail.com", ignoreCase = true) &&
-    !targetEmail.equals("omer.f.ergun51@gmail.com", ignoreCase = true)
+fun canRevokeAdminOf(actorEmail: String, targetEmail: String, primaryAdminEmail: String): Boolean =
+    actorEmail.equals(primaryAdminEmail, ignoreCase = true) &&
+    !targetEmail.equals(primaryAdminEmail, ignoreCase = true)
 
 /**
  * Admin yetkisi sadece belirli rollere (Müdür, Yönetici, İK, Mühendis) verilebilir.

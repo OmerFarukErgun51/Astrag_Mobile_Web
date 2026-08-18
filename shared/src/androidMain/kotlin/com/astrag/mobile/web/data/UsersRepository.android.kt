@@ -539,10 +539,6 @@ actual fun rememberUsersRepository(): UsersRepository {
                 }.addOnFailureListener { e -> onDone(false, e.message) }
             },
             setAdminStatus = { email, isAdminValue, adminEmail, onDone ->
-                if (!com.astrag.mobile.web.domain.canRevokeAdminOf(adminEmail, email) && !isAdminValue) {
-                    onDone(false, "Kendi admin yetkinizi kapatamazsınız")
-                    return@UsersRepository
-                }
                 val docRef = db.collection(KULLANICILAR).document(email.lowercase())
                 val auditRef = db.collection(ADMIN_AUDIT_LOG).document()
                 db.runTransaction { txn ->
@@ -553,6 +549,22 @@ actual fun rememberUsersRepository(): UsersRepository {
                             com.google.firebase.firestore.FirebaseFirestoreException.Code.NOT_FOUND
                         )
                     }
+
+                    val defaultAdminDoc = txn.get(db.collection(KULLANICILAR).document("omer.f.ergun51@gmail.com"))
+                    val primaryAdmin = if (defaultAdminDoc.exists() && defaultAdminDoc.getBoolean("isAdmin") == true) {
+                        "omer.f.ergun51@gmail.com"
+                    } else {
+                        val settingsDoc = txn.get(db.collection("SistemAyarlari").document("bakimModu"))
+                        settingsDoc.getString("primaryAdminEmail") ?: "omer.f.ergun51@gmail.com"
+                    }
+
+                    if (!com.astrag.mobile.web.domain.canRevokeAdminOf(adminEmail, email, primaryAdmin)) {
+                        throw com.google.firebase.firestore.FirebaseFirestoreException(
+                            "Yalnızca birincil admin yetkileri yönetebilir ve kendi admin yetkiniz kapatılamaz",
+                            com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+                        )
+                    }
+
                     val oldValue = doc.getBoolean("isAdmin") ?: false
                     txn.update(docRef, mapOf("isAdmin" to isAdminValue))
                     txn.set(auditRef, hashMapOf(
@@ -591,7 +603,8 @@ actual fun rememberUsersRepository(): UsersRepository {
                     .addSnapshotListener { snap, _ ->
                         val active = snap?.getBoolean("aktif") ?: false
                         val message = snap?.getString("mesaj") ?: ""
-                        onUpdate(active, message)
+                        val primary = snap?.getString("primaryAdminEmail") ?: "omer.f.ergun51@gmail.com"
+                        onUpdate(active, message, primary)
                     }
             },
             setMaintenanceMode = { aktif, mesaj, adminEmail, onDone ->

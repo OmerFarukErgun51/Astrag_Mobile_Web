@@ -95,6 +95,7 @@ fun App() {
     val activityRepo = rememberActivityRepository()
     var isMaintenanceActive by remember { mutableStateOf(false) }
     var maintenanceMessage by remember { mutableStateOf("") }
+    var primaryAdminEmail by remember { mutableStateOf("omer.f.ergun51@gmail.com") }
     var showLoginDuringMaintenance by remember { mutableStateOf(false) }
     var activityEventsRaw by remember { mutableStateOf<List<ActivityEvent>>(emptyList()) }
     var activityCounter by remember { mutableStateOf(0) }
@@ -124,9 +125,10 @@ fun App() {
     LaunchedEffect(refreshTrigger) {
         usersRepo.observeGlobalUsers { registeredUsers = it; usersLoaded = true }
         workspaceRepo.observeWorkspaces { workspaces = it }
-        usersRepo.observeMaintenanceMode { active, msg ->
+        usersRepo.observeMaintenanceMode { active, msg, primary ->
             isMaintenanceActive = active
             maintenanceMessage = msg
+            primaryAdminEmail = primary
         }
     }
 
@@ -377,7 +379,7 @@ fun App() {
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
-            val isPrimaryAdmin = currentUser?.email.equals("omer.f.ergun51@gmail.com", ignoreCase = true)
+            val isPrimaryAdmin = currentUser?.email.equals(primaryAdminEmail, ignoreCase = true)
             if (isMaintenanceActive && currentUser != null && !isPrimaryAdmin) {
                 MaintenanceBlockScreen(
                     message = maintenanceMessage,
@@ -1086,6 +1088,7 @@ fun App() {
                             if (!ok) adminActionError = err ?: "Bakım modu güncellenemedi"
                         }
                     },
+                    primaryAdminEmail = primaryAdminEmail,
                     adminAuditLog = adminAuditLog,
                     adminActionError = adminActionError,
                     onDismissAdminActionError = { adminActionError = null },
