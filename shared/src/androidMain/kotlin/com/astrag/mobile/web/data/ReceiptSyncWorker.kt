@@ -14,6 +14,25 @@ import java.io.File
 import kotlinx.coroutines.tasks.await
 import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
 
+// İş Malzemesi alt-kategorileri (material_saf / material_el_aletleri) Firestore ve Storage'da ortak
+// "material" klasörü altında dallanır (bkz. ReceiptsRepository.android.kt receiptMonthCollection /
+// receiptStoragePath). Bu worker ayrı bir sınıf olduğundan aynı mantığı burada da tekrarlıyoruz —
+// aksi halde fotoğraf düz yola yüklenir ama Firestore dokümanı dallı yolda kalır (uyuşmazlık).
+private fun syncStoragePath(workspaceId: String, category: String, monthFolder: String, id: String): String =
+    if (category.startsWith("material_"))
+        "Santiyeler/$workspaceId/Fisler/material/${category.removePrefix("material_")}/$monthFolder/$id.jpg"
+    else
+        "Santiyeler/$workspaceId/Fisler/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
+
+private fun syncReceiptDoc(db: FirebaseFirestore, workspaceId: String, category: String, monthFolder: String, id: String) =
+    if (category.startsWith("material_"))
+        db.collection("Santiyeler").document(workspaceId).collection("Fisler")
+            .document("material").collection("AltKategoriler")
+            .document(category.removePrefix("material_")).collection(monthFolder).document(id)
+    else
+        db.collection("Santiyeler").document(workspaceId).collection("Fisler")
+            .document(category.ifBlank { "diger" }).collection(monthFolder).document(id)
+
 class ReceiptSyncWorker(
     appContext: Context,
     workerParams: WorkerParameters
@@ -35,7 +54,7 @@ class ReceiptSyncWorker(
 
         val isHttp = photoPath.startsWith("http://") || photoPath.startsWith("https://")
         val monthFolder = receiptMonthFolder(date)
-        val expectedStoragePath = "Santiyeler/$workspaceId/Fisler/${category.ifBlank { "diger" }}/$monthFolder/$id.jpg"
+        val expectedStoragePath = syncStoragePath(workspaceId, category, monthFolder, id)
 
         if (isHttp) {
             // Klasör kayması (kategori/tarih/şantiye değişimi) kontrolü.
@@ -59,12 +78,7 @@ class ReceiptSyncWorker(
                 
                 // 3. Firestore'daki yeni dokümanın photoPath alanını yeni URL ile güncelle
                 val db = FirebaseFirestore.getInstance()
-                db.collection("Santiyeler")
-                    .document(workspaceId)
-                    .collection("Fisler")
-                    .document(category.ifBlank { "diger" })
-                    .collection(monthFolder)
-                    .document(id)
+                syncReceiptDoc(db, workspaceId, category, monthFolder, id)
                     .update("photoPath", downloadUrl)
                     .await()
                 
@@ -98,12 +112,7 @@ class ReceiptSyncWorker(
             
             // 4. Firestore dokümanındaki yerel yolu internet linkiyle güncelle
             val db = FirebaseFirestore.getInstance()
-            db.collection("Santiyeler")
-                .document(workspaceId)
-                .collection("Fisler")
-                .document(category.ifBlank { "diger" })
-                .collection(monthFolder)
-                .document(id)
+            syncReceiptDoc(db, workspaceId, category, monthFolder, id)
                 .update("photoPath", downloadUrl)
                 .await()
 
