@@ -76,6 +76,28 @@ private object IosLocalStore : LocalStore {
         defaults.synchronize()
     }
 
+    override fun loadCalendarNotes(email: String): Map<String, String> {
+        val keysRaw = defaults.stringForKey("calnotes_keys_${email.lowercase()}") ?: ""
+        val keys = keysRaw.split(",").filter { it.isNotEmpty() }
+        val map = mutableMapOf<String, String>()
+        for (key in keys) {
+            val note = defaults.stringForKey("calnote_${email.lowercase()}_$key")
+            if (note != null) {
+                map[key] = note
+            }
+        }
+        return map
+    }
+
+    override fun saveCalendarNotes(email: String, notes: Map<String, String>) {
+        val keys = notes.keys.joinToString(",")
+        defaults.setObject(keys, "calnotes_keys_${email.lowercase()}")
+        notes.forEach { (dateKey, note) ->
+            defaults.setObject(note, "calnote_${email.lowercase()}_$dateKey")
+        }
+        defaults.synchronize()
+    }
+
     override fun clearAll() {
         receipts.clear()
         leaves.clear()

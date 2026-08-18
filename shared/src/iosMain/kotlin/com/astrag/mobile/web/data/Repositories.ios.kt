@@ -67,6 +67,10 @@ actual fun rememberLeavesRepository(): LeavesRepository = remember {
         deleteLeave = { workspaceId, id, onDone ->
             IosDatabase.leaves.removeAll { it.id == id }
             onDone(true, null)
+        },
+        getNextLeaveId = { workspaceId, onResult ->
+            val nextNum = (IosDatabase.leaves.mapNotNull { it.id.removePrefix("IZN-").toIntOrNull() }.maxOrNull() ?: 0) + 1
+            onResult("IZN-" + nextNum.toString().padStart(5, '0'))
         }
     )
 }
@@ -344,6 +348,41 @@ actual fun rememberUsersRepository(): UsersRepository = remember {
         },
         bossExists = { onResult ->
             onResult(IosDatabase.users.any { it.role == "boss" })
+        },
+        updateUserRole = { email, newRole, adminEmail, onDone ->
+            val index = IosDatabase.users.indexOfFirst { it.email.lowercase() == email.lowercase() }
+            if (index != -1) {
+                IosDatabase.users[index] = IosDatabase.users[index].copy(role = newRole)
+            }
+            onDone(true, null)
+        },
+        setAdminStatus = { email, isAdmin, adminEmail, onDone ->
+            val index = IosDatabase.users.indexOfFirst { it.email.lowercase() == email.lowercase() }
+            if (index != -1) {
+                IosDatabase.users[index] = IosDatabase.users[index].copy(isAdmin = isAdmin)
+            }
+            onDone(true, null)
+        },
+        observeAuditLog = { limit, onEntries ->
+            onEntries(emptyList())
+        },
+        observeMaintenanceMode = { onUpdate ->
+            onUpdate(false, "", "")
+        },
+        setMaintenanceMode = { aktif, mesaj, adminEmail, onDone ->
+            onDone(true, null)
+        },
+        observeAnnouncements = { onUpdate ->
+            onUpdate(emptyList())
+        },
+        sendAnnouncement = { title, message, adminEmail, onDone ->
+            onDone(true, null)
+        },
+        unbanUser = { email, workspaceId, adminEmail, onDone ->
+            onDone(true, null)
+        },
+        assignWorkspaceManager = { userEmail, wsId, adminEmail, onDone ->
+            onDone(true, null)
         }
     )
 }

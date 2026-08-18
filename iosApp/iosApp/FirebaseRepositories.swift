@@ -18,6 +18,7 @@ class FirebaseRepositories {
     private let MESAJLAR = "Mesajlar"
     private let BEKLEYEN_FISLER = "BekleyenFişler"
     private let FISLER = "Fişler"
+    private let ADMIN_AUDIT_LOG = "adminAuditLog"
 
     func initialize() {
         // Kotlin registry tarafına bağla
@@ -249,9 +250,347 @@ class FirebaseRepositories {
                 guard let self = self else { return }
                 self.db.collection(self.KULLANICILAR).whereField("role", isEqualTo: "boss").getDocuments { snapshot, err in
                     if let docs = snapshot?.documents, !docs.isEmpty {
-                        onResult(true)
+                        onResult(KotlinBoolean(value: true))
                     } else {
-                        onResult(false)
+                        onResult(KotlinBoolean(value: false))
+                    }
+                }
+            },
+            updateUserRole: { [weak self] email, newRole, adminEmail, onDone in
+                guard let self = self else { return }
+                let docRef = self.db.collection(self.KULLANICILAR).document(email.lowercased())
+                let auditRef = self.db.collection(self.ADMIN_AUDIT_LOG).document()
+                
+                docRef.getDocument { docSnapshot, err in
+                    if let err = err {
+                        onDone(false, err.localizedDescription)
+                        return
+                    }
+                    guard let doc = docSnapshot, doc.exists, let data = doc.data() else {
+                        onDone(false, "Kullanıcı bulunamadı")
+                        return
+                    }
+                    
+                    let oldRole = data["role"] as? String ?? ""
+                    let workspaceIds = (data["workspaceIds"] as? String ?? "")
+                        .split(separator: ",").map(String.init).filter { !$0.isEmpty }
+                    
+                    self.db.runTransaction({ (transaction, errorPointer) -> Any? in
+                        transaction.updateData(["role": newRole], forDocument: docRef)
+                        for wsId in workspaceIds {
+                            var profile = data
+                            profile["role"] = newRole
+                            let profileRef = self.db.collection(self.SANTIYELER).document(wsId)
+                                .collection(self.KULLANICILAR).document(email.lowercased())
+                            transaction.setData(profile, forDocument: profileRef)
+                        }
+                        
+                        let auditData: [String: Any] = [
+                            "adminEmail": adminEmail.lowercased(),
+                            "targetEmail": email.lowercased(),
+                            "action": "role_change",
+                            "oldValue": oldRole,
+                            "newValue": newRole,
+                            "timestamp": FieldValue.serverTimestamp()
+                        ]
+                        transaction.setData(auditData, forDocument: auditRef)
+                        return nil
+                    }) { (_, transactionErr) in
+                        if let transactionErr = transactionErr {
+                            onDone(false, transactionErr.localizedDescription)
+                        } else {
+                            onDone(true, nil)
+                        }
+                    }
+                }
+            },
+            setAdminStatus: { [weak self] email, isAdminValue, adminEmail, onDone in
+                guard let self = self else { return }
+                let isAdminBool = isAdminValue.boolValue
+                let docRef = self.db.collection(self.KULLANICILAR).document(email.lowercased())
+                let auditRef = self.db.collection(self.ADMIN_AUDIT_LOG).document()
+                
+                self.db.runTransaction({ (transaction, errorPointer) -> Any? in
+                    let docSnapshot: DocumentSnapshot
+                    do {
+                        try docSnapshot = transaction.getDocument(docRef)
+                    } catch let fetchError as NSError {
+                        errorPointer?.pointee = fetchError
+                        return nil
+                    }
+                    guard docSnapshot.exists else {
+                        errorPointer?.pointee = NSError(domain: "Firestore", code: 404, userInfo: [NSLocalizedDescriptionKey: "Kullanıcı bulunamadı"])
+                        return nil
+                    }
+                    
+                    var defaultAdminDoc: DocumentSnapshot? = nil
+                    do {
+                        defaultAdminDoc = try transaction.getDocument(self.db.collection(self.KULLANICILAR).document("omer.f.ergun51@gmail.com"))
+                    } catch {}
+                    
+                    var primaryAdmin = "omer.f.ergun51@gmail.com"
+                    if let defaultAdminDoc = defaultAdminDoc, defaultAdminDoc.exists, let defaultAdminData = defaultAdminDoc.data(), defaultAdminData["isAdmin"] as? Bool == true {
+                        primaryAdmin = "omer.f.ergun51@gmail.com"
+                    } else {
+                        let settingsRef = self.db.collection("SistemAyarlari").document("bakimModu")
+                        do {
+                            let settingsDoc = try transaction.getDocument(settingsRef)
+                            if settingsDoc.exists, let settingsData = settingsDoc.data(), let pri = settingsData["primaryAdminEmail"] as? String {
+                                primaryAdmin = pri
+                            }
+                        } catch {}
+                    }
+                    
+                    if !Shared.AdminPermissionsKt.canRevokeAdminOf(actorEmail: adminEmail, targetEmail: email, primaryAdminEmail: primaryAdmin) {
+                        errorPointer?.pointee = NSError(domain: "Firestore", code: 403, userInfo: [NSLocalizedDescriptionKey: "Yalnızca birincil admin yetkileri yönetebilir ve kendi admin yetkiniz kapatılamaz"])
+                        return nil
+                    }
+                    
+                    let oldValue = docSnapshot.data()?["isAdmin"] as? Bool ?? false
+                    transaction.updateData(["isAdmin": isAdminBool], forDocument: docRef)
+                    
+                    let auditData: [String: Any] = [
+                        "adminEmail": adminEmail.lowercased(),
+                        "targetEmail": email.lowercased(),
+                        "action": isAdminBool ? "admin_grant" : "admin_revoke",
+                        "oldValue": String(oldValue),
+                        "newValue": String(isAdminBool),
+                        "timestamp": FieldValue.serverTimestamp()
+                    ]
+                    transaction.setData(auditData, forDocument: auditRef)
+                    return nil
+                }) { (_, transactionErr) in
+                    if let transactionErr = transactionErr {
+                        onDone(false, transactionErr.localizedDescription)
+                    } else {
+                        onDone(true, nil)
+                    }
+                }
+            },
+            observeAuditLog: { [weak self] limit, onEntries in
+                guard let self = self else { return }
+                self.db.collection(self.ADMIN_AUDIT_LOG)
+                    .order(by: "timestamp", descending: true)
+                    .limit(to: Int(limit))
+                    .addSnapshotListener { snapshot, error in
+                        guard let documents = snapshot?.documents else {
+                            onEntries([])
+                            return
+                        }
+                        let entries = documents.map { doc -> Shared.AdminAuditEntry in
+                            let data = doc.data()
+                            let timestamp = data["timestamp"] as? Timestamp
+                            let timeMillis = Int64(timestamp?.dateValue().timeIntervalSince1970 ?? 0) * 1000
+                            return Shared.AdminAuditEntry(
+                                id: doc.documentID,
+                                adminEmail: data["adminEmail"] as? String ?? "",
+                                targetEmail: data["targetEmail"] as? String ?? "",
+                                action: data["action"] as? String ?? "",
+                                oldValue: data["oldValue"] as? String ?? "",
+                                newValue: data["newValue"] as? String ?? "",
+                                timestampMillis: timeMillis
+                            )
+                        }
+                        onEntries(entries)
+                    }
+            },
+            observeMaintenanceMode: { [weak self] onUpdate in
+                guard let self = self else { return }
+                self.db.collection("SistemAyarlari").document("bakimModu")
+                    .addSnapshotListener { snapshot, error in
+                        let active = snapshot?.data()?["aktif"] as? Bool ?? false
+                        let message = snapshot?.data()?["mesaj"] as? String ?? ""
+                        let primary = snapshot?.data()?["primaryAdminEmail"] as? String ?? "omer.f.ergun51@gmail.com"
+                        onUpdate(KotlinBoolean(value: active), message, primary)
+                    }
+            },
+            setMaintenanceMode: { [weak self] aktif, mesaj, adminEmail, onDone in
+                guard let self = self else { return }
+                let aktifBool = aktif.boolValue
+                let data: [String: Any] = [
+                    "aktif": aktifBool,
+                    "mesaj": mesaj,
+                    "updatedBy": adminEmail.lowercased(),
+                    "updatedAt": FieldValue.serverTimestamp()
+                ]
+                self.db.collection("SistemAyarlari").document("bakimModu").setData(data) { err in
+                    if let err = err {
+                        onDone(false, err.localizedDescription)
+                        return
+                    }
+                    let logRef = self.db.collection(self.ADMIN_AUDIT_LOG).document()
+                    let logData: [String: Any] = [
+                        "adminEmail": adminEmail.lowercased(),
+                        "targetEmail": "system",
+                        "action": aktifBool ? "maintenance_enable" : "maintenance_disable",
+                        "oldValue": String(!aktifBool),
+                        "newValue": String(aktifBool),
+                        "timestamp": FieldValue.serverTimestamp()
+                    ]
+                    self.db.collection(self.ADMIN_AUDIT_LOG).document(logRef.documentID).setData(logData) { logErr in
+                        onDone(true, nil)
+                    }
+                }
+            },
+            observeAnnouncements: { [weak self] onUpdate in
+                guard let self = self else { return }
+                self.db.collection("SistemDuyurulari")
+                    .order(by: "timestamp", descending: true)
+                    .addSnapshotListener { snapshot, error in
+                        guard let documents = snapshot?.documents else {
+                            onUpdate([])
+                            return
+                        }
+                        let announcements = documents.compactMap { doc -> Shared.Announcement in
+                            let data = doc.data()
+                            return Shared.Announcement(
+                                id: doc.documentID,
+                                title: data["title"] as? String ?? "",
+                                message: data["message"] as? String ?? "",
+                                senderEmail: data["senderEmail"] as? String ?? "",
+                                timestamp: data["timestamp"] as? Int64 ?? 0
+                            )
+                        }
+                        onUpdate(announcements)
+                    }
+            },
+            sendAnnouncement: { [weak self] title, message, adminEmail, onDone in
+                guard let self = self else { return }
+                let docRef = self.db.collection("SistemDuyurulari").document()
+                let data: [String: Any] = [
+                    "title": title,
+                    "message": message,
+                    "senderEmail": adminEmail.lowercased(),
+                    "timestamp": Int64(Date().timeIntervalSince1970 * 1000)
+                ]
+                let auditRef = self.db.collection(self.ADMIN_AUDIT_LOG).document()
+                
+                self.db.runTransaction({ (transaction, errorPointer) -> Any? in
+                    transaction.setData(data, forDocument: docRef)
+                    
+                    let auditData: [String: Any] = [
+                        "adminEmail": adminEmail.lowercased(),
+                        "targetEmail": "broadcast",
+                        "action": "broadcast_send",
+                        "oldValue": "",
+                        "newValue": title,
+                        "timestamp": FieldValue.serverTimestamp()
+                    ]
+                    transaction.setData(auditData, forDocument: auditRef)
+                    return nil
+                }) { (_, transactionErr) in
+                    if let transactionErr = transactionErr {
+                        onDone(false, transactionErr.localizedDescription)
+                    } else {
+                        onDone(true, nil)
+                    }
+                }
+            },
+            unbanUser: { [weak self] email, workspaceId, adminEmail, onDone in
+                guard let self = self else { return }
+                let docRef = self.db.collection(self.KULLANICILAR).document(email.lowercased())
+                let auditRef = self.db.collection(self.ADMIN_AUDIT_LOG).document()
+                
+                self.db.runTransaction({ (transaction, errorPointer) -> Any? in
+                    transaction.updateData(["bannedWorkspaces.\(workspaceId)": FieldValue.delete()], forDocument: docRef)
+                    
+                    let auditData: [String: Any] = [
+                        "adminEmail": adminEmail.lowercased(),
+                        "targetEmail": email.lowercased(),
+                        "action": "user_unban",
+                        "oldValue": workspaceId,
+                        "newValue": "",
+                        "timestamp": FieldValue.serverTimestamp()
+                    ]
+                    transaction.setData(auditData, forDocument: auditRef)
+                    return nil
+                }) { (_, transactionErr) in
+                    if let transactionErr = transactionErr {
+                        onDone(false, transactionErr.localizedDescription)
+                    } else {
+                        onDone(true, nil)
+                    }
+                }
+            },
+            assignWorkspaceManager: { [weak self] userEmail, wsId, adminEmail, onDone in
+                guard let self = self else { return }
+                let docRef = self.db.collection(self.KULLANICILAR).document(userEmail.lowercased())
+                let wsUserRef = self.db.collection(self.SANTIYELER).document(wsId)
+                    .collection(self.KULLANICILAR).document(userEmail.lowercased())
+                let auditRef = self.db.collection(self.ADMIN_AUDIT_LOG).document()
+                
+                self.db.runTransaction({ (transaction, errorPointer) -> Any? in
+                    let userDocSnapshot: DocumentSnapshot
+                    do {
+                        try userDocSnapshot = transaction.getDocument(docRef)
+                    } catch let fetchError as NSError {
+                        errorPointer?.pointee = fetchError
+                        return nil
+                    }
+                    guard userDocSnapshot.exists, let userData = userDocSnapshot.data() else {
+                        errorPointer?.pointee = NSError(domain: "Firestore", code: 404, userInfo: [NSLocalizedDescriptionKey: "Kullanıcı bulunamadı"])
+                        return nil
+                    }
+                    
+                    let currentWsIds = userData["workspaceIds"] as? String ?? ""
+                    let currentApprWsIds = userData["approvedWorkspaceIds"] as? String ?? ""
+                    
+                    let updatedWsIds: String
+                    if currentWsIds.isEmpty {
+                        updatedWsIds = wsId
+                    } else {
+                        let list = currentWsIds.components(separatedBy: ",")
+                        updatedWsIds = list.contains(wsId) ? currentWsIds : "\(currentWsIds),\(wsId)"
+                    }
+                    
+                    let updatedApprWsIds: String
+                    if currentApprWsIds.isEmpty {
+                        updatedApprWsIds = wsId
+                    } else {
+                        let list = currentApprWsIds.components(separatedBy: ",")
+                        updatedApprWsIds = list.contains(wsId) ? currentApprWsIds : "\(currentApprWsIds),\(wsId)"
+                    }
+                    
+                    let oldRole = userData["role"] as? String ?? ""
+                    let oldWsId = userData["workspaceId"] as? String ?? ""
+                    
+                    transaction.updateData([
+                        "role": "manager",
+                        "workspaceId": wsId,
+                        "workspaceStatus": "approved",
+                        "workspaceIds": updatedWsIds,
+                        "approvedWorkspaceIds": updatedApprWsIds
+                    ], forDocument: docRef)
+                    
+                    let wsUserData: [String: Any] = [
+                        "email": userEmail.lowercased(),
+                        "name": userData["name"] as? String ?? "",
+                        "surname": userData["surname"] as? String ?? "",
+                        "role": "manager",
+                        "workspaceStatus": "approved",
+                        "isActive": true,
+                        "isAdmin": userData["isAdmin"] as? Bool ?? false,
+                        "workspaceId": wsId,
+                        "shortId": userData["shortId"] as? String ?? "",
+                        "createdAt": userData["createdAt"] as? Int64 ?? Int64(Date().timeIntervalSince1970 * 1000)
+                    ]
+                    transaction.setData(wsUserData, forDocument: wsUserRef)
+                    
+                    let auditData: [String: Any] = [
+                        "adminEmail": adminEmail.lowercased(),
+                        "targetEmail": userEmail.lowercased(),
+                        "action": "workspace_recover",
+                        "oldValue": "ws:\(oldWsId),role:\(oldRole)",
+                        "newValue": "ws:\(wsId),role:manager",
+                        "timestamp": FieldValue.serverTimestamp()
+                    ]
+                    transaction.setData(auditData, forDocument: auditRef)
+                    return nil
+                }) { (_, transactionErr) in
+                    if let transactionErr = transactionErr {
+                        onDone(false, transactionErr.localizedDescription)
+                    } else {
+                        onDone(true, nil)
                     }
                 }
             }
@@ -398,6 +737,38 @@ class FirebaseRepositories {
                         onDone(true, nil)
                     }
                 }
+            },
+            getNextLeaveId: { [weak self] workspaceId, onResult in
+                guard let self = self else { return }
+                let counterRef = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection("Sayaclar").document("izinSayaci")
+                self.db.runTransaction({ (transaction, errorPointer) -> Any? in
+                    let docSnapshot: DocumentSnapshot
+                    do {
+                        try docSnapshot = transaction.getDocument(counterRef)
+                    } catch let fetchError as NSError {
+                        errorPointer?.pointee = fetchError
+                        return nil
+                    }
+                    
+                    let current = docSnapshot.data()?["sonNumara"] as? Int64 ?? 0
+                    let next = current + 1
+                    transaction.setData(["sonNumara": next], forDocument: counterRef)
+                    return next
+                }) { (object, error) in
+                    if let error = error {
+                        let formatter = DateFormatter()
+                        formatter.dateFormat = "yyMMddHHmmss"
+                        let dateStr = formatter.string(from: Date())
+                        let random = Int.random(in: 100...999)
+                        onResult("IZN-\(dateStr)\(random)")
+                    } else if let next = object as? Int64 {
+                        let formatted = String(format: "%05d", next)
+                        onResult("IZN-\(formatted)")
+                    } else {
+                        onResult("IZN-\(Int64(Date().timeIntervalSince1970 * 1000))")
+                    }
+                }
             }
         )
     }
@@ -405,6 +776,38 @@ class FirebaseRepositories {
     // MARK: - Receipts Repository
     private func createReceiptsRepository() -> Shared.ReceiptsRepository {
         return Shared.ReceiptsRepository(
+            getNextReceiptId: { [weak self] workspaceId, onResult in
+                guard let self = self else { return }
+                let counterRef = self.db.collection(self.SANTIYELER).document(workspaceId)
+                    .collection("Sayaclar").document("fisSayaci")
+                self.db.runTransaction({ (transaction, errorPointer) -> Any? in
+                    let docSnapshot: DocumentSnapshot
+                    do {
+                        try docSnapshot = transaction.getDocument(counterRef)
+                    } catch let fetchError as NSError {
+                        errorPointer?.pointee = fetchError
+                        return nil
+                    }
+                    
+                    let current = docSnapshot.data()?["sonNumara"] as? Int64 ?? 0
+                    let next = current + 1
+                    transaction.setData(["sonNumara": next], forDocument: counterRef)
+                    return next
+                }) { (object, error) in
+                    if let error = error {
+                        let formatter = DateFormatter()
+                        formatter.dateFormat = "yyMMddHHmmss"
+                        let dateStr = formatter.string(from: Date())
+                        let random = Int.random(in: 100...999)
+                        onResult("FIS-\(dateStr)\(random)")
+                    } else if let next = object as? Int64 {
+                        let formatted = String(format: "%05d", next)
+                        onResult("FIS-\(formatted)")
+                    } else {
+                        onResult("FIS-\(Int64(Date().timeIntervalSince1970 * 1000))")
+                    }
+                }
+            },
             saveReceipt: { [weak self] workspaceId, workspaceName, receipt, onDone in
                 guard let self = self else { return }
                 let monthFolder = self.receiptMonthFolder(dateStr: receipt.date)
@@ -559,6 +962,131 @@ class FirebaseRepositories {
             },
             fetchReceiptsForWorkspacesMonth: { [weak self] workspaceIds, monthFolder, onResult in
                 onResult([:])
+            },
+            fetchAllReceiptsAllTime: { [weak self] workspaceId, onResult in
+                guard let self = self else { return }
+                let months = self.candidateMonthFolders()
+                let categories = ["fuel", "meal", "transport", "material"]
+                
+                var acc: [Shared.Receipt] = []
+                var pending = months.count * categories.count
+                if pending == 0 {
+                    onResult([])
+                    return
+                }
+                
+                let lock = NSLock()
+                let done = {
+                    lock.lock()
+                    pending -= 1
+                    let isZero = (pending == 0)
+                    lock.unlock()
+                    if isZero {
+                        let sorted = acc.sorted { $0.date > $1.date }
+                        onResult(sorted)
+                    }
+                }
+                
+                for monthFolder in months {
+                    for cat in categories {
+                        self.db.collection(self.SANTIYELER).document(workspaceId)
+                            .collection(self.FISLER).document(cat)
+                            .collection(monthFolder).getDocuments { snapshot, error in
+                                if let documents = snapshot?.documents {
+                                    let receipts = documents.compactMap { self.docToReceipt(doc: $0) }
+                                    lock.lock()
+                                    acc.append(contentsOf: receipts)
+                                    lock.unlock()
+                                }
+                                done()
+                            }
+                    }
+                }
+            },
+            repairAllPendingReceiptMirrors: { [weak self] workspaceId, onDone in
+                guard let self = self else { return }
+                let months = self.candidateMonthFolders()
+                let categories = ["fuel", "meal", "transport", "material"]
+                
+                var repaired = 0
+                var pending = months.count * categories.count
+                if pending == 0 {
+                    onDone(0)
+                    return
+                }
+                
+                let lock = NSLock()
+                let done = {
+                    lock.lock()
+                    pending -= 1
+                    let isZero = (pending == 0)
+                    let currentRepaired = repaired
+                    lock.unlock()
+                    if isZero {
+                        onDone(KotlinInt(value: Int32(currentRepaired)))
+                    }
+                }
+                
+                for monthFolder in months {
+                    for cat in categories {
+                        self.db.collection(self.SANTIYELER).document(workspaceId)
+                            .collection(self.FISLER).document(cat)
+                            .collection(monthFolder).getDocuments { snapshot, error in
+                                guard let documents = snapshot?.documents else {
+                                    done()
+                                    return
+                                }
+                                
+                                let unpaid = documents.compactMap { self.docToReceipt(doc: $0) }.filter { !$0.paid }
+                                if unpaid.isEmpty {
+                                    done()
+                                    return
+                                }
+                                
+                                var innerPending = unpaid.count
+                                let innerDone = {
+                                    lock.lock()
+                                    innerPending -= 1
+                                    let isInnerZero = (innerPending == 0)
+                                    lock.unlock()
+                                    if isInnerZero {
+                                        done()
+                                    }
+                                }
+                                
+                                for r in unpaid {
+                                    let mirrorRef = self.db.collection(self.SANTIYELER).document(workspaceId)
+                                        .collection(self.BEKLEYEN_FISLER).document(r.id)
+                                    mirrorRef.getDocument { docSnap, err in
+                                        if let doc = docSnap, !doc.exists {
+                                            lock.lock()
+                                            repaired += 1
+                                            lock.unlock()
+                                            
+                                            let data: [String: Any] = [
+                                                "id": r.id,
+                                                "category": r.category,
+                                                "date": r.date,
+                                                "amount": r.amount,
+                                                "uploadedBy": r.uploadedBy,
+                                                "uploaderEmail": r.uploaderEmail,
+                                                "uploaderRole": r.uploaderRole,
+                                                "vendor": r.vendor,
+                                                "photoPath": r.photoPath,
+                                                "paid": false,
+                                                "createdAt": r.createdAt
+                                            ]
+                                            mirrorRef.setData(data) { _ in
+                                                innerDone()
+                                            }
+                                        } else {
+                                            innerDone()
+                                        }
+                                    }
+                                }
+                            }
+                    }
+                }
             },
             receiptErrors: [:]
         )
@@ -1460,5 +1988,23 @@ class FirebaseRepositories {
             return "\(parts[1])_\(parts[2])"
         }
         return "unknown"
+    }
+
+    private func candidateMonthFolders() -> [String] {
+        var folders: [String] = []
+        let calendar = Calendar.current
+        var components = DateComponents()
+        components.month = 2
+        guard var date = calendar.date(byAdding: components, to: Date()) else { return [] }
+        for _ in 0..<27 {
+            let year = calendar.component(.year, from: date)
+            let month = calendar.component(.month, from: date)
+            let folder = String(format: "%02d_%04d", month, year)
+            folders.append(folder)
+            if let prevDate = calendar.date(byAdding: .month, value: -1, to: date) {
+                date = prevDate
+            }
+        }
+        return folders
     }
 }

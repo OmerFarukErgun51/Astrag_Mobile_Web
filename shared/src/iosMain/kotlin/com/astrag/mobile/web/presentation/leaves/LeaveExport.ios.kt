@@ -8,7 +8,6 @@ actual fun rememberLeaveExporter(
     onResult: (success: Boolean, message: String) -> Unit
 ): LeaveExporter = remember {
     LeaveExporter(
-        open = { onResult(true, "Açma simüle edildi") },
         download = { onResult(true, "İndirme simüle edildi") }
     )
 }
