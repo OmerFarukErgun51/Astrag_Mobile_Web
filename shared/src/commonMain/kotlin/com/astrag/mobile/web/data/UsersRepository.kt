@@ -65,7 +65,9 @@ class UsersRepository(
     // Global duyuruları dinler
     val observeAnnouncements: (onUpdate: (List<Announcement>) -> Unit) -> Unit,
     // Global duyuru gönderir
-    val sendAnnouncement: (title: String, message: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    val sendAnnouncement: (title: String, message: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Çalışanın bir şantiyedeki engelini kaldırır (bannedWorkspaces map'inden siler)
+    val unbanUser: (email: String, workspaceId: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable

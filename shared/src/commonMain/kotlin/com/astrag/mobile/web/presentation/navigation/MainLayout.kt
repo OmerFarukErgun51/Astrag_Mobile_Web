@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.astrag.mobile.web.domain.model.*
+import com.astrag.mobile.web.presentation.admin.AdminTab
 import com.astrag.mobile.web.presentation.dashboard.DashboardScreen
 import com.astrag.mobile.web.presentation.leaves.LeavesScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
@@ -98,6 +99,7 @@ fun MainLayout(
     onSetMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> },
     primaryAdminEmail: String = "omer.f.ergun51@gmail.com",
     onSendAnnouncement: (String, String) -> Unit = { _, _ -> },
+    onUnbanUser: (String, String) -> Unit = { _, _ -> },
 
     // Notifications Callbacks
     readNotificationIds: Set<String>,
@@ -122,6 +124,8 @@ fun MainLayout(
     refreshTrigger: Int = 0
 ) {
     var activeTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
+    var activeAdminTab by remember { mutableStateOf(AdminTab.PERMISSIONS) }
+    var isAdminMenuExpanded by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
     // Bildirim panelinden "bu görev cardına git" tıklamasıyla TasksScreen'e iletilecek hedef —
     // TasksScreen kendi içinde tükettiğinde onTargetTaskConsumed ile burası temizlenir.
@@ -198,24 +202,78 @@ fun MainLayout(
                     // Menü öğeleri (yalnız menüler; şantiye/mail paneli üst bardadır)
                     visibleTabs.forEach { tab ->
                         val isSelected = activeTab == tab
-                        NavigationDrawerItem(
-                            label = { Text(Localization.t(tabDisplayTitle(tab, currentUser.role), lang), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-                            selected = isSelected,
-                            icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(24.dp)) },
-                            onClick = {
-                                activeTab = tab
-                                coroutineScope.launch { drawerState.close() }
-                            },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = NavigationDrawerItemDefaults.colors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedIconColor = Color.White,
-                                selectedTextColor = Color.White,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (tab == ScreenTab.ADMIN) {
+                            Column {
+                                NavigationDrawerItem(
+                                    label = { Text(Localization.t(tabDisplayTitle(tab, currentUser.role), lang), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+                                    selected = isSelected,
+                                    icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(24.dp)) },
+                                    onClick = {
+                                        activeTab = tab
+                                        isAdminMenuExpanded = !isAdminMenuExpanded
+                                    },
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = NavigationDrawerItemDefaults.colors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedIconColor = Color.White,
+                                        selectedTextColor = Color.White,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                )
+
+                                AnimatedVisibility(
+                                    visible = isAdminMenuExpanded,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut()
+                                ) {
+                                    Column(modifier = Modifier.padding(start = 16.dp, top = 2.dp, bottom = 4.dp)) {
+                                        AdminTab.entries.forEach { subTab ->
+                                            val isSubSelected = activeTab == ScreenTab.ADMIN && activeAdminTab == subTab
+                                            NavigationDrawerItem(
+                                                label = { Text(if (lang == "en") subTab.titleEn else subTab.titleTr, fontSize = 14.sp, fontWeight = FontWeight.Bold) },
+                                                selected = isSubSelected,
+                                                icon = { Icon(subTab.icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    activeTab = ScreenTab.ADMIN
+                                                    activeAdminTab = subTab
+                                                    coroutineScope.launch { drawerState.close() }
+                                                },
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                                                shape = RoundedCornerShape(8.dp),
+                                                colors = NavigationDrawerItemDefaults.colors(
+                                                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            NavigationDrawerItem(
+                                label = { Text(Localization.t(tabDisplayTitle(tab, currentUser.role), lang), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+                                selected = isSelected,
+                                icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(24.dp)) },
+                                onClick = {
+                                    activeTab = tab
+                                    coroutineScope.launch { drawerState.close() }
+                                },
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = NavigationDrawerItemDefaults.colors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedIconColor = Color.White,
+                                    selectedTextColor = Color.White,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             )
-                        )
+                        }
                     }
 
                     Spacer(modifier = Modifier.weight(1f))
@@ -510,7 +568,10 @@ fun MainLayout(
                                         maintenanceMessage = maintenanceMessage,
                                         onSetMaintenanceMode = onSetMaintenanceMode,
                                         primaryAdminEmail = primaryAdminEmail,
-                                        onSendAnnouncement = onSendAnnouncement
+                                        onSendAnnouncement = onSendAnnouncement,
+                                        activeTab = activeAdminTab,
+                                        onTabChange = { activeAdminTab = it },
+                                        onUnbanUser = onUnbanUser
                                     )
                                 }
                             }

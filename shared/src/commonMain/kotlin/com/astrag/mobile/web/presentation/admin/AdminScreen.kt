@@ -1,11 +1,17 @@
 package com.astrag.mobile.web.presentation.admin
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -52,7 +58,10 @@ fun AdminScreen(
     maintenanceMessage: String = "",
     onSetMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> },
     primaryAdminEmail: String = "omer.f.ergun51@gmail.com",
-    onSendAnnouncement: (String, String) -> Unit = { _, _ -> }
+    onSendAnnouncement: (String, String) -> Unit = { _, _ -> },
+    activeTab: AdminTab = AdminTab.PERMISSIONS,
+    onTabChange: (AdminTab) -> Unit = {},
+    onUnbanUser: (String, String) -> Unit = { _, _ -> }
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedUser by remember { mutableStateOf<User?>(null) }
@@ -74,120 +83,32 @@ fun AdminScreen(
             modifier = Modifier.padding(bottom = 12.dp)
         )
 
-        val isPrimaryAdmin = currentUserEmail.equals(primaryAdminEmail, ignoreCase = true)
-        if (isPrimaryAdmin) {
-            var tempMsg by remember(maintenanceMessage) { mutableStateOf(maintenanceMessage) }
-            AppCard(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                accentColor = if (isMaintenanceActive) Color(0xFFD32F2F) else Color(0xFF43A047)
-            ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = Localization.t("Sistem Bakım Modu", lang),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = if (isMaintenanceActive) Color(0xFFD32F2F) else Color(0xFF43A047)
-                            )
-                            Text(
-                                text = if (isMaintenanceActive)
-                                    Localization.t("Sistem şu an bakımdadır. Yalnızca siz erişebilirsiniz.", lang)
-                                else
-                                    Localization.t("Sistem normal çalışıyor.", lang),
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = isMaintenanceActive,
-                            onCheckedChange = { active ->
-                                onSetMaintenanceMode(active, tempMsg)
-                            }
-                        )
-                    }
-                    if (isMaintenanceActive) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = tempMsg,
-                            onValueChange = { tempMsg = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text(Localization.t("Bakım mesajı / tahmini süre girin", lang)) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(8.dp),
-                            trailingIcon = {
-                                if (tempMsg != maintenanceMessage) {
-                                    IconButton(onClick = { onSetMaintenanceMode(true, tempMsg) }) {
-                                        Icon(Icons.Default.Check, contentDescription = Localization.t("Güncelle", lang))
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        // Global Duyuru Gönderme Kartı
-        var announcementTitle by remember { mutableStateOf("") }
-        var announcementBody by remember { mutableStateOf("") }
-        AppCard(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            accentColor = Color(0xFF1E88E5)
+        // Yatay Kategori Seçici (Top Tab Chips)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                Text(
-                    text = Localization.t("Global Sistem Duyurusu Gönder", lang),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = Color(0xFF1E88E5)
-                )
-                Text(
-                    text = Localization.t("Tüm kullanıcılara anlık mavi zarf bildirimi olarak gönderilir.", lang),
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = announcementTitle,
-                    onValueChange = { announcementTitle = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(Localization.t("Duyuru Başlığı", lang)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(8.dp)
-                )
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = announcementBody,
-                    onValueChange = { announcementBody = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(Localization.t("Duyuru içeriği...", lang)) },
-                    maxLines = 3,
-                    shape = RoundedCornerShape(8.dp)
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        if (announcementTitle.isNotBlank() && announcementBody.isNotBlank()) {
-                            onSendAnnouncement(announcementTitle, announcementBody)
-                            announcementTitle = ""
-                            announcementBody = ""
-                        }
-                    },
-                    modifier = Modifier.align(Alignment.End),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF1E88E5),
-                        contentColor = Color.White
+            AdminTab.entries.forEach { tab ->
+                val isSel = activeTab == tab
+                FilterChip(
+                    selected = isSel,
+                    onClick = { onTabChange(tab) },
+                    label = { Text(if (lang == "en") tab.titleEn else tab.titleTr, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    leadingIcon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = Color.White,
+                        selectedLeadingIconColor = Color.White,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    shape = RoundedCornerShape(8.dp),
-                    enabled = announcementTitle.isNotBlank() && announcementBody.isNotBlank()
-                ) {
-                    Text(Localization.t("Duyuruyu Yayınla", lang), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                }
+                    border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent),
+                    shape = RoundedCornerShape(8.dp)
+                )
             }
         }
 
@@ -207,74 +128,275 @@ fun AdminScreen(
             }
         }
 
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(Localization.t("Ad, e-posta veya kısa ID ile ara", lang)) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp)
-        )
+        AnimatedContent(
+            targetState = activeTab,
+            transitionSpec = {
+                (fadeIn(animationSpec = tween(220, delayMillis = 90)) + slideInHorizontally(animationSpec = tween(220)) { if (targetState.ordinal > initialState.ordinal) it else -it })
+                    .togetherWith(fadeOut(animationSpec = tween(90)) + slideOutHorizontally(animationSpec = tween(150)) { if (targetState.ordinal > initialState.ordinal) -it else it })
+            },
+            modifier = Modifier.fillMaxWidth().weight(1f)
+        ) { tab ->
+            when (tab) {
+                AdminTab.PERMISSIONS -> {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text(Localization.t("Ad, e-posta veya kısa ID ile ara", lang)) },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
 
-        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(12.dp))
 
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(filtered, key = { it.email }) { u ->
-                AppCard(modifier = Modifier.fillMaxWidth().clickable { selectedUser = u }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(fullName(u), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text(u.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (u.isAdmin) {
-                            Box(
-                                modifier = Modifier
-                                    .background(Color(0xFFFFC107).copy(alpha = 0.2f), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text("ADMIN", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF57F17))
+                        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(filtered, key = { it.email }) { u ->
+                                AppCard(modifier = Modifier.fillMaxWidth().clickable { selectedUser = u }) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(fullName(u), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                            Text(u.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (u.isAdmin) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .background(Color(0xFFFFC107).copy(alpha = 0.2f), RoundedCornerShape(6.dp))
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Text("ADMIN", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF57F17))
+                                            }
+                                            Spacer(Modifier.width(6.dp))
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .background(roleColor(u.role).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                roleDisplayName(u.role, lang),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = roleColor(u.role)
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .background(roleColor(u.role).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                roleDisplayName(u.role, lang),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = roleColor(u.role)
-                            )
                         }
                     }
                 }
-            }
-        }
-
-        if (auditLog.isNotEmpty()) {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-            Text(
-                Localization.t("Son İşlemler", lang),
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
-            LazyColumn(modifier = Modifier.heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(auditLog, key = { it.id }) { entry ->
-                    val label = when (entry.action) {
-                        "role_change" -> "${entry.adminEmail} → ${entry.targetEmail}: ${roleDisplayName(entry.oldValue, lang)} → ${roleDisplayName(entry.newValue, lang)}"
-                        "admin_grant" -> "${entry.adminEmail} → ${entry.targetEmail}: ${Localization.t("admin verildi", lang)}"
-                        "admin_revoke" -> "${entry.adminEmail} → ${entry.targetEmail}: ${Localization.t("admin alındı", lang)}"
-                        else -> "${entry.adminEmail} → ${entry.targetEmail}: ${entry.action}"
+                AdminTab.MAINTENANCE -> {
+                    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        val isPrimaryAdmin = currentUserEmail.equals(primaryAdminEmail, ignoreCase = true)
+                        if (isPrimaryAdmin) {
+                            var tempMsg by remember(maintenanceMessage) { mutableStateOf(maintenanceMessage) }
+                            AppCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                accentColor = if (isMaintenanceActive) Color(0xFFD32F2F) else Color(0xFF43A047)
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = Localization.t("Sistem Bakım Modu", lang),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp,
+                                                color = if (isMaintenanceActive) Color(0xFFD32F2F) else Color(0xFF43A047)
+                                            )
+                                            Text(
+                                                text = if (isMaintenanceActive) 
+                                                    Localization.t("Sistem şu an bakım modundadır. Bypass ile giriş yaptınız.", lang)
+                                                else 
+                                                    Localization.t("Bakım modunu açarak birincil admin dışındakileri engelleyin.", lang),
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = isMaintenanceActive,
+                                            onCheckedChange = { onSetMaintenanceMode(it, tempMsg) }
+                                        )
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    OutlinedTextField(
+                                        value = tempMsg,
+                                        onValueChange = { tempMsg = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        placeholder = { Text(Localization.t("Bakım açıklaması veya tahmini süre...", lang)) },
+                                        maxLines = 2,
+                                        shape = RoundedCornerShape(8.dp),
+                                        trailingIcon = {
+                                            if (tempMsg != maintenanceMessage) {
+                                                IconButton(onClick = { onSetMaintenanceMode(isMaintenanceActive, tempMsg) }) {
+                                                    Icon(Icons.Default.Check, contentDescription = Localization.t("Güncelle", lang))
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = Localization.t("Sistem Bakım Modunu yalnızca birincil admin yönetebilir.", lang),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
                     }
-                    Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                AdminTab.BROADCAST -> {
+                    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        var announcementTitle by remember { mutableStateOf("") }
+                        var announcementBody by remember { mutableStateOf("") }
+                        AppCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            accentColor = Color(0xFF1E88E5)
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                                Text(
+                                    text = Localization.t("Global Sistem Duyurusu Gönder", lang),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = Color(0xFF1E88E5)
+                                )
+                                Text(
+                                    text = Localization.t("Tüm kullanıcılara anlık mavi zarf bildirimi olarak gönderilir.", lang),
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = announcementTitle,
+                                    onValueChange = { announcementTitle = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    placeholder = { Text(Localization.t("Duyuru Başlığı", lang)) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                OutlinedTextField(
+                                    value = announcementBody,
+                                    onValueChange = { announcementBody = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    placeholder = { Text(Localization.t("Duyuru içeriği...", lang)) },
+                                    maxLines = 3,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    onClick = {
+                                        if (announcementTitle.isNotBlank() && announcementBody.isNotBlank()) {
+                                            onSendAnnouncement(announcementTitle, announcementBody)
+                                            announcementTitle = ""
+                                            announcementBody = ""
+                                        }
+                                    },
+                                    modifier = Modifier.align(Alignment.End),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFF1E88E5),
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    enabled = announcementTitle.isNotBlank() && announcementBody.isNotBlank()
+                                ) {
+                                    Text(Localization.t("Duyuruyu Yayınla", lang), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                AdminTab.UNBAN -> {
+                    val bannedUsers = remember(users) {
+                        users.flatMap { user ->
+                            user.bannedWorkspaces.entries.map { entry ->
+                                Triple(user, entry.key, entry.value)
+                            }
+                        }
+                    }
+
+                    if (bannedUsers.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = Localization.t("Engellenmiş çalışan bulunmuyor.", lang),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp
+                            )
+                        }
+                    } else {
+                        LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(bannedUsers) { (user, wsId, reason) ->
+                                AppCard(modifier = Modifier.fillMaxWidth(), accentColor = Color(0xFFC62828)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("${user.name} ${user.surname}".trim(), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                            Text(user.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Spacer(Modifier.height(4.dp))
+                                            Text("${Localization.t("Engelli Şantiye ID", lang)}: $wsId", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC62828))
+                                            if (reason.isNotBlank()) {
+                                                Text("${Localization.t("Atılma Sebebi", lang)}: $reason", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                        Button(
+                                            onClick = { onUnbanUser(user.email, wsId) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828), contentColor = Color.White),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(Localization.t("Engeli Kaldır", lang), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                AdminTab.AUDIT_LOGS -> {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (auditLog.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = Localization.t("İşlem kaydı bulunmuyor.", lang),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        } else {
+                            LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(auditLog, key = { it.id }) { entry ->
+                                    AppCard(modifier = Modifier.fillMaxWidth()) {
+                                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                                            val label = when (entry.action) {
+                                                "role_change" -> "${entry.adminEmail} → ${entry.targetEmail}: ${roleDisplayName(entry.oldValue, lang)} → ${roleDisplayName(entry.newValue, lang)}"
+                                                "admin_grant" -> "${entry.adminEmail} → ${entry.targetEmail}: ${Localization.t("admin verildi", lang)}"
+                                                "admin_revoke" -> "${entry.adminEmail} → ${entry.targetEmail}: ${Localization.t("admin alındı", lang)}"
+                                                "maintenance_enable" -> "${entry.adminEmail}: ${Localization.t("bakım modu açıldı", lang)}"
+                                                "maintenance_disable" -> "${entry.adminEmail}: ${Localization.t("bakım modu kapatıldı", lang)}"
+                                                "user_unban" -> "${entry.adminEmail}: ${entry.targetEmail} ${Localization.t("şantiye engeli kaldırıldı", lang)} (${entry.oldValue})"
+                                                "broadcast_send" -> "${entry.adminEmail}: ${Localization.t("duyuru gönderildi", lang)} (${entry.newValue})"
+                                                else -> "${entry.adminEmail} → ${entry.targetEmail}: ${entry.action}"
+                                            }
+                                            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

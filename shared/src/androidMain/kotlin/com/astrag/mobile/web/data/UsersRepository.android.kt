@@ -670,6 +670,24 @@ actual fun rememberUsersRepository(): UsersRepository {
                     null
                 }.addOnSuccessListener { onDone(true, null) }
                  .addOnFailureListener { err -> onDone(false, err.message) }
+            },
+            unbanUser = { email, workspaceId, adminEmail, onDone ->
+                val docRef = db.collection(KULLANICILAR).document(email.lowercase())
+                db.runTransaction { txn ->
+                    txn.update(docRef, "bannedWorkspaces.$workspaceId", FieldValue.delete())
+                    
+                    val logRef = db.collection(ADMIN_AUDIT_LOG).document()
+                    txn.set(logRef, hashMapOf(
+                        "adminEmail" to adminEmail.lowercase(),
+                        "targetEmail" to email.lowercase(),
+                        "action" to "user_unban",
+                        "oldValue" to workspaceId,
+                        "newValue" to "",
+                        "timestamp" to FieldValue.serverTimestamp()
+                    ))
+                    null
+                }.addOnSuccessListener { onDone(true, null) }
+                 .addOnFailureListener { err -> onDone(false, err.message) }
             }
         )
     }

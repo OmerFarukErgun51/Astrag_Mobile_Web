@@ -1123,6 +1123,11 @@ fun App() {
                             if (!ok) adminActionError = err ?: "Duyuru gönderilemedi"
                         }
                     },
+                    onUnbanUser = { email, wsId ->
+                        usersRepo.unbanUser(email, wsId, currentUser?.email ?: "") { ok, err ->
+                            if (!ok) adminActionError = err ?: "Engel kaldırılamadı"
+                        }
+                    },
                     adminAuditLog = adminAuditLog,
                     adminActionError = adminActionError,
                     onDismissAdminActionError = { adminActionError = null },
