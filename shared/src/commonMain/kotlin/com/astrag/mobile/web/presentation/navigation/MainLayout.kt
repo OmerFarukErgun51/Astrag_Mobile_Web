@@ -93,6 +93,9 @@ fun MainLayout(
     adminAuditLog: List<com.astrag.mobile.web.domain.model.AdminAuditEntry> = emptyList(),
     adminActionError: String? = null,
     onDismissAdminActionError: () -> Unit = {},
+    isMaintenanceActive: Boolean = false,
+    maintenanceMessage: String = "",
+    onSetMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> },
 
     // Notifications Callbacks
     readNotificationIds: Set<String>,
@@ -500,7 +503,10 @@ fun MainLayout(
                                         errorMessage = adminActionError,
                                         onDismissError = onDismissAdminActionError,
                                         onUpdateUserRole = onUpdateUserRole,
-                                        onSetAdminStatus = onSetAdminStatus
+                                        onSetAdminStatus = onSetAdminStatus,
+                                        isMaintenanceActive = isMaintenanceActive,
+                                        maintenanceMessage = maintenanceMessage,
+                                        onSetMaintenanceMode = onSetMaintenanceMode
                                     )
                                 }
                             }

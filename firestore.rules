@@ -76,6 +76,12 @@ service cloud.firestore {
       return role == 'boss' || role == 'manager' || role == 'hr' || role == 'engineer';
     }
 
+    // ---- Sistem Ayarları: /SistemAyarlari/bakimModu ----
+    match /SistemAyarlari/bakimModu {
+      allow read: if true;
+      allow write: if signedIn() && amAdmin();
+    }
+
     // ---- Global kimlik: /Kullanicilar/{email} ----
     match /Kullanicilar/{email} {
       // Giriş / kurucu tespiti için okuma girişe açık (uygulama tüm listeyi dinler).

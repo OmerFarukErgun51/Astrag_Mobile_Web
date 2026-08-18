@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ArrowDropDown
 import com.astrag.mobile.web.presentation.network.rememberIsOnline
 import androidx.compose.material3.*
@@ -92,6 +93,9 @@ fun App() {
     val tasksRepo = rememberTasksRepository()
     // Canlı Şantiye Akışı olayları Firestore 'activity' koleksiyonunda tutulur (işlem anında yazılır).
     val activityRepo = rememberActivityRepository()
+    var isMaintenanceActive by remember { mutableStateOf(false) }
+    var maintenanceMessage by remember { mutableStateOf("") }
+    var showLoginDuringMaintenance by remember { mutableStateOf(false) }
     var activityEventsRaw by remember { mutableStateOf<List<ActivityEvent>>(emptyList()) }
     var activityCounter by remember { mutableStateOf(0) }
     var currentWorkspace by remember { mutableStateOf<Workspace?>(null) }
@@ -120,6 +124,10 @@ fun App() {
     LaunchedEffect(refreshTrigger) {
         usersRepo.observeGlobalUsers { registeredUsers = it; usersLoaded = true }
         workspaceRepo.observeWorkspaces { workspaces = it }
+        usersRepo.observeMaintenanceMode { active, msg ->
+            isMaintenanceActive = active
+            maintenanceMessage = msg
+        }
     }
 
     LaunchedEffect(currentUser?.email, currentUser?.isAdmin) {
@@ -369,6 +377,13 @@ fun App() {
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
+            val isPrimaryAdmin = currentUser?.email.equals("omer.f.ergun51@gmail.com", ignoreCase = true)
+            if (isMaintenanceActive && currentUser != null && !isPrimaryAdmin) {
+                MaintenanceBlockScreen(
+                    message = maintenanceMessage,
+                    onLogout = { currentUser = null }
+                )
+            } else {
             if (currentUser == null) {
                 if (!usersLoaded) {
                     // Bulut kullanıcı listesi İLK kez gelene kadar bekle. Aksi halde boş liste,
@@ -1064,6 +1079,13 @@ fun App() {
                             if (!ok) adminActionError = err ?: "Admin yetkisi güncellenemedi"
                         }
                     },
+                    isMaintenanceActive = isMaintenanceActive,
+                    maintenanceMessage = maintenanceMessage,
+                    onSetMaintenanceMode = { active, msg ->
+                        usersRepo.setMaintenanceMode(active, msg, currentUser?.email ?: "") { ok, err ->
+                            if (!ok) adminActionError = err ?: "Bakım modu güncellenemedi"
+                        }
+                    },
                     adminAuditLog = adminAuditLog,
                     adminActionError = adminActionError,
                     onDismissAdminActionError = { adminActionError = null },
@@ -1109,6 +1131,55 @@ fun App() {
                     refreshTrigger = refreshTrigger
                 )
             }
+            } // Close the else block
+        }
+    }
+}
+
+@Composable
+fun MaintenanceBlockScreen(
+    message: String,
+    onLogout: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF121212))
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.Build,
+            contentDescription = null,
+            tint = Color(0xFFFFC107),
+            modifier = Modifier.size(72.dp)
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "Sistem Bakımdadır",
+            color = Color.White,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = message.ifBlank { "Şu anda sistemde bakım çalışması yapılmaktadır. Lütfen daha sonra tekrar deneyiniz." },
+            color = Color.LightGray,
+            fontSize = 14.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Spacer(Modifier.height(32.dp))
+        Button(
+            onClick = onLogout,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFFFFC107),
+                contentColor = Color.Black
+            ),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text("Çıkış Yap / Giriş Ekranına Dön", fontWeight = FontWeight.Bold)
         }
     }
 }

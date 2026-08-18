@@ -56,7 +56,11 @@ class UsersRepository(
     // kapatma repository seviyesinde de engellenir (bkz. canRevokeAdminOf).
     val setAdminStatus: (email: String, isAdmin: Boolean, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // adminAuditLog koleksiyonunu en yeniden eskiye dinler (ilk `limit` kayıt).
-    val observeAuditLog: (limit: Int, onEntries: (List<AdminAuditEntry>) -> Unit) -> Unit
+    val observeAuditLog: (limit: Int, onEntries: (List<AdminAuditEntry>) -> Unit) -> Unit,
+    // Bakım modunu dinler: (aktif, mesaj) -> Unit
+    val observeMaintenanceMode: (onUpdate: (Boolean, String) -> Unit) -> Unit,
+    // Bakım modunu günceller
+    val setMaintenanceMode: (aktif: Boolean, mesaj: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable

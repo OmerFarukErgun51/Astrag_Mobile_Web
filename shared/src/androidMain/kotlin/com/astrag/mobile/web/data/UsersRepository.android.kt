@@ -585,6 +585,37 @@ actual fun rememberUsersRepository(): UsersRepository {
                             )
                         })
                     }
+            },
+            observeMaintenanceMode = { onUpdate ->
+                db.collection("SistemAyarlari").document("bakimModu")
+                    .addSnapshotListener { snap, _ ->
+                        val active = snap?.getBoolean("aktif") ?: false
+                        val message = snap?.getString("mesaj") ?: ""
+                        onUpdate(active, message)
+                    }
+            },
+            setMaintenanceMode = { aktif, mesaj, adminEmail, onDone ->
+                val data = hashMapOf(
+                    "aktif" to aktif,
+                    "mesaj" to mesaj,
+                    "updatedBy" to adminEmail.lowercase(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                db.collection("SistemAyarlari").document("bakimModu").set(data)
+                    .addOnSuccessListener {
+                        val logRef = db.collection(ADMIN_AUDIT_LOG).document()
+                        val logData = hashMapOf(
+                            "adminEmail" to adminEmail.lowercase(),
+                            "targetEmail" to "system",
+                            "action" to (if (aktif) "maintenance_enable" else "maintenance_disable"),
+                            "oldValue" to (!aktif).toString(),
+                            "newValue" to aktif.toString(),
+                            "timestamp" to FieldValue.serverTimestamp()
+                        )
+                        db.collection(ADMIN_AUDIT_LOG).document(logRef.id).set(logData)
+                            .addOnCompleteListener { onDone(true, null) }
+                    }
+                    .addOnFailureListener { err -> onDone(false, err.message) }
             }
         )
     }

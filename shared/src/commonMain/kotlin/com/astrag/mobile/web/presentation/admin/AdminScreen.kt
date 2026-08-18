@@ -46,7 +46,10 @@ fun AdminScreen(
     errorMessage: String?,
     onDismissError: () -> Unit,
     onUpdateUserRole: (String, String) -> Unit,
-    onSetAdminStatus: (String, Boolean) -> Unit
+    onSetAdminStatus: (String, Boolean) -> Unit,
+    isMaintenanceActive: Boolean = false,
+    maintenanceMessage: String = "",
+    onSetMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> }
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedUser by remember { mutableStateOf<User?>(null) }
@@ -67,6 +70,64 @@ fun AdminScreen(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 12.dp)
         )
+
+        val isPrimaryAdmin = currentUserEmail.equals("omer.f.ergun51@gmail.com", ignoreCase = true)
+        if (isPrimaryAdmin) {
+            var tempMsg by remember(maintenanceMessage) { mutableStateOf(maintenanceMessage) }
+            AppCard(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                accentColor = if (isMaintenanceActive) Color(0xFFD32F2F) else Color(0xFF43A047)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = Localization.t("Sistem Bakım Modu", lang),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = if (isMaintenanceActive) Color(0xFFD32F2F) else Color(0xFF43A047)
+                            )
+                            Text(
+                                text = if (isMaintenanceActive)
+                                    Localization.t("Sistem şu an bakımdadır. Yalnızca siz erişebilirsiniz.", lang)
+                                else
+                                    Localization.t("Sistem normal çalışıyor.", lang),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isMaintenanceActive,
+                            onCheckedChange = { active ->
+                                onSetMaintenanceMode(active, tempMsg)
+                            }
+                        )
+                    }
+                    if (isMaintenanceActive) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = tempMsg,
+                            onValueChange = { tempMsg = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text(Localization.t("Bakım mesajı / tahmini süre girin", lang)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(8.dp),
+                            trailingIcon = {
+                                if (tempMsg != maintenanceMessage) {
+                                    IconButton(onClick = { onSetMaintenanceMode(true, tempMsg) }) {
+                                        Icon(Icons.Default.Check, contentDescription = Localization.t("Güncelle", lang))
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
 
         if (errorMessage != null) {
             AppCard(
