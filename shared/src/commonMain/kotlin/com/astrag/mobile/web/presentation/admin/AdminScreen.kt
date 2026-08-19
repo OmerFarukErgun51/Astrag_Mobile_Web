@@ -59,6 +59,7 @@ fun AdminScreen(
     isMaintenanceActive: Boolean = false,
     maintenanceMessage: String = "",
     onSetMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> },
+    onSetWorkspaceMaintenance: (String, Boolean, String) -> Unit = { _, _, _ -> },
     primaryAdminEmail: String = "omer.f.ergun51@gmail.com",
     onSendAnnouncement: (String, String) -> Unit = { _, _ -> },
     activeTab: AdminTab = AdminTab.PERMISSIONS,
@@ -254,14 +255,102 @@ fun AdminScreen(
                                     }
                                 )
                             }
+                        }
+
+                        // ── ŞANTİYE BAZLI BAKIM (tüm sistem adminlerine görünür) ──
+                        // Global bakımdan bağımsız: seçilen şantiyenin ÜYELERİ engellenir; sistem
+                        // adminleri ve o şantiyenin yöneticisi (boss/manager) giriş yapabilir.
+                        Spacer(Modifier.height(if (isPrimaryAdmin) 20.dp else 4.dp))
+                        Text(
+                            text = Localization.t("Şantiye Bazlı Bakım Modu", lang),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = Localization.t("Seçilen şantiyenin üyeleri engellenir; sistem adminleri ve şantiye yöneticisi giriş yapabilir.", lang),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+                        )
+
+                        var pendingWs by remember { mutableStateOf<Workspace?>(null) }
+                        var pendingWsMsg by remember { mutableStateOf("") }
+
+                        if (workspaces.isEmpty()) {
+                            Text(
+                                text = Localization.t("Kayıtlı şantiye bulunmuyor.", lang),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         } else {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = Localization.t("Sistem Bakım Modunu yalnızca birincil admin yönetebilir.", lang),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 13.sp
-                                )
+                            workspaces.forEach { ws ->
+                                AppCard(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                    accentColor = if (ws.maintenanceActive) Color(0xFFD32F2F) else Color(0xFF43A047)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(ws.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                            Text(
+                                                text = if (ws.maintenanceActive)
+                                                    Localization.t("Bakımda", lang) + (if (ws.maintenanceMessage.isNotBlank()) " — ${ws.maintenanceMessage}" else "")
+                                                else Localization.t("Aktif", lang),
+                                                fontSize = 11.sp,
+                                                color = if (ws.maintenanceActive) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = ws.maintenanceActive,
+                                            onCheckedChange = { checked ->
+                                                // Açarken onay iste; kapatma anında uygulanır.
+                                                if (checked) { pendingWs = ws; pendingWsMsg = ws.maintenanceMessage }
+                                                else onSetWorkspaceMaintenance(ws.id, false, "")
+                                            }
+                                        )
+                                    }
+                                }
                             }
+                        }
+
+                        val confirmWs = pendingWs
+                        if (confirmWs != null) {
+                            AlertDialog(
+                                onDismissRequest = { pendingWs = null },
+                                title = { Text(Localization.t("Şantiye Bakım Modu", lang) + ": " + confirmWs.name) },
+                                text = {
+                                    Column {
+                                        Text(Localization.t(
+                                            "Bu şantiyeyi bakım moduna almak istediğinize emin misiniz? Şantiye üyeleri (adminler ve yönetici hariç) engellenecek.",
+                                            lang
+                                        ))
+                                        Spacer(Modifier.height(10.dp))
+                                        OutlinedTextField(
+                                            value = pendingWsMsg,
+                                            onValueChange = { pendingWsMsg = it },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            placeholder = { Text(Localization.t("Bakım açıklaması (opsiyonel)...", lang)) },
+                                            maxLines = 2,
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        onSetWorkspaceMaintenance(confirmWs.id, true, pendingWsMsg)
+                                        pendingWs = null
+                                    }) { Text(Localization.t("Tamam", lang)) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { pendingWs = null }) {
+                                        Text(Localization.t("İptal", lang))
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -459,6 +548,9 @@ fun AdminScreen(
                                                 val u = users.firstOrNull { it.email.equals(email, ignoreCase = true) }
                                                 if (u != null) "${fullName(u)} (${roleDisplayName(u.role, lang)})" else email
                                             }
+                                            val wsName: (String) -> String = { wsId ->
+                                                workspaces.firstOrNull { it.id == wsId }?.name ?: wsId
+                                            }
                                             val label = when (entry.action) {
                                                 "role_change" -> "${who(entry.adminEmail)} → ${who(entry.targetEmail)}: ${roleDisplayName(entry.oldValue, lang)} → ${roleDisplayName(entry.newValue, lang)}"
                                                 "admin_grant" -> "${who(entry.adminEmail)} → ${who(entry.targetEmail)}: ${Localization.t("admin verildi", lang)}"
@@ -467,6 +559,9 @@ fun AdminScreen(
                                                 "maintenance_disable" -> "${who(entry.adminEmail)}: ${Localization.t("bakım modu kapatıldı", lang)}"
                                                 "user_unban" -> "${who(entry.adminEmail)}: ${who(entry.targetEmail)} ${Localization.t("şantiye engeli kaldırıldı", lang)} (${entry.oldValue})"
                                                 "broadcast_send" -> "${who(entry.adminEmail)}: ${Localization.t("duyuru gönderildi", lang)} (${entry.newValue})"
+                                                "ws_maintenance_enable" -> "${who(entry.adminEmail)}: '${wsName(entry.targetEmail)}' ${Localization.t("şantiyesi bakıma alındı", lang)}"
+                                                "ws_maintenance_disable" -> "${who(entry.adminEmail)}: '${wsName(entry.targetEmail)}' ${Localization.t("şantiyesi bakımdan çıkarıldı", lang)}"
+                                                "primary_transfer" -> "${who(entry.oldValue)} → ${who(entry.newValue)}: ${Localization.t("ana adminlik devredildi", lang)}"
                                                 "workspace_recover" -> {
                                                     val newWs = entry.newValue.substringAfter("ws:").substringBefore(",")
                                                     "${who(entry.adminEmail)}: ${who(entry.targetEmail)} ${Localization.t("şantiyesine yönetici olarak atandı", lang)} ($newWs)"

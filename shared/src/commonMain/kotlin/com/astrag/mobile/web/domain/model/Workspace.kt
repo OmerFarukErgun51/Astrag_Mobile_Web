@@ -5,5 +5,10 @@ data class Workspace(
     val name: String = "",
     val inviteCode: String = "",
     val creatorEmail: String = "",
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    // Şantiye bazlı bakım modu — global bakım modundan bağımsız. Aktifken, aktif şantiyesi bu olan
+    // kullanıcılar (sistem admini + boss/manager bypass) blok ekranı görür. Her şantiye kendi
+    // bayrağını taşır; biri, birkaçı veya hepsi ayrı ayrı bakımda olabilir.
+    val maintenanceActive: Boolean = false,
+    val maintenanceMessage: String = ""
 )

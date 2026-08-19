@@ -143,6 +143,15 @@ fun App() {
         }
     }
 
+    // Ana admin Firestore'dan (primaryAdminEmail) elle değiştirilince, eski ana admin'in yetkisini
+    // otomatik al ve yenisine ver. Herhangi bir admin istemcisi tetikler; işlem idempotent olduğundan
+    // eşzamanlı çağrılar güvenlidir. primaryAdminEmail değiştikçe (ve ilk yüklemede) çalışır.
+    LaunchedEffect(primaryAdminEmail, currentUser?.isAdmin) {
+        if (currentUser?.isAdmin == true) {
+            usersRepo.reconcilePrimaryAdmin(currentUser?.email ?: "") { _, _ -> }
+        }
+    }
+
     // İK, sisteme yeni eklenen (kendisinin henüz üye olmadığı) her şantiyeye otomatik onaylı üye
     // yapılır — geriye dönük, bu oturumda İK olarak giriş yapıldığında mevcut tüm şantiyeler için
     // de tek seferlik senkronize edilir (addWorkspaceReference zaten üye olunanı atlar, güvenli).
@@ -389,9 +398,20 @@ fun App() {
             color = MaterialTheme.colorScheme.background
         ) {
             val isPrimaryAdmin = currentUser?.email.equals(primaryAdminEmail, ignoreCase = true)
+            // Şantiye bazlı bakım: kullanıcının AKTİF şantiyesi bakımdaysa blok gösterilir.
+            // Bypass: sistem admini (isAdmin) + o şantiyenin boss/manager'ı (global bakımdan bağımsız).
+            val activeWsMaintenance = currentUser?.let { u ->
+                workspaces.firstOrNull { it.id == u.workspaceId && it.maintenanceActive }
+            }
+            val wsMaintenanceBypass = currentUser?.let { it.isAdmin || it.role == "boss" || it.role == "manager" } ?: true
             if (isMaintenanceActive && currentUser != null && !isPrimaryAdmin) {
                 MaintenanceBlockScreen(
                     message = maintenanceMessage,
+                    onLogout = { currentUser = null }
+                )
+            } else if (activeWsMaintenance != null && currentUser != null && !wsMaintenanceBypass) {
+                MaintenanceBlockScreen(
+                    message = activeWsMaintenance.maintenanceMessage,
                     onLogout = { currentUser = null }
                 )
             } else {
@@ -1119,6 +1139,11 @@ fun App() {
                     onSetMaintenanceMode = { active, msg ->
                         usersRepo.setMaintenanceMode(active, msg, currentUser?.email ?: "") { ok, err ->
                             if (!ok) adminActionError = err ?: "Bakım modu güncellenemedi"
+                        }
+                    },
+                    onSetWorkspaceMaintenance = { wsId, active, msg ->
+                        workspaceRepo.setWorkspaceMaintenance(wsId, active, msg, currentUser?.email ?: "") { ok, err ->
+                            if (!ok) adminActionError = err ?: "Şantiye bakım modu güncellenemedi"
                         }
                     },
                     primaryAdminEmail = primaryAdminEmail,

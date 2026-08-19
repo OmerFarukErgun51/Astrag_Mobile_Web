@@ -383,6 +383,9 @@ actual fun rememberUsersRepository(): UsersRepository = remember {
         },
         assignWorkspaceManager = { userEmail, wsId, adminEmail, onDone ->
             onDone(true, null)
+        },
+        reconcilePrimaryAdmin = { actorEmail, onDone ->
+            onDone(true, null)
         }
     )
 }
@@ -421,6 +424,16 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository = remember {
             val index = IosDatabase.workspaces.indexOfFirst { it.id == id }
             if (index != -1) {
                 IosDatabase.workspaces[index] = IosDatabase.workspaces[index].copy(name = name, inviteCode = inviteCode)
+            }
+            onDone(true, null)
+        },
+        setWorkspaceMaintenance = { workspaceId, active, message, _, onDone ->
+            val index = IosDatabase.workspaces.indexOfFirst { it.id == workspaceId }
+            if (index != -1) {
+                IosDatabase.workspaces[index] = IosDatabase.workspaces[index].copy(
+                    maintenanceActive = active,
+                    maintenanceMessage = message
+                )
             }
             onDone(true, null)
         }

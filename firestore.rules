@@ -162,9 +162,14 @@ service cloud.firestore {
     match /Santiyeler/{wsId} {
       // Listeleme / davet kodu ile katılma için okuma girişe açık (ad + kod; hassas değil).
       allow read: if signedIn();
-      // Kur / sil / düzenle: yalnız Müdür veya Yönetici.
-      allow create, update, delete: if signedIn()
+      // Kur / sil: yalnız Müdür veya Yönetici.
+      allow create, delete: if signedIn()
         && (myRole() == 'boss' || myRole() == 'manager');
+      // Güncelle: Müdür/Yönetici + sistem admini. amAdmin(): şantiye bazlı bakım modu
+      // (maintenanceActive/maintenanceMessage) admin panelinden herhangi bir sistem admini
+      // tarafından açılıp kapatılabilir.
+      allow update: if signedIn()
+        && (myRole() == 'boss' || myRole() == 'manager' || amAdmin());
 
       // ---- Üyeler: kendi üyelik kopyanı yazabilirsin (katılma/pending); okuma üyelere ----
       // KÖK NEDEN (kullanıcı bildirimi: "formen mühendisi işçi olarak onaylayabiliyor"): bu kural

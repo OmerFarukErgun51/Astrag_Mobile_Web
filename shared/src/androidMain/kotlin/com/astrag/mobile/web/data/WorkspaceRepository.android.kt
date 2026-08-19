@@ -27,7 +27,9 @@ private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
         name = doc.getString("name") ?: "",
         inviteCode = doc.getString("inviteCode") ?: "",
         creatorEmail = doc.getString("creatorEmail") ?: "",
-        createdAt = createdAtMillis
+        createdAt = createdAtMillis,
+        maintenanceActive = doc.getBoolean("maintenanceActive") ?: false,
+        maintenanceMessage = doc.getString("maintenanceMessage") ?: ""
     )
 }
 
@@ -122,6 +124,29 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                 wsRef.update(updateFields)
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
+            },
+            setWorkspaceMaintenance = { workspaceId, active, message, adminEmail, onDone ->
+                val wsRef = db.collection(WORKSPACES).document(workspaceId)
+                // merge: yalnız bakım alanlarını yazar, şantiyenin geri kalanını (id/name/...) korur.
+                wsRef.set(
+                    mapOf(
+                        "maintenanceActive" to active,
+                        "maintenanceMessage" to message
+                    ),
+                    com.google.firebase.firestore.SetOptions.merge()
+                ).addOnSuccessListener {
+                    val logRef = db.collection("adminAuditLog").document()
+                    logRef.set(
+                        hashMapOf(
+                            "adminEmail" to adminEmail.lowercase(),
+                            "targetEmail" to workspaceId,
+                            "action" to (if (active) "ws_maintenance_enable" else "ws_maintenance_disable"),
+                            "oldValue" to (!active).toString(),
+                            "newValue" to active.toString(),
+                            "timestamp" to FieldValue.serverTimestamp()
+                        )
+                    ).addOnCompleteListener { onDone(true, null) }
+                }.addOnFailureListener { e -> onDone(false, e.message) }
             }
         )
     }

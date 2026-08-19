@@ -10,7 +10,10 @@ class WorkspaceRepository(
     val observeWorkspaces: (onUpdate: (List<Workspace>) -> Unit) -> Unit,
     val deleteWorkspace: (id: String, name: String, onDone: (Boolean, String) -> Unit) -> Unit,
     // Şantiye adı ve/veya davet kodunu günceller. Storage klasörü de yeni isimle taşınır.
-    val updateWorkspace: (id: String, name: String, inviteCode: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    val updateWorkspace: (id: String, name: String, inviteCode: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Şantiye bazlı bakım modunu açar/kapatır (global bakımdan bağımsız). Workspace dokümanına
+    // maintenanceActive/maintenanceMessage alanlarını merge ile yazar + admin audit log kaydı düşer.
+    val setWorkspaceMaintenance: (workspaceId: String, active: Boolean, message: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable
