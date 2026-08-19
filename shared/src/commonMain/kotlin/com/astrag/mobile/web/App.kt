@@ -152,6 +152,26 @@ fun App() {
         }
     }
 
+    // Aktif şantiye bakıma alınırsa: kullanıcı ONAYLI olduğu, bakımda OLMAYAN başka bir şantiyeye
+    // otomatik geçirilir. Böyle bir şantiye yoksa (tek şantiyesi bakımda) blok ekranında kalır.
+    // Bypass edenler (admin/boss/manager) zaten bloklanmadığından burada ele alınmaz.
+    LaunchedEffect(currentUser?.workspaceId, currentUser?.approvedWorkspaceIds, workspaces) {
+        val cu = currentUser ?: return@LaunchedEffect
+        val bypass = cu.isAdmin || cu.role == "boss" || cu.role == "manager"
+        if (bypass) return@LaunchedEffect
+        val activeWs = workspaces.firstOrNull { it.id == cu.workspaceId }
+        if (activeWs?.maintenanceActive != true) return@LaunchedEffect
+        val approvedIds = cu.approvedWorkspaceIds.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        val alternative = approvedIds.firstOrNull { id ->
+            id != cu.workspaceId && workspaces.any { it.id == id && !it.maintenanceActive }
+        }
+        if (alternative != null) {
+            usersRepo.updateUserWorkspace(cu.email, alternative, "approved") { ok, _ ->
+                if (ok) currentUser = currentUser?.copy(workspaceId = alternative, workspaceStatus = "approved")
+            }
+        }
+    }
+
     // İK, sisteme yeni eklenen (kendisinin henüz üye olmadığı) her şantiyeye otomatik onaylı üye
     // yapılır — geriye dönük, bu oturumda İK olarak giriş yapıldığında mevcut tüm şantiyeler için
     // de tek seferlik senkronize edilir (addWorkspaceReference zaten üye olunanı atlar, güvenli).
