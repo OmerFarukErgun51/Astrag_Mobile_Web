@@ -228,7 +228,8 @@ fun App() {
         // "katılmadan önceki olayları gizle" filtresi hiç uygulanmamış gibi davranır.
         if (fresh.workspaceStatus != cu.workspaceStatus || fresh.role != cu.role || fresh.workspaceId != cu.workspaceId ||
             fresh.approvedWorkspaceIds != cu.approvedWorkspaceIds || fresh.workspaceIds != cu.workspaceIds ||
-            fresh.workspaceJoinedAt != cu.workspaceJoinedAt || fresh.bannedWorkspaces != cu.bannedWorkspaces) {
+            fresh.workspaceJoinedAt != cu.workspaceJoinedAt || fresh.bannedWorkspaces != cu.bannedWorkspaces ||
+            fresh.isAdmin != cu.isAdmin) {
             currentUser = cu.copy(
                 workspaceStatus = fresh.workspaceStatus,
                 role = fresh.role,
@@ -236,7 +237,10 @@ fun App() {
                 approvedWorkspaceIds = fresh.approvedWorkspaceIds,
                 workspaceIds = fresh.workspaceIds,
                 workspaceJoinedAt = fresh.workspaceJoinedAt,
-                bannedWorkspaces = fresh.bannedWorkspaces
+                bannedWorkspaces = fresh.bannedWorkspaces,
+                // Admin yetkisi CANLI senkronlanır: yetki alınınca oturumdaki kullanıcının admin
+                // sekmesi/paneli anında kaybolur (aksi halde uygulamada kalan kişi görmeye devam ederdi).
+                isAdmin = fresh.isAdmin
             )
         }
     }

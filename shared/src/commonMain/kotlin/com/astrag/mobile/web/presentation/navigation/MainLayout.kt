@@ -169,22 +169,38 @@ fun MainLayout(
             }
         }
     }
-    
+
+    // Aktif sekme artık görünür değilse (ör. admin yetkisi CANLI alınınca ADMIN sekmesi kaybolur)
+    // içerik alanı hâlâ o ekranı çizmesin — kullanıcıyı Ana Menü'ye düşür ve alt-menüyü kapat.
+    LaunchedEffect(visibleTabs) {
+        if (activeTab !in visibleTabs) {
+            activeTab = ScreenTab.DASHBOARD
+            isAdminMenuExpanded = false
+        }
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         // Bildirim açıkken menü kaydırmayla açılamaz (üst üste binmesin; önce biri kapanmalı).
         gesturesEnabled = drawerState.isOpen || !showNotifications,
         drawerContent = {
-            val drawerWidth by animateDpAsState(targetValue = if (isAdminMenuExpanded) 530.dp else 268.dp)
-            ModalDrawerSheet(
-                drawerContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.width(drawerWidth)
-            ) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    // LEFT COLUMN (Main items - fixed width 268.dp)
+            BoxWithConstraints {
+                // Admin alt-menüsü açıkken drawer ekranı taşmasın diye genişliği ekranın %94'ü
+                // (en çok 600dp) ile sınırlıyoruz; böylece sağdaki "Yönetim Paneli" sütunu ekran
+                // içinde kalır ve gerçekten geniş görünür.
+                val expandedWidth = minOf(maxWidth * 0.94f, 600.dp)
+                val drawerWidth by animateDpAsState(targetValue = if (isAdminMenuExpanded) expandedWidth else 268.dp)
+                // Açıkken sol sütunu biraz daraltıp kalan yeri sağ panele bırakıyoruz.
+                val leftColumnWidth = if (isAdminMenuExpanded) 210.dp else 268.dp
+                ModalDrawerSheet(
+                    drawerContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.width(drawerWidth)
+                ) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                    // LEFT COLUMN (Main items)
                     Column(
                         modifier = Modifier
-                            .width(268.dp)
+                            .width(leftColumnWidth)
                             .fillMaxHeight()
                             .padding(vertical = 16.dp)
                     ) {
@@ -307,6 +323,7 @@ fun MainLayout(
                             }
                         }
                     }
+                }
                 }
             }
         }

@@ -88,34 +88,8 @@ fun AdminScreen(
             modifier = Modifier.padding(bottom = 12.dp)
         )
 
-        // Yatay Kategori Seçici (Top Tab Chips)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            AdminTab.entries.forEach { tab ->
-                val isSel = activeTab == tab
-                FilterChip(
-                    selected = isSel,
-                    onClick = { onTabChange(tab) },
-                    label = { Text(if (lang == "en") tab.titleEn else tab.titleTr, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                    leadingIcon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = Color.White,
-                        selectedLeadingIconColor = Color.White,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent),
-                    shape = RoundedCornerShape(8.dp)
-                )
-            }
-        }
+        // Üst sekme (chip) satırı kaldırıldı: admin bölümleri arasında geçiş artık sol menüdeki
+        // "Yönetim Paneli" alt-menüsünden yapılıyor (bkz. MainLayout drawer sağ sütunu).
 
         if (errorMessage != null) {
             AppCard(
@@ -201,6 +175,8 @@ fun AdminScreen(
                         val isPrimaryAdmin = currentUserEmail.equals(primaryAdminEmail, ignoreCase = true)
                         if (isPrimaryAdmin) {
                             var tempMsg by remember(maintenanceMessage) { mutableStateOf(maintenanceMessage) }
+                            // Bakım moduna alırken doğrudan uygulama; önce onay pop-up'ı göster.
+                            var showEnableConfirm by remember { mutableStateOf(false) }
                             AppCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 accentColor = if (isMaintenanceActive) Color(0xFFD32F2F) else Color(0xFF43A047)
@@ -229,7 +205,11 @@ fun AdminScreen(
                                         }
                                         Switch(
                                             checked = isMaintenanceActive,
-                                            onCheckedChange = { onSetMaintenanceMode(it, tempMsg) }
+                                            onCheckedChange = { checked ->
+                                                // Açarken onay iste; kapatma anında uygulanır.
+                                                if (checked) showEnableConfirm = true
+                                                else onSetMaintenanceMode(false, tempMsg)
+                                            }
                                         )
                                     }
                                     Spacer(Modifier.height(10.dp))
@@ -249,6 +229,30 @@ fun AdminScreen(
                                         }
                                     )
                                 }
+                            }
+
+                            if (showEnableConfirm) {
+                                AlertDialog(
+                                    onDismissRequest = { showEnableConfirm = false },
+                                    title = { Text(Localization.t("Bakım Modu", lang)) },
+                                    text = {
+                                        Text(Localization.t(
+                                            "Sistemi bakım moduna almak istediğinize emin misiniz? Birincil admin dışındaki tüm kullanıcılar engellenecek.",
+                                            lang
+                                        ))
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            onSetMaintenanceMode(true, tempMsg)
+                                            showEnableConfirm = false
+                                        }) { Text(Localization.t("Tamam", lang)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showEnableConfirm = false }) {
+                                            Text(Localization.t("İptal", lang))
+                                        }
+                                    }
+                                )
                             }
                         } else {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -449,19 +453,25 @@ fun AdminScreen(
                                 items(auditLog, key = { it.id }) { entry ->
                                     AppCard(modifier = Modifier.fillMaxWidth()) {
                                         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                                            // Günlük kartlarında e-posta yerine "Ad Soyad (Rütbe)" göster;
+                                            // kullanıcı listede yoksa (silinmiş vb.) e-postaya düş.
+                                            val who: (String) -> String = { email ->
+                                                val u = users.firstOrNull { it.email.equals(email, ignoreCase = true) }
+                                                if (u != null) "${fullName(u)} (${roleDisplayName(u.role, lang)})" else email
+                                            }
                                             val label = when (entry.action) {
-                                                "role_change" -> "${entry.adminEmail} → ${entry.targetEmail}: ${roleDisplayName(entry.oldValue, lang)} → ${roleDisplayName(entry.newValue, lang)}"
-                                                "admin_grant" -> "${entry.adminEmail} → ${entry.targetEmail}: ${Localization.t("admin verildi", lang)}"
-                                                "admin_revoke" -> "${entry.adminEmail} → ${entry.targetEmail}: ${Localization.t("admin alındı", lang)}"
-                                                "maintenance_enable" -> "${entry.adminEmail}: ${Localization.t("bakım modu açıldı", lang)}"
-                                                "maintenance_disable" -> "${entry.adminEmail}: ${Localization.t("bakım modu kapatıldı", lang)}"
-                                                "user_unban" -> "${entry.adminEmail}: ${entry.targetEmail} ${Localization.t("şantiye engeli kaldırıldı", lang)} (${entry.oldValue})"
-                                                "broadcast_send" -> "${entry.adminEmail}: ${Localization.t("duyuru gönderildi", lang)} (${entry.newValue})"
+                                                "role_change" -> "${who(entry.adminEmail)} → ${who(entry.targetEmail)}: ${roleDisplayName(entry.oldValue, lang)} → ${roleDisplayName(entry.newValue, lang)}"
+                                                "admin_grant" -> "${who(entry.adminEmail)} → ${who(entry.targetEmail)}: ${Localization.t("admin verildi", lang)}"
+                                                "admin_revoke" -> "${who(entry.adminEmail)} → ${who(entry.targetEmail)}: ${Localization.t("admin alındı", lang)}"
+                                                "maintenance_enable" -> "${who(entry.adminEmail)}: ${Localization.t("bakım modu açıldı", lang)}"
+                                                "maintenance_disable" -> "${who(entry.adminEmail)}: ${Localization.t("bakım modu kapatıldı", lang)}"
+                                                "user_unban" -> "${who(entry.adminEmail)}: ${who(entry.targetEmail)} ${Localization.t("şantiye engeli kaldırıldı", lang)} (${entry.oldValue})"
+                                                "broadcast_send" -> "${who(entry.adminEmail)}: ${Localization.t("duyuru gönderildi", lang)} (${entry.newValue})"
                                                 "workspace_recover" -> {
                                                     val newWs = entry.newValue.substringAfter("ws:").substringBefore(",")
-                                                    "${entry.adminEmail}: ${entry.targetEmail} ${Localization.t("şantiyesine yönetici olarak atandı", lang)} ($newWs)"
+                                                    "${who(entry.adminEmail)}: ${who(entry.targetEmail)} ${Localization.t("şantiyesine yönetici olarak atandı", lang)} ($newWs)"
                                                 }
-                                                else -> "${entry.adminEmail} → ${entry.targetEmail}: ${entry.action}"
+                                                else -> "${who(entry.adminEmail)} → ${who(entry.targetEmail)}: ${entry.action}"
                                             }
                                             Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                                             Spacer(Modifier.height(6.dp))
