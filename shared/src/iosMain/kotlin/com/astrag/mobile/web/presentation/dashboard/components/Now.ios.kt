@@ -1,8 +1,6 @@
 package com.astrag.mobile.web.presentation.dashboard.components
 
-import platform.Foundation.NSCalendar
 import platform.Foundation.NSDate
-import platform.Foundation.NSDateComponents
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSLocale
 import platform.Foundation.currentLocale
@@ -18,17 +16,4 @@ actual fun formatTimestamp(timeMillis: Long): String {
         locale = NSLocale.currentLocale
     }
     return formatter.stringFromDate(date)
-}
-
-actual fun dateTimeToMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long {
-    val components = NSDateComponents().apply {
-        this.year = year.toLong()
-        this.month = month.toLong()
-        this.day = day.toLong()
-        this.hour = hour.toLong()
-        this.minute = minute.toLong()
-        this.second = 0
-    }
-    val date = NSCalendar.currentCalendar.dateFromComponents(components) ?: NSDate()
-    return (date.timeIntervalSince1970 * 1000).toLong()
 }

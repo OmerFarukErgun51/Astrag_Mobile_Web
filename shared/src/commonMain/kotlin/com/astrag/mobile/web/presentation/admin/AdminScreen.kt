@@ -238,7 +238,7 @@ fun AdminScreen(
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text(
                                             text = if (pendingEndAt > 0L)
@@ -246,20 +246,36 @@ fun AdminScreen(
                                             else
                                                 Localization.t("Bitiş zamanı yok (süresiz)", lang),
                                             fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (pendingEndAt > 0L) {
-                                                IconButton(onClick = {
+                                        if (pendingEndAt > 0L) {
+                                            IconButton(
+                                                onClick = {
                                                     pendingEndAt = 0L
                                                     if (isMaintenanceActive) onSetMaintenanceMode(true, tempMsg, 0L)
-                                                }) {
-                                                    Icon(Icons.Default.Close, contentDescription = Localization.t("Kaldır", lang))
-                                                }
+                                                },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(Icons.Default.Close, contentDescription = Localization.t("Kaldır", lang))
                                             }
-                                            TextButton(onClick = { showEndTimePicker = true }) {
-                                                Text(Localization.t(if (pendingEndAt > 0L) "Değiştir" else "Bitiş Zamanı Ekle", lang))
-                                            }
+                                        }
+                                        Button(
+                                            onClick = { showEndTimePicker = true },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF1E88E5),
+                                                contentColor = Color.White
+                                            ),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(
+                                                text = Localization.t(if (pendingEndAt > 0L) "Süreyi Değiştir" else "Süre Belirle", lang),
+                                                fontSize = 12.sp,
+                                                maxLines = 1
+                                            )
                                         }
                                     }
                                 }
@@ -399,7 +415,7 @@ fun AdminScreen(
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Text(
                                                 text = if (pendingWsEndAt > 0L)
@@ -407,10 +423,25 @@ fun AdminScreen(
                                                 else
                                                     Localization.t("Bitiş zamanı yok (süresiz)", lang),
                                                 fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
                                             )
-                                            TextButton(onClick = { showWsEndTimePicker = true }) {
-                                                Text(Localization.t(if (pendingWsEndAt > 0L) "Değiştir" else "Bitiş Zamanı Ekle", lang))
+                                            Button(
+                                                onClick = { showWsEndTimePicker = true },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = Color(0xFF1E88E5),
+                                                    contentColor = Color.White
+                                                ),
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                            ) {
+                                                Text(
+                                                    text = Localization.t(if (pendingWsEndAt > 0L) "Süreyi Değiştir" else "Süre Belirle", lang),
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1
+                                                )
                                             }
                                         }
                                     }
