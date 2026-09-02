@@ -78,6 +78,11 @@ private fun docToUser(doc: DocumentSnapshot): User? {
         approvedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: "",
         uid = doc.getString("uid") ?: "",
         isAdmin = doc.getBoolean("isAdmin") ?: false,
+        isPrimaryAdmin = doc.getBoolean("isPrimaryAdmin") ?: false,
+        primaryAdminSince = try {
+            doc.getTimestamp("primaryAdminSince", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time
+                ?: (doc.getLong("primaryAdminSince") ?: 0L)
+        } catch (e: Exception) { doc.getLong("primaryAdminSince") ?: 0L },
         shortId = doc.getString("shortId") ?: "",
         createdAt = createdStr,
         approvedAt = approvedStr,
@@ -96,6 +101,10 @@ private fun userToData(user: User, createdAt: Any): HashMap<String, Any> = hashM
     "adSoyad" to "${user.name} ${user.surname}".trim(),
     "uid" to (FirebaseAuth.getInstance().currentUser?.uid ?: user.uid),
     "isAdmin" to user.isAdmin,
+    // Ana admin bayrağı ve zaman damgası: tam-doküman set() akışlarında (kayıt/profil) SİLİNMESİN
+    // diye şemaya dahil. Değerler senkronlanmış currentUser'dan gelir; yeni kayıtlarda 0/false.
+    "isPrimaryAdmin" to user.isPrimaryAdmin,
+    "primaryAdminSince" to user.primaryAdminSince,
     "shortId" to user.shortId,
     "email" to user.email,
     "name" to user.name,
@@ -551,14 +560,15 @@ actual fun rememberUsersRepository(): UsersRepository {
                         )
                     }
 
-                    // Birincil admin TEK KAYNAK olarak Firestore'daki ayar alanından okunur
-                    // (sabit e-posta istisnası yok) — böylece ana admin konsoldan değiştirilebilir.
-                    val settingsDoc = txn.get(db.collection("SistemAyarlari").document("bakimModu"))
-                    val primaryAdmin = settingsDoc.getString("primaryAdminEmail") ?: "omer.f.ergun51@gmail.com"
-
-                    if (!com.astrag.mobile.web.domain.canRevokeAdminOf(adminEmail, email, primaryAdmin)) {
+                    // Birincil admin artık Kullanicilar dokümanındaki isPrimaryAdmin bayrağıyla
+                    // belirlenir. Yetki kuralı: yalnız ANA ADMİN (isPrimaryAdmin=true) yönetebilir ve
+                    // ana adminin kendi bayrağı bu yolla kapatılamaz (aktör=ana admin, hedef≠ana admin).
+                    val actorDoc = txn.get(db.collection(KULLANICILAR).document(adminEmail.lowercase()))
+                    val actorIsPrimary = actorDoc.getBoolean("isPrimaryAdmin") == true
+                    val targetIsPrimary = doc.getBoolean("isPrimaryAdmin") == true
+                    if (!(actorIsPrimary && !targetIsPrimary)) {
                         throw com.google.firebase.firestore.FirebaseFirestoreException(
-                            "Yalnızca birincil admin yetkileri yönetebilir ve kendi admin yetkiniz kapatılamaz",
+                            "Yalnızca ana admin yetkileri yönetebilir ve ana adminin yetkisi bu yolla kapatılamaz",
                             com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
                         )
                     }
@@ -744,44 +754,37 @@ actual fun rememberUsersRepository(): UsersRepository {
                 }.addOnSuccessListener { onDone(true, null) }
                  .addOnFailureListener { err -> onDone(false, err.message) }
             },
-            reconcilePrimaryAdmin = { actorEmail, onDone ->
-                val settingsRef = db.collection("SistemAyarlari").document("bakimModu")
-                db.runTransaction { txn ->
-                    // TÜM okumalar yazımlardan ÖNCE (Firestore transaction kuralı).
-                    val settings = txn.get(settingsRef)
-                    if (!settings.exists()) return@runTransaction null
-                    val newPrimary = settings.getString("primaryAdminEmail") ?: return@runTransaction null
-                    val prevPrimary = settings.getString("previousPrimaryAdminEmail")
-                    if (prevPrimary.isNullOrBlank()) {
-                        // İlk kez: mevcut ana admini izlemeye al, kimseyi demote etme.
-                        txn.set(settingsRef, mapOf("previousPrimaryAdminEmail" to newPrimary),
-                            com.google.firebase.firestore.SetOptions.merge())
-                        return@runTransaction null
-                    }
-                    if (prevPrimary.equals(newPrimary, ignoreCase = true)) return@runTransaction null
-
-                    // Devir: eski ana admin izlenen değerdi; onun yetkisini al, yeniye ver.
-                    val oldRef = db.collection(KULLANICILAR).document(prevPrimary.lowercase())
-                    val newRef = db.collection(KULLANICILAR).document(newPrimary.lowercase())
-                    val oldDoc = txn.get(oldRef)
-                    val newDoc = txn.get(newRef)
+            reconcilePrimaryAdmin = { winnerEmail, stampWinnerSince, loserEmails, actorEmail, onDone ->
+                val batch = db.batch()
+                // Kazanan: ana admin bayrağı sağlamlaştırılır; ilk kez işaretlendiyse zaman damgalanır.
+                // isAdmin'e DOKUNULMAZ (kazanan zaten admin; güvenlik kuralı kendi isAdmin'ini
+                // değiştirmesine izin vermez — admin yetkisi konsoldan isPrimaryAdmin ile birlikte verilir).
+                val winnerRef = db.collection(KULLANICILAR).document(winnerEmail.lowercase())
+                val winnerUpdate = hashMapOf<String, Any>(
+                    "isPrimaryAdmin" to true
+                )
+                if (stampWinnerSince) winnerUpdate["primaryAdminSince"] = FieldValue.serverTimestamp()
+                batch.update(winnerRef, winnerUpdate)
+                // Kaybeden eski ana admin(ler): ana adminlik + admin yetkisi alınır + audit kaydı.
+                loserEmails.forEach { loser ->
+                    val loserRef = db.collection(KULLANICILAR).document(loser.lowercase())
+                    batch.update(loserRef, mapOf(
+                        "isPrimaryAdmin" to false,
+                        "isAdmin" to false
+                    ))
                     val auditRef = db.collection(ADMIN_AUDIT_LOG).document()
-
-                    if (oldDoc.exists()) txn.update(oldRef, mapOf("isAdmin" to false))
-                    if (newDoc.exists()) txn.update(newRef, mapOf("isAdmin" to true))
-                    txn.set(settingsRef, mapOf("previousPrimaryAdminEmail" to newPrimary),
-                        com.google.firebase.firestore.SetOptions.merge())
-                    txn.set(auditRef, hashMapOf(
+                    batch.set(auditRef, hashMapOf(
                         "adminEmail" to actorEmail.lowercase(),
-                        "targetEmail" to newPrimary.lowercase(),
+                        "targetEmail" to winnerEmail.lowercase(),
                         "action" to "primary_transfer",
-                        "oldValue" to prevPrimary.lowercase(),
-                        "newValue" to newPrimary.lowercase(),
+                        "oldValue" to loser.lowercase(),
+                        "newValue" to winnerEmail.lowercase(),
                         "timestamp" to FieldValue.serverTimestamp()
                     ))
-                    null
-                }.addOnSuccessListener { onDone(true, null) }
-                 .addOnFailureListener { err -> onDone(false, err.message) }
+                }
+                batch.commit()
+                    .addOnSuccessListener { onDone(true, null) }
+                    .addOnFailureListener { err -> onDone(false, err.message) }
             }
         )
     }

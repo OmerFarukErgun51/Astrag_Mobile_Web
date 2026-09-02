@@ -46,6 +46,14 @@ service cloud.firestore {
         && get(userDoc(myEmail())).data.get('isAdmin', false) == true;
     }
 
+    // ANA ADMİN: isPrimaryAdmin=true olan kullanıcı. Admin verme/alma ve ana adminlik devri
+    // (isPrimaryAdmin değişimi) yalnız ana admine açıktır. İlk ana admin Firebase Console'dan
+    // elle atanır (konsol yazımları kuralları bypass eder).
+    function amPrimaryAdmin() {
+      return exists(userDoc(myEmail()))
+        && get(userDoc(myEmail())).data.get('isPrimaryAdmin', false) == true;
+    }
+
     // Rütbe (büyük = daha yetkili)
     function rank(role) {
       return role == 'boss' ? 6
@@ -127,8 +135,13 @@ service cloud.firestore {
         request.resource.data.get('isAdmin', false) == true
         && request.resource.data.get('role', '') in ['foreman', 'worker']
       ) && (
+        // isAdmin değişimi: ya değişmiyor, ya da ANA ADMİN başkasının dokümanında değiştiriyor.
         request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false)
-        || (myEmail() == 'omer.f.ergun51@gmail.com' && email != 'omer.f.ergun51@gmail.com')
+        || (amPrimaryAdmin() && email != myEmail())
+      ) && (
+        // isPrimaryAdmin (ana adminlik) değişimi: ya değişmiyor, ya da ANA ADMİN yapıyor (devir).
+        request.resource.data.get('isPrimaryAdmin', false) == resource.data.get('isPrimaryAdmin', false)
+        || amPrimaryAdmin()
       );
 
       // Silme: kendi hesabın veya kendinden düşük rütbeli.

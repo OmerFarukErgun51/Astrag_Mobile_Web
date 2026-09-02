@@ -16,6 +16,13 @@ data class User(
     // Uygulama geneli admin yetkisi — şantiye `role` hiyerarşisinden TAMAMEN bağımsız.
     // İlk admin Firestore konsolundan elle atanır (bkz. spec "Veri Modeli").
     val isAdmin: Boolean = false,
+    // ANA ADMİN işareti — "birincil admin" bu bayrağı taşıyan kullanıcıdır (genel bakım modu ve
+    // admin verme/alma yetkisi ona bağlı). Firestore konsolundan elle true/false yapılır.
+    val isPrimaryAdmin: Boolean = false,
+    // Ana adminlik ANI (epoch ms) — UYGULAMA tarafından basılır (kullanıcı elle dokunmaz). Aynı
+    // anda birden fazla kişi isPrimaryAdmin=true olursa (devir esnasında) en YENİ zamanlı kazanır,
+    // eskisi otomatik düşürülür. Kayıt yoksa (yeni işaretlenmiş) "en yeni" kabul edilir.
+    val primaryAdminSince: Long = 0L,
 
     // YENİ GÜVENLİK ALANLARI:
     val workspaceId: String = "", // Aktif Şantiye ID'si

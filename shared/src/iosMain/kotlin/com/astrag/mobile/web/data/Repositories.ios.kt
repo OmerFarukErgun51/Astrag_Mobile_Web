@@ -384,7 +384,7 @@ actual fun rememberUsersRepository(): UsersRepository = remember {
         assignWorkspaceManager = { userEmail, wsId, adminEmail, onDone ->
             onDone(true, null)
         },
-        reconcilePrimaryAdmin = { actorEmail, onDone ->
+        reconcilePrimaryAdmin = { winnerEmail, stampWinnerSince, loserEmails, actorEmail, onDone ->
             onDone(true, null)
         }
     )

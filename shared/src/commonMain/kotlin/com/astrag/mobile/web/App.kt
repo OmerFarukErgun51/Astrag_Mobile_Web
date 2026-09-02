@@ -96,7 +96,18 @@ fun App() {
     val activityRepo = rememberActivityRepository()
     var isMaintenanceActive by remember { mutableStateOf(false) }
     var maintenanceMessage by remember { mutableStateOf("") }
-    var primaryAdminEmail by remember { mutableStateOf("omer.f.ergun51@gmail.com") }
+    // Ana admin = isPrimaryAdmin=true olan kullanıcı (canlı global listeden türetilir). Devir
+    // esnasında birden fazla işaretli olursa en YENİ primaryAdminSince'e sahip olan kazanır
+    // (kaydı yoksa "en yeni" sayılır → yeni işaretlenen kazanır). Hiç işaretli yoksa yedek e-posta.
+    val primaryAdminEmail = run {
+        val flagged = registeredUsers.filter { it.isPrimaryAdmin }
+        flagged.maxWithOrNull(
+            compareBy(
+                { if (it.primaryAdminSince == 0L) Long.MAX_VALUE else it.primaryAdminSince },
+                { it.email.lowercase() }
+            )
+        )?.email ?: "omer.f.ergun51@gmail.com"
+    }
     var showLoginDuringMaintenance by remember { mutableStateOf(false) }
     var globalAnnouncements by remember { mutableStateOf<List<Announcement>>(emptyList()) }
     var activityEventsRaw by remember { mutableStateOf<List<ActivityEvent>>(emptyList()) }
@@ -127,10 +138,10 @@ fun App() {
     LaunchedEffect(refreshTrigger) {
         usersRepo.observeGlobalUsers { registeredUsers = it; usersLoaded = true }
         workspaceRepo.observeWorkspaces { workspaces = it }
-        usersRepo.observeMaintenanceMode { active, msg, primary ->
+        usersRepo.observeMaintenanceMode { active, msg, _ ->
+            // Ana admin artık isPrimaryAdmin bayrağından türetilir; buradaki primary alanı yok sayılır.
             isMaintenanceActive = active
             maintenanceMessage = msg
-            primaryAdminEmail = primary
         }
         usersRepo.observeAnnouncements { announcements ->
             globalAnnouncements = announcements
@@ -143,12 +154,27 @@ fun App() {
         }
     }
 
-    // Ana admin Firestore'dan (primaryAdminEmail) elle değiştirilince, eski ana admin'in yetkisini
-    // otomatik al ve yenisine ver. Herhangi bir admin istemcisi tetikler; işlem idempotent olduğundan
-    // eşzamanlı çağrılar güvenlidir. primaryAdminEmail değiştikçe (ve ilk yüklemede) çalışır.
-    LaunchedEffect(primaryAdminEmail, currentUser?.isAdmin) {
-        if (currentUser?.isAdmin == true) {
-            usersRepo.reconcilePrimaryAdmin(currentUser?.email ?: "") { _, _ -> }
+    // Ana admin devri (isPrimaryAdmin bayrağı tabanlı): Firestore'da birine isPrimaryAdmin=true
+    // verilince, herhangi bir admin istemcisi kazananı (en yeni) sağlamlaştırır ve devirle geçersiz
+    // kalan eski ana admin(ler)in yetkisini otomatik alır. İdempotent — iş bittiğinde tekrar tetiklenmez.
+    LaunchedEffect(registeredUsers, currentUser?.email) {
+        val me = currentUser ?: return@LaunchedEffect
+        val flagged = registeredUsers.filter { it.isPrimaryAdmin }
+        if (flagged.isEmpty()) return@LaunchedEffect
+        val winner = flagged.maxWithOrNull(
+            compareBy(
+                { if (it.primaryAdminSince == 0L) Long.MAX_VALUE else it.primaryAdminSince },
+                { it.email.lowercase() }
+            )
+        ) ?: return@LaunchedEffect
+        // Devir yazımlarını YALNIZ kazananın (yeni ana admin) istemcisi yapar: güvenlik kuralları
+        // eski ana adminin kendi isAdmin'ini kapatmasına izin vermez, ama kazanan kaybedeni düşürebilir.
+        if (!winner.email.equals(me.email, ignoreCase = true)) return@LaunchedEffect
+        val losers = flagged.filter { !it.email.equals(winner.email, ignoreCase = true) }.map { it.email }
+        val needsStamp = winner.primaryAdminSince == 0L
+        // Yapılacak bir şey yoksa (tek işaretli ve damgalı) tetikleme.
+        if (losers.isNotEmpty() || needsStamp) {
+            usersRepo.reconcilePrimaryAdmin(winner.email, needsStamp, losers, me.email) { _, _ -> }
         }
     }
 
@@ -258,7 +284,8 @@ fun App() {
         if (fresh.workspaceStatus != cu.workspaceStatus || fresh.role != cu.role || fresh.workspaceId != cu.workspaceId ||
             fresh.approvedWorkspaceIds != cu.approvedWorkspaceIds || fresh.workspaceIds != cu.workspaceIds ||
             fresh.workspaceJoinedAt != cu.workspaceJoinedAt || fresh.bannedWorkspaces != cu.bannedWorkspaces ||
-            fresh.isAdmin != cu.isAdmin) {
+            fresh.isAdmin != cu.isAdmin || fresh.isPrimaryAdmin != cu.isPrimaryAdmin ||
+            fresh.primaryAdminSince != cu.primaryAdminSince) {
             currentUser = cu.copy(
                 workspaceStatus = fresh.workspaceStatus,
                 role = fresh.role,
@@ -269,7 +296,11 @@ fun App() {
                 bannedWorkspaces = fresh.bannedWorkspaces,
                 // Admin yetkisi CANLI senkronlanır: yetki alınınca oturumdaki kullanıcının admin
                 // sekmesi/paneli anında kaybolur (aksi halde uygulamada kalan kişi görmeye devam ederdi).
-                isAdmin = fresh.isAdmin
+                isAdmin = fresh.isAdmin,
+                // Ana admin bayrağı/damgası da senkronlanır (tam-doküman set() akışları bunları korusun
+                // ve ana adminlik değişince UI anında güncellensin).
+                isPrimaryAdmin = fresh.isPrimaryAdmin,
+                primaryAdminSince = fresh.primaryAdminSince
             )
         }
     }

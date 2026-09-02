@@ -70,10 +70,11 @@ class UsersRepository(
     val unbanUser: (email: String, workspaceId: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Şantiyeye dışarıdan yönetici atar (sahipsiz şantiye kurtarma)
     val assignWorkspaceManager: (userEmail: String, workspaceId: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
-    // Ana admin devri: Firestore'daki primaryAdminEmail elle değiştirildiğinde, eski ana admin'in
-    // isAdmin yetkisini alıp yenisine verir (previousPrimaryAdminEmail ile izlenir). İdempotent;
-    // herhangi bir admin istemcisi çağırabilir, transaction guard'ı yarış güvenli kılar.
-    val reconcilePrimaryAdmin: (actorEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    // Ana admin devri (isPrimaryAdmin alanı tabanlı): kazanan kullanıcının isAdmin/isPrimaryAdmin
+    // bayrakları sağlamlaştırılır (gerekirse primaryAdminSince damgalanır) ve devirle geçersiz kalan
+    // eski ana admin(ler)in isPrimaryAdmin + isAdmin bayrakları alınır. İstemci kazanan/kaybedeni
+    // canlı kullanıcı listesinden hesaplar; bu çağrı yazımları toplu (batch) uygular. İdempotent.
+    val reconcilePrimaryAdmin: (winnerEmail: String, stampWinnerSince: Boolean, loserEmails: List<String>, actorEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable
