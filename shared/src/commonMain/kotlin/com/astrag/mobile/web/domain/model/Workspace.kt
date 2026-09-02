@@ -10,5 +10,7 @@ data class Workspace(
     // kullanıcılar (sistem admini + boss/manager bypass) blok ekranı görür. Her şantiye kendi
     // bayrağını taşır; biri, birkaçı veya hepsi ayrı ayrı bakımda olabilir.
     val maintenanceActive: Boolean = false,
-    val maintenanceMessage: String = ""
+    val maintenanceMessage: String = "",
+    // Bakımın otomatik biteceği an (epoch ms). 0 = süresiz (elle kapatılana kadar).
+    val maintenanceUntil: Long = 0L
 )

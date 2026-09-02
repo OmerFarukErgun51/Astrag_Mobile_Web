@@ -58,8 +58,9 @@ fun AdminScreen(
     onSetAdminStatus: (String, Boolean) -> Unit,
     isMaintenanceActive: Boolean = false,
     maintenanceMessage: String = "",
-    onSetMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> },
-    onSetWorkspaceMaintenance: (String, Boolean, String) -> Unit = { _, _, _ -> },
+    maintenanceUntilMillis: Long = 0L,
+    onSetMaintenanceMode: (Boolean, String, Long) -> Unit = { _, _, _ -> },
+    onSetWorkspaceMaintenance: (String, Boolean, String, Long) -> Unit = { _, _, _, _ -> },
     primaryAdminEmail: String = "omer.f.ergun51@gmail.com",
     onSendAnnouncement: (String, String) -> Unit = { _, _ -> },
     activeTab: AdminTab = AdminTab.PERMISSIONS,
@@ -176,8 +177,12 @@ fun AdminScreen(
                         val isPrimaryAdmin = currentUserEmail.equals(primaryAdminEmail, ignoreCase = true)
                         if (isPrimaryAdmin) {
                             var tempMsg by remember(maintenanceMessage) { mutableStateOf(maintenanceMessage) }
+                            // Seçilen otomatik bitiş zamanı (epoch ms; 0 = süresiz). Aktif bakımın
+                            // güncel değeriyle başlar, kullanıcı değiştirene kadar onunla senkron kalır.
+                            var pendingEndAt by remember(maintenanceUntilMillis) { mutableStateOf(maintenanceUntilMillis) }
                             // Bakım moduna alırken doğrudan uygulama; önce onay pop-up'ı göster.
                             var showEnableConfirm by remember { mutableStateOf(false) }
+                            var showEndTimePicker by remember { mutableStateOf(false) }
                             AppCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 accentColor = if (isMaintenanceActive) Color(0xFFD32F2F) else Color(0xFF43A047)
@@ -207,9 +212,9 @@ fun AdminScreen(
                                         Switch(
                                             checked = isMaintenanceActive,
                                             onCheckedChange = { checked ->
-                                                // Açarken onay iste; kapatma anında uygulanır.
+                                                // Açarken onay iste; kapatma anında uygulanır (ve zamanlayıcı temizlenir).
                                                 if (checked) showEnableConfirm = true
-                                                else onSetMaintenanceMode(false, tempMsg)
+                                                else { onSetMaintenanceMode(false, tempMsg, 0L); pendingEndAt = 0L }
                                             }
                                         )
                                     }
@@ -223,13 +228,53 @@ fun AdminScreen(
                                         shape = RoundedCornerShape(8.dp),
                                         trailingIcon = {
                                             if (tempMsg != maintenanceMessage) {
-                                                IconButton(onClick = { onSetMaintenanceMode(isMaintenanceActive, tempMsg) }) {
+                                                IconButton(onClick = { onSetMaintenanceMode(isMaintenanceActive, tempMsg, pendingEndAt) }) {
                                                     Icon(Icons.Default.Check, contentDescription = Localization.t("Güncelle", lang))
                                                 }
                                             }
                                         }
                                     )
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = if (pendingEndAt > 0L)
+                                                Localization.t("Otomatik bitiş: ", lang) + formatTimestamp(pendingEndAt)
+                                            else
+                                                Localization.t("Bitiş zamanı yok (süresiz)", lang),
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (pendingEndAt > 0L) {
+                                                IconButton(onClick = {
+                                                    pendingEndAt = 0L
+                                                    if (isMaintenanceActive) onSetMaintenanceMode(true, tempMsg, 0L)
+                                                }) {
+                                                    Icon(Icons.Default.Close, contentDescription = Localization.t("Kaldır", lang))
+                                                }
+                                            }
+                                            TextButton(onClick = { showEndTimePicker = true }) {
+                                                Text(Localization.t(if (pendingEndAt > 0L) "Değiştir" else "Bitiş Zamanı Ekle", lang))
+                                            }
+                                        }
+                                    }
                                 }
+                            }
+
+                            if (showEndTimePicker) {
+                                MaintenanceEndTimePickerDialog(
+                                    lang = lang,
+                                    onConfirm = { millis ->
+                                        pendingEndAt = millis
+                                        showEndTimePicker = false
+                                        if (isMaintenanceActive) onSetMaintenanceMode(true, tempMsg, millis)
+                                    },
+                                    onDismiss = { showEndTimePicker = false }
+                                )
                             }
 
                             if (showEnableConfirm) {
@@ -237,14 +282,24 @@ fun AdminScreen(
                                     onDismissRequest = { showEnableConfirm = false },
                                     title = { Text(Localization.t("Bakım Modu", lang)) },
                                     text = {
-                                        Text(Localization.t(
-                                            "Sistemi bakım moduna almak istediğinize emin misiniz? Birincil admin dışındaki tüm kullanıcılar engellenecek.",
-                                            lang
-                                        ))
+                                        Column {
+                                            Text(Localization.t(
+                                                "Sistemi bakım moduna almak istediğinize emin misiniz? Birincil admin dışındaki tüm kullanıcılar engellenecek.",
+                                                lang
+                                            ))
+                                            if (pendingEndAt > 0L) {
+                                                Spacer(Modifier.height(8.dp))
+                                                Text(
+                                                    Localization.t("Otomatik bitiş: ", lang) + formatTimestamp(pendingEndAt),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
                                     },
                                     confirmButton = {
                                         TextButton(onClick = {
-                                            onSetMaintenanceMode(true, tempMsg)
+                                            onSetMaintenanceMode(true, tempMsg, pendingEndAt)
                                             showEnableConfirm = false
                                         }) { Text(Localization.t("Tamam", lang)) }
                                     },
@@ -276,6 +331,8 @@ fun AdminScreen(
 
                         var pendingWs by remember { mutableStateOf<Workspace?>(null) }
                         var pendingWsMsg by remember { mutableStateOf("") }
+                        var pendingWsEndAt by remember { mutableStateOf(0L) }
+                        var showWsEndTimePicker by remember { mutableStateOf(false) }
 
                         if (workspaces.isEmpty()) {
                             Text(
@@ -298,7 +355,8 @@ fun AdminScreen(
                                             Text(ws.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                             Text(
                                                 text = if (ws.maintenanceActive)
-                                                    Localization.t("Bakımda", lang) + (if (ws.maintenanceMessage.isNotBlank()) " — ${ws.maintenanceMessage}" else "")
+                                                    Localization.t("Bakımda", lang) + (if (ws.maintenanceMessage.isNotBlank()) " — ${ws.maintenanceMessage}" else "") +
+                                                        (if (ws.maintenanceUntil > 0L) " · " + Localization.t("Bitiş: ", lang) + formatTimestamp(ws.maintenanceUntil) else "")
                                                 else Localization.t("Aktif", lang),
                                                 fontSize = 11.sp,
                                                 color = if (ws.maintenanceActive) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -307,9 +365,9 @@ fun AdminScreen(
                                         Switch(
                                             checked = ws.maintenanceActive,
                                             onCheckedChange = { checked ->
-                                                // Açarken onay iste; kapatma anında uygulanır.
-                                                if (checked) { pendingWs = ws; pendingWsMsg = ws.maintenanceMessage }
-                                                else onSetWorkspaceMaintenance(ws.id, false, "")
+                                                // Açarken onay iste; kapatma anında uygulanır (zamanlayıcı temizlenir).
+                                                if (checked) { pendingWs = ws; pendingWsMsg = ws.maintenanceMessage; pendingWsEndAt = 0L }
+                                                else onSetWorkspaceMaintenance(ws.id, false, "", 0L)
                                             }
                                         )
                                     }
@@ -337,11 +395,29 @@ fun AdminScreen(
                                             maxLines = 2,
                                             shape = RoundedCornerShape(8.dp)
                                         )
+                                        Spacer(Modifier.height(10.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = if (pendingWsEndAt > 0L)
+                                                    Localization.t("Otomatik bitiş: ", lang) + formatTimestamp(pendingWsEndAt)
+                                                else
+                                                    Localization.t("Bitiş zamanı yok (süresiz)", lang),
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            TextButton(onClick = { showWsEndTimePicker = true }) {
+                                                Text(Localization.t(if (pendingWsEndAt > 0L) "Değiştir" else "Bitiş Zamanı Ekle", lang))
+                                            }
+                                        }
                                     }
                                 },
                                 confirmButton = {
                                     TextButton(onClick = {
-                                        onSetWorkspaceMaintenance(confirmWs.id, true, pendingWsMsg)
+                                        onSetWorkspaceMaintenance(confirmWs.id, true, pendingWsMsg, pendingWsEndAt)
                                         pendingWs = null
                                     }) { Text(Localization.t("Tamam", lang)) }
                                 },
@@ -350,6 +426,17 @@ fun AdminScreen(
                                         Text(Localization.t("İptal", lang))
                                     }
                                 }
+                            )
+                        }
+
+                        if (showWsEndTimePicker) {
+                            MaintenanceEndTimePickerDialog(
+                                lang = lang,
+                                onConfirm = { millis ->
+                                    pendingWsEndAt = millis
+                                    showWsEndTimePicker = false
+                                },
+                                onDismiss = { showWsEndTimePicker = false }
                             )
                         }
                     }

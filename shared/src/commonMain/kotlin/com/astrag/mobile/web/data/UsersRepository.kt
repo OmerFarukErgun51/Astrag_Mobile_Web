@@ -58,10 +58,12 @@ class UsersRepository(
     val setAdminStatus: (email: String, isAdmin: Boolean, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // adminAuditLog koleksiyonunu en yeniden eskiye dinler (ilk `limit` kayıt).
     val observeAuditLog: (limit: Int, onEntries: (List<AdminAuditEntry>) -> Unit) -> Unit,
-    // Bakım modunu dinler: (aktif, mesaj, primaryAdminEmail) -> Unit
-    val observeMaintenanceMode: (onUpdate: (Boolean, String, String) -> Unit) -> Unit,
-    // Bakım modunu günceller
-    val setMaintenanceMode: (aktif: Boolean, mesaj: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Bakım modunu dinler: (aktif, mesaj, primaryAdminEmail, bitisZamani) -> Unit. bitisZamani epoch
+    // ms'dir; 0 süresiz demektir. primaryAdminEmail alanı artık isPrimaryAdmin bayrağı lehine
+    // kullanılmıyor ama geriye dönük uyumluluk için parametre olarak kalıyor.
+    val observeMaintenanceMode: (onUpdate: (Boolean, String, String, Long) -> Unit) -> Unit,
+    // Bakım modunu günceller. bitisZamani epoch ms; 0 = süresiz (elle kapatılana kadar).
+    val setMaintenanceMode: (aktif: Boolean, mesaj: String, bitisZamani: Long, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Global duyuruları dinler
     val observeAnnouncements: (onUpdate: (List<Announcement>) -> Unit) -> Unit,
     // Global duyuru gönderir

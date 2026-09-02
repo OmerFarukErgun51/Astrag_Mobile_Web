@@ -612,13 +612,15 @@ actual fun rememberUsersRepository(): UsersRepository {
                         val active = snap?.getBoolean("aktif") ?: false
                         val message = snap?.getString("mesaj") ?: ""
                         val primary = snap?.getString("primaryAdminEmail") ?: "omer.f.ergun51@gmail.com"
-                        onUpdate(active, message, primary)
+                        val bitisZamani = snap?.getLong("bitisZamani") ?: 0L
+                        onUpdate(active, message, primary, bitisZamani)
                     }
             },
-            setMaintenanceMode = { aktif, mesaj, adminEmail, onDone ->
+            setMaintenanceMode = { aktif, mesaj, bitisZamani, adminEmail, onDone ->
                 val data = hashMapOf(
                     "aktif" to aktif,
                     "mesaj" to mesaj,
+                    "bitisZamani" to bitisZamani,
                     "updatedBy" to adminEmail.lowercase(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )

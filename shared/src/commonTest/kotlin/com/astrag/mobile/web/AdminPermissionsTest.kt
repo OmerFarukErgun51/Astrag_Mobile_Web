@@ -3,6 +3,7 @@ package com.astrag.mobile.web
 import com.astrag.mobile.web.domain.ALL_ROLES
 import com.astrag.mobile.web.domain.canGiveAdminTo
 import com.astrag.mobile.web.domain.canRevokeAdminOf
+import com.astrag.mobile.web.domain.isMaintenanceEffectivelyActive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -57,5 +58,34 @@ class AdminPermissionsTest {
         assertTrue(canGiveAdminTo("hr"))
         assertTrue(canGiveAdminTo("manager"))
         assertTrue(canGiveAdminTo("boss"))
+    }
+
+    // isMaintenanceEffectivelyActive(active, untilMillis, nowMillis): bitiş zamanı geçince
+    // bakım, Firestore bayrağı hâlâ true olsa bile istemci tarafında pasif sayılmalı.
+
+    @Test
+    fun isMaintenanceEffectivelyActive_flagOff_alwaysFalse() {
+        assertFalse(isMaintenanceEffectivelyActive(active = false, untilMillis = 0L, nowMillis = 1_000L))
+        assertFalse(isMaintenanceEffectivelyActive(active = false, untilMillis = 5_000L, nowMillis = 1_000L))
+    }
+
+    @Test
+    fun isMaintenanceEffectivelyActive_noTimer_alwaysTrueWhileFlagOn() {
+        assertTrue(isMaintenanceEffectivelyActive(active = true, untilMillis = 0L, nowMillis = 999_999_999L))
+    }
+
+    @Test
+    fun isMaintenanceEffectivelyActive_timerInFuture_returnsTrue() {
+        assertTrue(isMaintenanceEffectivelyActive(active = true, untilMillis = 2_000L, nowMillis = 1_000L))
+    }
+
+    @Test
+    fun isMaintenanceEffectivelyActive_timerInPast_returnsFalse() {
+        assertFalse(isMaintenanceEffectivelyActive(active = true, untilMillis = 1_000L, nowMillis = 2_000L))
+    }
+
+    @Test
+    fun isMaintenanceEffectivelyActive_timerExactlyNow_returnsFalse() {
+        assertFalse(isMaintenanceEffectivelyActive(active = true, untilMillis = 1_000L, nowMillis = 1_000L))
     }
 }

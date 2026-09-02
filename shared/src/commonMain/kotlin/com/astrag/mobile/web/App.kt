@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.astrag.mobile.web.data.rememberUsersRepository
 import com.astrag.mobile.web.data.rememberLeavesRepository
@@ -45,6 +46,7 @@ import com.astrag.mobile.web.data.rememberTasksRepository
 import com.astrag.mobile.web.domain.model.Task
 import com.astrag.mobile.web.presentation.tasks.TasksScreen
 import com.astrag.mobile.web.domain.canManageWorkers
+import com.astrag.mobile.web.domain.isMaintenanceEffectivelyActive
 import com.astrag.mobile.web.domain.canApproveLeaveOf
 import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.domain.workspaceJoinCutoff
@@ -96,6 +98,9 @@ fun App() {
     val activityRepo = rememberActivityRepository()
     var isMaintenanceActive by remember { mutableStateOf(false) }
     var maintenanceMessage by remember { mutableStateOf("") }
+    // Bakımın otomatik biteceği an (epoch ms); 0 = süresiz. Sunucu tarafı zamanlayıcı olmadığından
+    // (Cloud Functions kapsam dışı) süre dolunca istemciler bunu kendi saatiyle tespit eder.
+    var maintenanceUntilMillis by remember { mutableStateOf(0L) }
     // Ana admin = isPrimaryAdmin=true olan kullanıcı (canlı global listeden türetilir). Devir
     // esnasında birden fazla işaretli olursa en YENİ primaryAdminSince'e sahip olan kazanır
     // (kaydı yoksa "en yeni" sayılır → yeni işaretlenen kazanır). Hiç işaretli yoksa yedek e-posta.
@@ -138,10 +143,11 @@ fun App() {
     LaunchedEffect(refreshTrigger) {
         usersRepo.observeGlobalUsers { registeredUsers = it; usersLoaded = true }
         workspaceRepo.observeWorkspaces { workspaces = it }
-        usersRepo.observeMaintenanceMode { active, msg, _ ->
+        usersRepo.observeMaintenanceMode { active, msg, _, bitisZamani ->
             // Ana admin artık isPrimaryAdmin bayrağından türetilir; buradaki primary alanı yok sayılır.
             isMaintenanceActive = active
             maintenanceMessage = msg
+            maintenanceUntilMillis = bitisZamani
         }
         usersRepo.observeAnnouncements { announcements ->
             globalAnnouncements = announcements
@@ -175,6 +181,32 @@ fun App() {
         // Yapılacak bir şey yoksa (tek işaretli ve damgalı) tetikleme.
         if (losers.isNotEmpty() || needsStamp) {
             usersRepo.reconcilePrimaryAdmin(winner.email, needsStamp, losers, me.email) { _, _ -> }
+        }
+    }
+
+    // Bakım bitiş zamanı geçince ekranların kendiliğinden güncellenmesi için periyodik tetikleyici
+    // (ağ çağrısı yapmaz, yalnız aşağıdaki hesaplamaları tazeler).
+    var maintenanceNowTick by remember { mutableStateOf(nowMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            maintenanceNowTick = nowMillis()
+        }
+    }
+
+    // Süresi dolmuş bakımı Firestore'da da kapatır (öz-onarım, ana admin devrindeki desenin aynısı):
+    // oturumda bir sistem admini varsa ve süresi geçmiş global/şantiye bakımı görürse otomatik kapatır,
+    // audit log'a "otomatik-sistem" aktörüyle işlenir. İdempotent — bayrak kapanınca tekrar tetiklenmez.
+    LaunchedEffect(currentUser?.isAdmin, isMaintenanceActive, maintenanceUntilMillis, workspaces, maintenanceNowTick) {
+        if (currentUser?.isAdmin != true) return@LaunchedEffect
+        val now = nowMillis()
+        if (isMaintenanceActive && maintenanceUntilMillis > 0L && now >= maintenanceUntilMillis) {
+            usersRepo.setMaintenanceMode(false, "", 0L, "otomatik-sistem") { _, _ -> }
+        }
+        workspaces.forEach { ws ->
+            if (ws.maintenanceActive && ws.maintenanceUntil > 0L && now >= ws.maintenanceUntil) {
+                workspaceRepo.setWorkspaceMaintenance(ws.id, false, "", 0L, "otomatik-sistem") { _, _ -> }
+            }
         }
     }
 
@@ -451,18 +483,29 @@ fun App() {
             val isPrimaryAdmin = currentUser?.email.equals(primaryAdminEmail, ignoreCase = true)
             // Şantiye bazlı bakım: kullanıcının AKTİF şantiyesi bakımdaysa blok gösterilir.
             // Bypass: sistem admini (isAdmin) + o şantiyenin boss/manager'ı (global bakımdan bağımsız).
+            // Bitiş zamanı geçmişse (maintenanceNowTick periyodik tazelenir), Firestore bayrağı hâlâ
+            // true olsa bile bu cihaz bakımı fiilen bitmiş sayar — sunucu zamanlayıcısı yok.
+            val effectiveMaintenanceActive = isMaintenanceEffectivelyActive(isMaintenanceActive, maintenanceUntilMillis, maintenanceNowTick)
             val activeWsMaintenance = currentUser?.let { u ->
-                workspaces.firstOrNull { it.id == u.workspaceId && it.maintenanceActive }
+                workspaces.firstOrNull {
+                    it.id == u.workspaceId && isMaintenanceEffectivelyActive(it.maintenanceActive, it.maintenanceUntil, maintenanceNowTick)
+                }
             }
             val wsMaintenanceBypass = currentUser?.let { it.isAdmin || it.role == "boss" || it.role == "manager" } ?: true
-            if (isMaintenanceActive && currentUser != null && !isPrimaryAdmin) {
+            if (effectiveMaintenanceActive && currentUser != null && !isPrimaryAdmin) {
                 MaintenanceBlockScreen(
                     message = maintenanceMessage,
+                    untilMillis = maintenanceUntilMillis,
+                    nowTick = maintenanceNowTick,
+                    lang = currentLanguage,
                     onLogout = { currentUser = null }
                 )
             } else if (activeWsMaintenance != null && currentUser != null && !wsMaintenanceBypass) {
                 MaintenanceBlockScreen(
                     message = activeWsMaintenance.maintenanceMessage,
+                    untilMillis = activeWsMaintenance.maintenanceUntil,
+                    nowTick = maintenanceNowTick,
+                    lang = currentLanguage,
                     onLogout = { currentUser = null }
                 )
             } else {
@@ -479,21 +522,13 @@ fun App() {
                     // silen kullanıcı). Kaydı gerçekten silinmişse eşleşme bulunmasın → onay bekler.
                     lookupUser = { email, onResult -> usersRepo.getUser(email, onResult) },
                     onRegister = { user ->
-                        // İLK giren = kurucu (onaylı yönetici); SONRAKİLER onay bekler (pending → Standby).
-                        // Karar bellekteki (bayat olabilen) listeye değil, BULUTA göre verilir:
-                        // sistemde en az bir yönetici varsa ASLA otomatik yönetici atanmaz.
-                        val alreadyRegistered = registeredUsers.any { it.email.equals(user.email, ignoreCase = true) }
-                        usersRepo.bossExists { bossExists ->
-                            val isFounder = !bossExists && !alreadyRegistered
-                            val toSave = if (isFounder)
-                                user.copy(role = "boss", workspaceStatus = "approved") // İlk kayıt = Müdür
-                            else
-                                user.copy(role = "", workspaceStatus = "pending")
-                            usersRepo.saveUser(toSave) { _, _ -> }
-                            // Anında görünsün diye iyimser ekleme; dinleyici sonra buluttan senkronlar.
-                            registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + toSave
-                            currentUser = toSave
-                        }
+                        // Güvenlik: Tüm yeni kayıtlar daima role="" ve workspaceStatus="pending" olarak başlar.
+                        // Yetkilendirme şantiye yöneticisi veya sistem admini tarafından yapılır.
+                        val toSave = user.copy(role = "", workspaceStatus = "pending")
+                        usersRepo.saveUser(toSave) { _, _ -> }
+                        // Anında görünsün diye iyimser ekleme; dinleyici sonra buluttan senkronlar.
+                        registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + toSave
+                        currentUser = toSave
                     },
                     onLoginSuccess = { user ->
                         // Firestore'daki gerçek durumu koru: pending ise onay ekranı görünür.
@@ -1187,13 +1222,14 @@ fun App() {
                     },
                     isMaintenanceActive = isMaintenanceActive,
                     maintenanceMessage = maintenanceMessage,
-                    onSetMaintenanceMode = { active, msg ->
-                        usersRepo.setMaintenanceMode(active, msg, currentUser?.email ?: "") { ok, err ->
+                    maintenanceUntilMillis = maintenanceUntilMillis,
+                    onSetMaintenanceMode = { active, msg, until ->
+                        usersRepo.setMaintenanceMode(active, msg, until, currentUser?.email ?: "") { ok, err ->
                             if (!ok) adminActionError = err ?: "Bakım modu güncellenemedi"
                         }
                     },
-                    onSetWorkspaceMaintenance = { wsId, active, msg ->
-                        workspaceRepo.setWorkspaceMaintenance(wsId, active, msg, currentUser?.email ?: "") { ok, err ->
+                    onSetWorkspaceMaintenance = { wsId, active, msg, until ->
+                        workspaceRepo.setWorkspaceMaintenance(wsId, active, msg, until, currentUser?.email ?: "") { ok, err ->
                             if (!ok) adminActionError = err ?: "Şantiye bakım modu güncellenemedi"
                         }
                     },
@@ -1266,7 +1302,10 @@ fun App() {
 @Composable
 fun MaintenanceBlockScreen(
     message: String,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    untilMillis: Long = 0L,
+    nowTick: Long = 0L,
+    lang: String = "tr"
 ) {
     Column(
         modifier = Modifier
@@ -1297,6 +1336,26 @@ fun MaintenanceBlockScreen(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
+        if (untilMillis > 0L) {
+            Spacer(Modifier.height(8.dp))
+            val remainingMs = (untilMillis - nowTick).coerceAtLeast(0L)
+            val totalMinutes = remainingMs / 60_000L
+            val hoursLeft = totalMinutes / 60
+            val minutesLeft = totalMinutes % 60
+            val remainingText = if (lang == "en") {
+                if (hoursLeft > 0) "$hoursLeft h $minutesLeft min left" else "$minutesLeft min left"
+            } else {
+                if (hoursLeft > 0) "$hoursLeft sa $minutesLeft dk kaldı" else "$minutesLeft dk kaldı"
+            }
+            Text(
+                text = "${formatTimestamp(untilMillis)} " + (if (lang == "en") "— $remainingText" else "tarihinde otomatik olarak sona erecek ($remainingText)"),
+                color = Color(0xFFFFC107),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
         Spacer(Modifier.height(32.dp))
         Button(
             onClick = onLogout,

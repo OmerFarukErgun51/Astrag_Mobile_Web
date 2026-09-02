@@ -23,3 +23,11 @@ fun canRevokeAdminOf(actorEmail: String, targetEmail: String, primaryAdminEmail:
  */
 fun canGiveAdminTo(role: String): Boolean =
     role != "foreman" && role != "worker"
+
+/**
+ * Bakım modu bir bitiş zamanıyla (epoch ms) açılmışsa, o an geçince bakım fiilen sona
+ * ermiş sayılır. Sunucu tarafı zamanlayıcı olmadığından her istemci bunu kendi anlık
+ * saatiyle hesaplar. untilMillis <= 0 süresiz demektir (elle kapatılana kadar sürer).
+ */
+fun isMaintenanceEffectivelyActive(active: Boolean, untilMillis: Long, nowMillis: Long): Boolean =
+    active && (untilMillis <= 0L || nowMillis < untilMillis)

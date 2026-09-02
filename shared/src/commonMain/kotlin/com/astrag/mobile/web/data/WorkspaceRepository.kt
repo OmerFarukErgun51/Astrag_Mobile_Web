@@ -12,8 +12,9 @@ class WorkspaceRepository(
     // Şantiye adı ve/veya davet kodunu günceller. Storage klasörü de yeni isimle taşınır.
     val updateWorkspace: (id: String, name: String, inviteCode: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Şantiye bazlı bakım modunu açar/kapatır (global bakımdan bağımsız). Workspace dokümanına
-    // maintenanceActive/maintenanceMessage alanlarını merge ile yazar + admin audit log kaydı düşer.
-    val setWorkspaceMaintenance: (workspaceId: String, active: Boolean, message: String, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    // maintenanceActive/maintenanceMessage/maintenanceUntil alanlarını merge ile yazar + admin audit
+    // log kaydı düşer. until epoch ms; 0 = süresiz (elle kapatılana kadar).
+    val setWorkspaceMaintenance: (workspaceId: String, active: Boolean, message: String, until: Long, adminEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
 )
 
 @Composable

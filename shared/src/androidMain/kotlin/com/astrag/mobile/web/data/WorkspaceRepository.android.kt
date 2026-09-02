@@ -29,7 +29,8 @@ private fun docToWorkspace(doc: DocumentSnapshot): Workspace? {
         creatorEmail = doc.getString("creatorEmail") ?: "",
         createdAt = createdAtMillis,
         maintenanceActive = doc.getBoolean("maintenanceActive") ?: false,
-        maintenanceMessage = doc.getString("maintenanceMessage") ?: ""
+        maintenanceMessage = doc.getString("maintenanceMessage") ?: "",
+        maintenanceUntil = doc.getLong("maintenanceUntil") ?: 0L
     )
 }
 
@@ -125,13 +126,14 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
-            setWorkspaceMaintenance = { workspaceId, active, message, adminEmail, onDone ->
+            setWorkspaceMaintenance = { workspaceId, active, message, until, adminEmail, onDone ->
                 val wsRef = db.collection(WORKSPACES).document(workspaceId)
                 // merge: yalnız bakım alanlarını yazar, şantiyenin geri kalanını (id/name/...) korur.
                 wsRef.set(
                     mapOf(
                         "maintenanceActive" to active,
-                        "maintenanceMessage" to message
+                        "maintenanceMessage" to message,
+                        "maintenanceUntil" to until
                     ),
                     com.google.firebase.firestore.SetOptions.merge()
                 ).addOnSuccessListener {

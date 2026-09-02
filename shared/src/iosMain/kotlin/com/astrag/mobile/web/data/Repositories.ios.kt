@@ -367,9 +367,9 @@ actual fun rememberUsersRepository(): UsersRepository = remember {
             onEntries(emptyList())
         },
         observeMaintenanceMode = { onUpdate ->
-            onUpdate(false, "", "")
+            onUpdate(false, "", "", 0L)
         },
-        setMaintenanceMode = { aktif, mesaj, adminEmail, onDone ->
+        setMaintenanceMode = { aktif, mesaj, bitisZamani, adminEmail, onDone ->
             onDone(true, null)
         },
         observeAnnouncements = { onUpdate ->
@@ -427,12 +427,13 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository = remember {
             }
             onDone(true, null)
         },
-        setWorkspaceMaintenance = { workspaceId, active, message, _, onDone ->
+        setWorkspaceMaintenance = { workspaceId, active, message, until, _, onDone ->
             val index = IosDatabase.workspaces.indexOfFirst { it.id == workspaceId }
             if (index != -1) {
                 IosDatabase.workspaces[index] = IosDatabase.workspaces[index].copy(
                     maintenanceActive = active,
-                    maintenanceMessage = message
+                    maintenanceMessage = message,
+                    maintenanceUntil = until
                 )
             }
             onDone(true, null)
