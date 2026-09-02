@@ -496,7 +496,6 @@ fun App() {
                 MaintenanceBlockScreen(
                     message = maintenanceMessage,
                     untilMillis = maintenanceUntilMillis,
-                    nowTick = maintenanceNowTick,
                     lang = currentLanguage,
                     onLogout = { currentUser = null }
                 )
@@ -504,7 +503,6 @@ fun App() {
                 MaintenanceBlockScreen(
                     message = activeWsMaintenance.maintenanceMessage,
                     untilMillis = activeWsMaintenance.maintenanceUntil,
-                    nowTick = maintenanceNowTick,
                     lang = currentLanguage,
                     onLogout = { currentUser = null }
                 )
@@ -1304,7 +1302,6 @@ fun MaintenanceBlockScreen(
     message: String,
     onLogout: () -> Unit,
     untilMillis: Long = 0L,
-    nowTick: Long = 0L,
     lang: String = "tr"
 ) {
     Column(
@@ -1338,19 +1335,13 @@ fun MaintenanceBlockScreen(
         )
         if (untilMillis > 0L) {
             Spacer(Modifier.height(8.dp))
-            val remainingMs = (untilMillis - nowTick).coerceAtLeast(0L)
-            val totalMinutes = remainingMs / 60_000L
-            val hoursLeft = totalMinutes / 60
-            val minutesLeft = totalMinutes % 60
-            val remainingText = if (lang == "en") {
-                if (hoursLeft > 0) "$hoursLeft h $minutesLeft min left" else "$minutesLeft min left"
-            } else {
-                if (hoursLeft > 0) "$hoursLeft sa $minutesLeft dk kaldı" else "$minutesLeft dk kaldı"
-            }
             Text(
-                text = "${formatTimestamp(untilMillis)} " + (if (lang == "en") "— $remainingText" else "tarihinde otomatik olarak sona erecek ($remainingText)"),
+                text = if (lang == "en")
+                    "Ends automatically at ${formatTimestamp(untilMillis)}"
+                else
+                    "${formatTimestamp(untilMillis)} tarihinde otomatik olarak sona erecek",
                 color = Color(0xFFFFC107),
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 16.dp)
