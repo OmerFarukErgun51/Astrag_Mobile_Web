@@ -41,7 +41,13 @@ service firebase.storage {
     }
 
     match /Santiyeler/{workspaceId}/{allPaths=**} {
-      allow read, write: if isBoss() || isApprovedMember(workspaceId);
+      allow read: if isBoss() || isApprovedMember(workspaceId);
+      // Yükleme (create) ve güncelleme: Maksimum 10MB boyut sınırı ve yalnız resim/PDF türleri
+      allow create, update: if (isBoss() || isApprovedMember(workspaceId))
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf');
+      // Silme: Onaylı şantiye üyesi veya Müdür
+      allow delete: if isBoss() || isApprovedMember(workspaceId);
     }
   }
 }

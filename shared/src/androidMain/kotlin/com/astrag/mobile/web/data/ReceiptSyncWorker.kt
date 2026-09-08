@@ -9,10 +9,17 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageMetadata
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.tasks.await
 import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
+
+// Fiş/görev fotoğrafları JPEG olarak sıkıştırılıp yüklenir. Storage kuralı contentType'ın resim
+// olmasını şart koştuğundan (image/ ön eki) yüklemede bu metadata verilmeli; aksi halde Firebase
+// application/octet-stream atar ve yükleme reddedilir.
+internal fun jpegMetadata(): StorageMetadata =
+    StorageMetadata.Builder().setContentType("image/jpeg").build()
 
 class ReceiptSyncWorker(
     appContext: Context,
@@ -54,7 +61,9 @@ class ReceiptSyncWorker(
                 
                 // 2. Yeni expectedStoragePath konumuna yükle
                 val storageRef = FirebaseStorage.getInstance().reference.child(expectedStoragePath)
-                storageRef.putBytes(imageBytes).await()
+                // Storage kuralları contentType'ın image/* olmasını şart koşar; metadata verilmezse
+                // Firebase varsayılan olarak application/octet-stream atar ve yükleme reddedilir.
+                storageRef.putBytes(imageBytes, jpegMetadata()).await()
                 val downloadUrl = storageRef.downloadUrl.await().toString()
                 
                 // 3. Firestore'daki yeni dokümanın photoPath alanını yeni URL ile güncelle
@@ -91,7 +100,7 @@ class ReceiptSyncWorker(
             
             // 2. Firebase Storage'a yükle
             val storageRef = FirebaseStorage.getInstance().reference.child(expectedStoragePath)
-            storageRef.putBytes(compressedBytes).await()
+            storageRef.putBytes(compressedBytes, jpegMetadata()).await()
             
             // 3. İndirme URL'sini al
             val downloadUrl = storageRef.downloadUrl.await().toString()
