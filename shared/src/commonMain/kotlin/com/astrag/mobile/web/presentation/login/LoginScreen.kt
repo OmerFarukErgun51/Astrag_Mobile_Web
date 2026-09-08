@@ -390,8 +390,8 @@ private fun RegisterForm(
                 val mail = email.trim()
                 when {
                     firstName.isBlank() || lastName.isBlank() -> errorMessage = "İsim ve soyisim zorunludur."
-                    !(mail.endsWith("@gmail.com") || mail.endsWith("@astrag.com.tr")) ->
-                        errorMessage = "Geçerli bir Google hesabı gerekli (@gmail.com veya @astrag.com.tr)."
+                    !mail.contains("@") || !mail.contains(".") || mail.contains(" ") || mail.length < 5 ->
+                        errorMessage = "Geçerli bir e-posta adresi girin."
                     phone.isBlank() -> errorMessage = "Telefon numarası zorunludur."
                     phone.length != 11 || !phone.startsWith("0") ->
                         errorMessage = "Geçerli bir telefon numarası girin (0 ile başlayan 11 haneli)."

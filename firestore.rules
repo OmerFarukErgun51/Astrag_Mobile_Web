@@ -101,13 +101,12 @@ service cloud.firestore {
       // Giriş / kurucu tespiti için okuma girişe açık (uygulama tüm listeyi dinler).
       allow read: if signedIn();
 
-      // Oluşturma: yalnız KENDİ dokümanını; rol BOŞ ("") veya kurucu "boss".
-      // (Kayıt her zaman role="" yazar; ilk kurucu bulut-kontrolüyle "boss" olur.)
-      // isAdmin YALNIZ false olarak oluşturulabilir — kimse kendi hesabını admin olarak
-      // yaratamaz (ilk admin bootstrap'i her zaman Firebase Console'dan elle yapılır).
+      // Oluşturma: yalnız KENDİ dokümanını; rol BOŞ ("") olmalıdır.
+      // (Kayıt her zaman role="" yazar; kimse kendi hesabını "boss" veya admin olarak yaratamaz.)
+      // İlk admin ve müdür bootstrap'i Firebase Console'dan elle yapılır veya admin panelden atanır.
       allow create: if signedIn()
         && email == myEmail()
-        && request.resource.data.get('role', '') in ['', 'boss']
+        && request.resource.data.get('role', '') == ''
         && request.resource.data.get('isAdmin', false) == false;
 
       // Güncelleme:
@@ -168,7 +167,7 @@ service cloud.firestore {
     // (Kullanicilar/{email}'in kendi "allow read: if signedIn()" kuralıyla aynı seviye).
     match /SilinenCalisanlar/{email} {
       allow read: if signedIn();
-      allow write: if signedIn();
+      allow write: if signedIn() && (canManageWorkersRole(myRole()) || amAdmin());
     }
 
     // ---- Şantiye dokümanı: /Santiyeler/{ws} ----
@@ -220,17 +219,107 @@ service cloud.firestore {
               && rank(request.resource.data.get('role', '')) < rank(myRole()))
         );
 
-        allow delete: if signedIn() && (memberEmail == myEmail() || memberOf(wsId));
+        // Silme: Kendi üyeliğinden ayrılma VEYA üst rütbeli bir yetkilinin/adminin çıkarması.
+        // Sıradan üyeler başkalarını veya üstlerini şantiyeden silemez.
+        allow delete: if signedIn() && (
+          memberEmail == myEmail()
+          || amAdmin()
+          || (memberOf(wsId) && canManageWorkersRole(myRole()) && rank(myRole()) > rank(resource.data.get('role', '')))
+        );
       }
 
-      // ---- Diğer şantiye verisi: yalnız o şantiyenin ONAYLI üyeleri (+ Müdür) ----
-      match /Izinler/{document=**}          { allow read, write: if signedIn() && memberOf(wsId); }
-      match /Fisler/{document=**}           { allow read, write: if signedIn() && memberOf(wsId); }
+      // ---- İzinler: yalnız o şantiyenin ONAYLI üyeleri ----
+      match /Izinler/{leaveId} {
+        allow read: if signedIn() && memberOf(wsId);
+
+        // Oluşturma: çalışan kendi adına 'pending' izin talebi açabilir veya yetkili açabilir
+        allow create: if signedIn() && memberOf(wsId) && (
+          (request.resource.data.get('workerEmail', '').lower() == myEmail()
+            && request.resource.data.get('status', 'pending') == 'pending')
+          || canManageWorkersRole(myRole())
+          || amAdmin()
+        );
+
+        // Güncelleme:
+        // 1. Yetkili veya admin onay/ret verebilir (ancak müdür hariç kimse kendi talebini onaylayamaz)
+        // 2. Talep sahibi kendi bekleyen izninin detaylarını düzenleyebilir (status 'pending' kalmalı)
+        allow update: if signedIn() && memberOf(wsId) && (
+          (canManageWorkersRole(myRole()) && (resource.data.get('workerEmail', '').lower() != myEmail() || myRole() == 'boss'))
+          || amAdmin()
+          || (resource.data.get('workerEmail', '').lower() == myEmail()
+              && resource.data.get('status', '') == 'pending'
+              && request.resource.data.get('status', '') == 'pending'
+              && request.resource.data.get('decidedBy', '') == '')
+        );
+
+        // Silme: Talep sahibi henüz onaylanmamış iznini silebilir; yetkililer veya admin silebilir
+        allow delete: if signedIn() && memberOf(wsId) && (
+          (resource.data.get('workerEmail', '').lower() == myEmail() && resource.data.get('status', '') == 'pending')
+          || canManageWorkersRole(myRole())
+          || amAdmin()
+        );
+      }
+
+      // ---- Fişler: /Santiyeler/{ws}/Fisler/{kategori}/{Ay_Yıl}/{id} ----
+      match /Fisler/{category}/{monthFolder}/{receiptId} {
+        allow read: if signedIn() && memberOf(wsId);
+
+        // Fiş oluşturma: üye kendi adına ('paid' false olarak) ekler; müdür/yönetici/admin geçmiş fiş de ekleyebilir
+        allow create: if signedIn() && memberOf(wsId) && (
+          (request.resource.data.get('uploaderEmail', '').lower() == myEmail()
+            && request.resource.data.get('paid', false) == false)
+          || myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+        );
+
+        // Güncelleme:
+        // 1. Ödeme durumu ('paid' = true): yalnız boss, manager veya admin
+        // 2. Fişi yükleyen kişi henüz ödenmemiş kendi fişini düzenleyebilir (paid değişmeden)
+        // 3. Boss, manager veya admin her alanı güncelleyebilir
+        allow update: if signedIn() && memberOf(wsId) && (
+          myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+          || (resource.data.get('uploaderEmail', '').lower() == myEmail()
+              && resource.data.get('paid', false) == false
+              && request.resource.data.get('paid', false) == false
+              && request.resource.data.get('uploaderEmail', '').lower() == myEmail())
+        );
+
+        // Silme: Yükleyen kişi henüz ödenmemiş kendi fişini silebilir; boss, manager veya admin silebilir
+        allow delete: if signedIn() && memberOf(wsId) && (
+          (resource.data.get('uploaderEmail', '').lower() == myEmail() && resource.data.get('paid', false) == false)
+          || myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+        );
+      }
+
       // Ödenmemiş fişlerin ay-bağımsız aynası (Yönetim Paneli'nin "Onay Bekleyen" sayacı için).
-      match /BekleyenFisler/{document=**}   { allow read, write: if signedIn() && memberOf(wsId); }
-      // Fiş kimliği için atomik artan sayaç (transaction ile okunup yazılır — çakışmasız FIS-00001 vb.).
+      match /BekleyenFisler/{receiptId} {
+        allow read: if signedIn() && memberOf(wsId);
+        allow create: if signedIn() && memberOf(wsId) && (
+          (request.resource.data.get('uploaderEmail', '').lower() == myEmail()
+            && request.resource.data.get('paid', false) == false)
+          || myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+        );
+        allow update: if signedIn() && memberOf(wsId) && (
+          myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+          || (resource.data.get('uploaderEmail', '').lower() == myEmail()
+              && resource.data.get('paid', false) == false
+              && request.resource.data.get('paid', false) == false)
+        );
+        allow delete: if signedIn() && memberOf(wsId) && (
+          (resource.data.get('uploaderEmail', '').lower() == myEmail() && resource.data.get('paid', false) == false)
+          || myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+        );
+      }
+
+      // Fiş kimliği ve izin kimliği için atomik artan sayaç (transaction ile okunup yazılır).
       match /Sayaclar/{document=**}         { allow read, write: if signedIn() && memberOf(wsId); }
-      match /CanliAkis/{document=**}        { allow read, write: if signedIn() && memberOf(wsId); }
+
+      // Canlı Akış olayları: üyeler olay ekler; yalnız yönetici/admin silebilir/temizleyebilir
+      match /CanliAkis/{eventId} {
+        allow read: if signedIn() && memberOf(wsId);
+        allow create: if signedIn() && memberOf(wsId);
+        allow update, delete: if signedIn() && memberOf(wsId)
+          && (myRole() == 'boss' || myRole() == 'manager' || amAdmin());
+      }
       // ---- GorevKategorileri = PROJE belgeleri (gerçek iç içe klasör yapısı) ----
       // Onaylı üye herkes OKUYUP gezinebilir; oluşturma/silme/rename yalnız Yönetici/
       // Mühendis/Müdür — uygulamanın kendi "Proje Ekle" ve proje ⋮ menüsüyle aynı yetki
