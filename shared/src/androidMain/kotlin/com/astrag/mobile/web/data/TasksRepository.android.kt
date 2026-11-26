@@ -12,6 +12,7 @@ import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.storage.FirebaseStorage
 import java.io.File
@@ -166,6 +167,7 @@ private fun taskToMap(task: Task, createdAtVal: Long): Map<String, Any?> {
         "creatorName"      to task.creatorName,
         "creatorRole"      to task.creatorRole,
         "createdAt"        to createdAtVal,
+        "updatedBy"        to FirebaseAuth.getInstance().currentUser?.email?.lowercase().orEmpty(),
         "resolvedByName"   to task.resolvedByName,
         "resolvedByEmail"  to task.resolvedByEmail,
         "resolvedAt"       to task.resolvedAt,

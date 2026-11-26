@@ -1,0 +1,51 @@
+# Android telefon bildirimleri
+
+Firebase Cloud Messaging cihazda; Cloud Functions ikinci nesil tetikleyiciler sunucuda çalışır. Gönderim için uygulama arayüzünün açık olması gerekmez. Fiş koleksiyonları veya ödeme işlemleri için hiçbir push tetikleyicisi yoktur. SMS eklenmez. iOS'ta APNs/FCM entegrasyonu bu değişikliğin kapsamına girmez; iOS cihaz kaydı no-op kalır.
+
+## Olaylar
+
+| Olay | Alıcı |
+| --- | --- |
+| Yeni / yeniden onaya dönen kişisel izin | Şantiyedeki onay verebilecek üst rütbeler |
+| İzin onayı / reddi / karar değişikliği | Talep sahibi; işçi kaydında kaydı başlatan görevli; yetkili üst rütbeler |
+| Yeni görev / yeni atanan kişi | Yeni aktif atananlar |
+| Acil önceliğe geçiş | Görev tarafları ve şantiyenin mühendis/yönetim kadrosu |
+| Görevde sorun | Görev tarafları ve şantiyenin mühendis/yönetim kadrosu |
+| Görev durumu / tamamlanma | Görev tarafları ve mühendis/yönetim kadrosu |
+| Görev konuşmasında yeni mesaj | Görevin oluşturucusu ve aktif atananlar |
+| Fiş ekleme / güncelleme / ödeme | Telefon bildirimi gönderilmez |
+
+İşlemi yapan kişi kendi bildiriminin alıcısı olmaz. Aktiflik ve onaylı şantiye üyeliği planlama ve gönderim sırasında kontrol edilir. İşçi için giriş hesabı/token oluşturulmaz. İzin gerekçesi, işçi sağlık bilgisi veya görev mesajının içeriği kilit ekranı yüküne eklenmez; telefon yalnız genel bir güncelleme metni görür. Admin genel duyuruları bu üç tetikleyicinin kapsamına girmez; acil olay burada acil görev veya görev sorunu anlamındadır.
+
+## Cihaz kaydı ve çıkış
+
+`PushCihazlari/{installationId}` tek uygulama kurulumunun aktif hesabını tutar: email, Firebase uid, token, enabled, platform, updatedAt. Token `Kullanicilar` genel profiline yazılmaz. Cihaz kaydı yalnız ilgili oturum tarafından okunabilir; diğer kişiler cihaz listesini alamaz. Hesap değişiminde aynı kurulum yeni hesaba bağlanır; çıkışta kayıt kaldırılır. İnternet yokken kaldırılamasa dahi yerelde aktif hesap boşaltılır ve gelen bildirim bastırılır. Alıcı servis ayrıca mevcut Firebase Auth hesabıyla eşleşme arar.
+
+Android 13+ bildirim izni sorulur. İzin durumu değişince veya uygulama ön plana gelince cihaz kaydı yenilenir. İzinler, Görevler ve Acil Görev/Sorunlar ayrı Android kanallarıdır; kullanıcı telefon ayarlarından ses/titreşimi yönetebilir. Uygulama Rahatsız Etmeyin modunu aşmaz ve tam ekran alarm açmaz.
+
+## Teslimat
+
+Sunucu `data-only`, Android high priority ve 24 saat TTL gönderir. Ekran kapalı/kilitli, başka uygulama açık veya uygulama son kullanılanlardan kapatılmış olsa da Play Hizmetleri mesajı alabilir. Kullanıcı uygulamayı Android ayarlarından **Zorla durdurursa**, tekrar açana kadar teslimat engellenebilir. Telefon tamamen kapalı veya internetsizse anlık teslim mümkün değildir; 24 saat içinde yeniden bağlandığında bekleyen mesajlar ulaşabilir. Android pil kısıtlamaları, kapatılmış bildirim izni, Google Play Hizmetleri veya ağ durumu teslimatı etkiler; tam zaman garantisi yoktur.
+
+Cloud Functions olayları en az bir kez çalışabilir. Olay/kişi/kurulum anahtarlı `PushDeliveryLog` tekrarları durdurur; geçici hatalar yeniden denenir. Telefonda aynı olay ikinci kez gösterilmez; aynı pending intent başka bir bildirimin hedefiyle karışmaz. Geçersiz cihaz token'ları devre dışı bırakılır. Teslimat günlüğü 7 gün sonra Firestore TTL ile temizlenir. Teslimat bildirimi göndermek gerçek kişinin gördüğü/okuduğu anlamına gelmez.
+
+Bildirime dokununca doğru hesap ve şantiye üyeliği yeniden kontrol edilir; gerekirse şantiye değişir. Görev bildirimi Görevler ekranındaki ilgili karta, izin bildirimi İzinler ekranına gider. Uygulama oturumu açık değilse gerçek giriş tamamlanana kadar yönlendirme bekler. Yetki kaybolduysa o şantiyeye geçilmez.
+
+## Dağıtım ve doğrulama
+
+`functions` Node.js 22 kullanır; `europe-west1`, sıfır minimum instance, en fazla 3 instance ve 120 saniye sınırı vardır. FCM gönderimi yanında Functions, Firestore okuma/yazma, Eventarc, derleme ve Artifact Registry kaynakları Blaze kullanımına tabidir; uygulamadaki bildirim kanalları bir harcama sınırı değildir.
+
+```powershell
+cd functions
+npm.cmd ci --ignore-scripts
+npm.cmd run check
+npm.cmd test
+cd ..
+.\gradlew.bat :androidApp:assembleDebug :shared:testAndroidHostTest :androidApp:lintDebug --console=plain --no-configuration-cache
+firebase.cmd emulators:exec --only firestore,storage --project demo-astrag-security --config firebase.test.json "npm.cmd --prefix tests/firebase test"
+firebase.cmd deploy --only "functions:astrag-push,firestore:rules,firestore:indexes" --project astrag-4768a --non-interactive
+```
+
+Üç canlı fonksiyon: `pushLeaveChange`, `pushTaskChange`, `pushTaskMessage`. Gerçek test için güncel APK kurulur, gerçek Google hesabıyla giriş yapılır ve bildirim izni verilir. İkinci yetkili hesap izin/görev olayı oluşturur; alıcı uygulama arka planda ve ekran kilitliyken bildirim gözlenir. Kayıt ve alıcı değiştirilerek çıkış/hesap değişimi ve ekipten çıkarılma da denenmelidir. Yerel rol test menüsü gerçek FCM token üretmez veya gerçek bildirim göndermez. Testler alıcı matrisi, fişlerin sessizliği, tekrar denetimi ve token erişim kurallarını kapsar; fiziksel telefonda teslimatın ayrıca gözlenmesi gerekir.
+
+Resmî referanslar: [Android teslimat davranışı](https://firebase.google.com/docs/cloud-messaging/android/receive-messages), [Mesaj önceliği](https://firebase.google.com/docs/cloud-messaging/android-message-priority), [Firestore tetikleyicileri](https://firebase.google.com/docs/functions/firestore-events).

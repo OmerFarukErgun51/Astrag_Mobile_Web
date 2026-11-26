@@ -1,0 +1,76 @@
+package com.astrag.mobile.web.notifications
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.astrag.mobile.web.MainActivity
+import com.astrag.mobile.web.R
+import com.astrag.mobile.web.data.PushDeviceManager
+import com.astrag.mobile.web.domain.phoneNotificationTarget
+import com.google.firebase.auth.FirebaseAuth
+
+object AstragNotificationHelper {
+    private const val LEAVE_CHANNEL = "astrag_leaves"
+    private const val TASK_CHANNEL = "astrag_tasks"
+    private const val URGENT_CHANNEL = "astrag_urgent_tasks"
+
+    fun createNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            listOf(
+                Triple(LEAVE_CHANNEL, "İzin Bildirimleri", "İzin talepleri ve kararları"),
+                Triple(TASK_CHANNEL, "Görev Bildirimleri", "Görev atamaları, durumlar ve görev mesajları"),
+                Triple(URGENT_CHANNEL, "Acil Görev ve Sorunlar", "Acil görevler ve bildirilen görev sorunları")
+            ).forEach { (id, name, descriptionText) ->
+                manager.createNotificationChannel(NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = descriptionText
+                    enableVibration(true)
+                    lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
+                })
+            }
+        }
+    }
+
+    fun showNotification(context: Context, data: Map<String, String>) {
+        val target = phoneNotificationTarget(data, PushDeviceManager.activeEmail(context), FirebaseAuth.getInstance().currentUser?.email) ?: return
+        val kind = target.kind
+        val eventId = target.eventId
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val prefs = context.getSharedPreferences("astrag_push_seen", Context.MODE_PRIVATE)
+        synchronized(this) {
+            val seen = prefs.getString("ids", "").orEmpty().split(',').filter { it.isNotBlank() }
+            if (eventId in seen) return
+            createNotificationChannel(context)
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("astragPush", true)
+                data.forEach { (key, value) -> putExtra(key, value) }
+                this.data = android.net.Uri.parse("astrag://push/$eventId")
+            }
+            val pending = PendingIntent.getActivity(context, eventId.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val channel = if (kind in setOf("task_urgent", "task_blocked") || data["urgent"] == "true") URGENT_CHANNEL
+                else if (kind.startsWith("leave_")) LEAVE_CHANNEL else TASK_CHANNEL
+            val builder = NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_stat_astrag)
+                .setContentTitle(data["title"] ?: "AstraG")
+                .setContentText(data["body"] ?: "Yeni bir güncelleme var.")
+                .setAutoCancel(true).setOnlyAlertOnce(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setCategory(if (kind == "task_message") NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_EVENT)
+                .setPriority(NotificationCompat.PRIORITY_HIGH).setContentIntent(pending)
+            try {
+                NotificationManagerCompat.from(context).notify(eventId, eventId.hashCode(), builder.build())
+                prefs.edit().putString("ids", (seen.takeLast(199) + eventId).joinToString(",")).apply()
+            } catch (_: SecurityException) { /* Permission may change between check and notify. */ }
+        }
+    }
+}

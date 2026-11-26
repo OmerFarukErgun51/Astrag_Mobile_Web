@@ -76,7 +76,9 @@ class UsersRepository(
     // bayrakları sağlamlaştırılır (gerekirse primaryAdminSince damgalanır) ve devirle geçersiz kalan
     // eski ana admin(ler)in isPrimaryAdmin + isAdmin bayrakları alınır. İstemci kazanan/kaybedeni
     // canlı kullanıcı listesinden hesaplar; bu çağrı yazımları toplu (batch) uygular. İdempotent.
-    val reconcilePrimaryAdmin: (winnerEmail: String, stampWinnerSince: Boolean, loserEmails: List<String>, actorEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit
+    val reconcilePrimaryAdmin: (winnerEmail: String, stampWinnerSince: Boolean, loserEmails: List<String>, actorEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
+    // Private device registration; empty email unregisters this installation on logout.
+    val syncFcmToken: (email: String) -> Unit
 )
 
 @Composable

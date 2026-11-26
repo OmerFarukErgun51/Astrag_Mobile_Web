@@ -4,7 +4,7 @@
 
 Çalışan bir Firebase Authentication hesabı değildir. `Personeller/{employeeId}` altında, şantiye ve formen değişse de aynı kimliği koruyan ayrı bir personel dosyasıdır. Giriş yapan görevliler `Kullanicilar` altında kalır. Yeni `worker` giriş rolü atanamaz; eski worker hesapları uygulama ekranlarına ve şantiye alt verilerine alınmaz. Eski kullanıcılar, izinler ve fişler otomatik silinmez veya tahmine dayalı biçimde personel kayıtlarına dönüştürülmez.
 
-Personel kaydı, ekip ataması, arşiv ve PDF dosyaları desteklenir. İzin ve fişler sabit işçi kimliğiyle bu dosyaya bağlanır; işçinin giriş hesabı olması gerekmez. Telefon bildirimi, SMS girişi veya sunucuda çalışan bir Functions hizmeti eklenmez.
+Personel kaydı, ekip ataması, arşiv ve PDF dosyaları desteklenir. İzin ve fişler sabit işçi kimliğiyle bu dosyaya bağlanır; işçinin giriş hesabı olması gerekmez. Android izin/görev telefon bildirimleri ayrı [telefon bildirimi modülünde](phone-notifications.md) açıklanır. SMS girişi eklenmez.
 
 ## Yetkiler
 

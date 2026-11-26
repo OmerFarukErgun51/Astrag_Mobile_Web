@@ -94,6 +94,38 @@ fun App() {
     // "Henüz yüklenmedi" ile "gerçekten boş"u ayırır; boş pencere kaynaklı rol/giriş hatalarını önler.
     var usersLoaded by remember { mutableStateOf(false) }
     val usersRepo = rememberUsersRepository()
+    var pushSessionBound by remember { mutableStateOf(false) }
+    val phonePushRoute by com.astrag.mobile.web.domain.PhoneNotificationRouter.route.collectAsState()
+    var pendingPhonePush by remember { mutableStateOf<com.astrag.mobile.web.domain.PhoneNotificationRoute?>(null) }
+    LaunchedEffect(currentUser?.email, currentUser?.role, currentUser?.isActive) {
+        val account = currentUser
+        if (account != null && account.isActive && account.role in setOf("boss", "manager", "engineer", "hr", "foreman")) {
+            usersRepo.syncFcmToken(account.email)
+            pushSessionBound = true
+        } else if (pushSessionBound) {
+            usersRepo.syncFcmToken("")
+            pushSessionBound = false
+        }
+    }
+    LaunchedEffect(phonePushRoute, currentUser?.email, currentUser?.workspaceId, currentUser?.approvedWorkspaceIds) {
+        val target = phonePushRoute ?: return@LaunchedEffect
+        val account = currentUser ?: return@LaunchedEffect
+        if (!target.recipientEmail.equals(account.email, true) || !account.isActive ||
+            (account.role != "boss" && target.workspaceId !in account.approvedWorkspaceIds.split(','))) {
+            com.astrag.mobile.web.domain.PhoneNotificationRouter.consume(target.eventId)
+        } else if (target.workspaceId == account.workspaceId) {
+            pendingPhonePush = target
+            com.astrag.mobile.web.domain.PhoneNotificationRouter.consume(target.eventId)
+        } else {
+            usersRepo.updateUserWorkspace(account.email, target.workspaceId, "approved") { ok, _ ->
+                if (ok && currentUser?.email == account.email) currentUser = currentUser?.copy(workspaceId = target.workspaceId, workspaceStatus = "approved")
+                else {
+                    recordError = "Bildirimin şantiyesine geçilemedi. Şantiye erişiminizi kontrol edin."
+                    com.astrag.mobile.web.domain.PhoneNotificationRouter.consume(target.eventId)
+                }
+            }
+        }
+    }
     val leavesRepo = rememberLeavesRepository()
     val receiptsRepo = rememberReceiptsRepository()
     val workspaceRepo = rememberWorkspaceRepository()
@@ -910,6 +942,8 @@ fun App() {
                 val unreadCount = remember(myNotifications) { myNotifications.count { !it.read } }
 
                 com.astrag.mobile.web.presentation.navigation.MainLayout(
+                    phonePushTarget = pendingPhonePush,
+                    onPhonePushHandled = { pendingPhonePush = null },
                     currentUser = currentUser!!,
                     lang = currentLanguage,
                     workspaces = workspaces,

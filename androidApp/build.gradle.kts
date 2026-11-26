@@ -19,6 +19,7 @@ dependencies {
     // AstragApplication'da Firestore'un kalıcı disk önbelleğini yapılandırmak için
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
+    implementation(libs.firebase.messaging)
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)

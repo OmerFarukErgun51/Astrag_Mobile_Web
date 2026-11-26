@@ -127,7 +127,9 @@ fun MainLayout(
     onRefresh: () -> Unit = {},
     // Aşağı çekip yenilemenin ham sayacı — App.kt'nin refreshTrigger'ı. Kendi Firestore
     // dinleyicilerini yöneten alt ekranlara (ör. TasksScreen) iletilir ki onlar da yenilensin.
-    refreshTrigger: Int = 0
+    refreshTrigger: Int = 0,
+    phonePushTarget: com.astrag.mobile.web.domain.PhoneNotificationRoute? = null,
+    onPhonePushHandled: () -> Unit = {}
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
@@ -142,6 +144,18 @@ fun MainLayout(
     // Yalnız gerçek bir sorun bildirimine (task_blocked) tıklanınca true — diğer görev
     // bildirimlerinde (yeni görev/onay bekliyor/vs.) karta gidilir ama hiçbir diyalog açılmaz.
     var pendingTaskAutoOpenSorun by remember { mutableStateOf(false) }
+    LaunchedEffect(phonePushTarget, currentUser.email, currentUser.workspaceId) {
+        val target = phonePushTarget ?: return@LaunchedEffect
+        if (target.recipientEmail.equals(currentUser.email, true) && target.workspaceId == currentUser.workspaceId) {
+            if (target.category == "task" && currentUser.role !in setOf("boss", "hr")) {
+                activeTab = ScreenTab.TASKS
+                pendingTaskDeepLinkId = target.referenceId
+                pendingTaskAutoOpenSorun = target.kind == "task_blocked"
+            } else if (target.category == "leave" && currentUser.role != "boss") activeTab = ScreenTab.LEAVES
+            else showNotifications = true
+            onPhonePushHandled()
+        }
+    }
 
     val isDrawerOpen = drawerState.isOpen
     LaunchedEffect(isDrawerOpen) {
