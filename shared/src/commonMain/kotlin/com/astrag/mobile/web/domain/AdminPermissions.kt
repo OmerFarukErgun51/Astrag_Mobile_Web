@@ -5,7 +5,7 @@ package com.astrag.mobile.web.domain
  * (düşükten yükseğe). Admin, RolePermissions.assignableRolesFor'un rütbe kısıtına
  * tabi DEĞİLDİR — bu listedeki herhangi bir role herhangi bir kullanıcıyı atayabilir.
  */
-val ALL_ROLES = listOf("worker", "foreman", "engineer", "hr", "manager", "boss")
+val ALL_ROLES = listOf("foreman", "engineer", "hr", "manager", "boss")
 
 /**
  * Bir admin, BAŞKA bir kullanıcının admin yetkisini her zaman açıp kapatabilir.

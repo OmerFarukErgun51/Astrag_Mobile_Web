@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,9 @@ import com.astrag.mobile.web.presentation.dashboard.components.HRPanel
 
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.domain.model.Task
+import com.astrag.mobile.web.domain.model.Employee
+import com.astrag.mobile.web.data.rememberPersonnelRepository
+import com.astrag.mobile.web.domain.canReadPersonnel
 
 @Composable
 fun DashboardScreen(
@@ -59,6 +63,20 @@ fun DashboardScreen(
     onNavigateToTab: (ScreenTab) -> Unit = {},
     onSendHrMessage: (targetEmail: String, message: String) -> Unit = { _, _ -> }
 ) {
+    val personnelRepository = rememberPersonnelRepository()
+    var personnel by remember(user.email) { mutableStateOf(emptyList<Employee>()) }
+    var personnelError by remember(user.email) { mutableStateOf<String?>(null) }
+    var personnelLoaded by remember(user.email) { mutableStateOf(false) }
+    DisposableEffect(user.email, user.role, user.isActive, user.approvedWorkspaceIds) {
+        personnel = emptyList()
+        personnelLoaded = false
+        personnelError = null
+        val stop = personnelRepository.observeEmployees(user, { records ->
+            personnel = records.filter { canReadPersonnel(user, it) }
+            personnelLoaded = true
+        }, { personnelError = it; personnelLoaded = true })
+        onDispose { stop() }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -91,6 +109,20 @@ fun DashboardScreen(
         // 2. Hava Durumu Widget'ı — konum kapalı; "Konum Aç" ile o anki hava durumu
         WeatherWidget(lang = lang)
 
+        if (user.role in setOf("boss", "manager", "hr", "engineer", "foreman")) {
+            AppCard(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (user.role == "foreman") "Ekibimdeki Personel" else "Personel Kayıtları", fontWeight = FontWeight.Bold)
+                    when {
+                        personnelError != null -> Text("Personel sayısı alınamadı.", color = MaterialTheme.colorScheme.error)
+                        !personnelLoaded -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else -> Text("${personnel.count { !it.archived }} aktif · ${personnel.count { it.archived }} arşivde")
+                    }
+                    TextButton(onClick = { onNavigateToTab(ScreenTab.PERSONNEL) }) { Text(if (user.role == "foreman") "Ekibimi gör" else "Personel dosyalarını aç") }
+                }
+            }
+        }
+
         // 3. Modüler Rol Yönlendirmesi
         when (user.role) {
             // Müdür: şantiye bazlı GİDER PANOSU (grafikler).
@@ -108,6 +140,7 @@ fun DashboardScreen(
                 registeredUsers = registeredUsers,
                 currentUser = user,
                 allWorkspaces = allWorkspaces,
+                personnel = personnel,
                 onNavigateToTab = onNavigateToTab,
                 onSendHrMessage = onSendHrMessage
             )

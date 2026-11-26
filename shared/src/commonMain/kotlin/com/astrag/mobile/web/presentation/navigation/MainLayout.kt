@@ -29,6 +29,7 @@ import com.astrag.mobile.web.presentation.leaves.LeavesScreen
 import com.astrag.mobile.web.presentation.receipts.ReceiptsScreen
 import com.astrag.mobile.web.presentation.workspace.WorkspacesScreen
 import com.astrag.mobile.web.presentation.workers.WorkersScreen
+import com.astrag.mobile.web.presentation.workers.PersonnelScreen
 import com.astrag.mobile.web.presentation.tasks.TasksScreen
 import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.notifications.NotificationsPanel
@@ -42,6 +43,7 @@ import kotlinx.coroutines.launch
 /** Sekme etiketi — rol bazlı istisna: Yönetici/Mühendis'te "Görevler" yerine "Projeler" görünür
  *  (Görevlendirmeler ekranına artık proje katmanı eklendiği için); İşçi/Formen'de değişmez. */
 private fun tabDisplayTitle(tab: ScreenTab, role: String): String = when (tab) {
+    ScreenTab.PERSONNEL -> if (role == "foreman") "Ekibim" else tab.title
     ScreenTab.TASKS -> if (role == "manager" || role == "engineer") "Projeler" else tab.title
     else -> tab.title
 }
@@ -161,7 +163,8 @@ fun MainLayout(
                 ScreenTab.WORKSPACES -> canManageWorkers(r)
                 // Çalışanlar: Müdür (TÜM şantiyeler, yöneticiler dahil) + Yönetici/İK/Mühendis
                 // (kayıtlı şantiyeleri) + Formen (kendi şantiyesi). İşçi görmez.
-                ScreenTab.WORKERS -> r == "boss" || r == "manager" || r == "hr" || r == "engineer" || r == "foreman"
+                ScreenTab.PERSONNEL -> r in setOf("boss", "manager", "hr", "engineer", "foreman")
+                ScreenTab.WORKERS -> canManageWorkers(r)
                 // Müdür menüsü sade: yalnız Ana Menü + Şantiyeler + Ayarlar. Fiş/İzin/Görev sekmesi yok.
                 ScreenTab.LEAVES -> r != "boss"
                 ScreenTab.RECEIPTS -> r != "boss"
@@ -364,7 +367,8 @@ fun MainLayout(
                                 ScreenTab.LEAVES -> Localization.t("İzinler", lang)
                                 ScreenTab.RECEIPTS -> Localization.t("Fişler", lang)
                                 ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", lang)
-                                ScreenTab.WORKERS -> Localization.t("Çalışanlar", lang)
+                                ScreenTab.PERSONNEL -> if (currentUser.role == "foreman") "Ekibim" else "Personel"
+                                ScreenTab.WORKERS -> Localization.t("Yetkililer", lang)
                                 ScreenTab.TASKS -> Localization.t(tabDisplayTitle(ScreenTab.TASKS, currentUser.role), lang)
                                 ScreenTab.SETTINGS -> Localization.t("Ayarlar", lang)
                                 ScreenTab.ADMIN -> Localization.t("Admin", lang)
@@ -564,6 +568,12 @@ fun MainLayout(
                                         onCreateWorkspace = onCreateWorkspace,
                                         onDeleteWorkspace = onDeleteWorkspace,
                                         onUpdateWorkspace = onUpdateWorkspace
+                                    )
+                                    ScreenTab.PERSONNEL -> PersonnelScreen(
+                                        user = currentUser,
+                                        workspaces = workspaces,
+                                        users = registeredUsers,
+                                        refreshKey = refreshTrigger
                                     )
                                     ScreenTab.WORKERS -> WorkersScreen(
                                         user = currentUser,

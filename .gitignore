@@ -17,6 +17,9 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
 .superpowers/
 
 # Antigravity yol-gösterici dokümanlar — GitHub'a gitmesin (README hariç)

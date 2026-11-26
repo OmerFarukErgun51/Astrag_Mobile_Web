@@ -14,8 +14,8 @@ class AdminPermissionsTest {
     private val primary = "primary@astrag.com"
 
     @Test
-    fun allRoles_containsExactlySixRolesInRankOrder() {
-        assertEquals(listOf("worker", "foreman", "engineer", "hr", "manager", "boss"), ALL_ROLES)
+    fun allRoles_containsOnlyStaffRolesInRankOrder() {
+        assertEquals(listOf("foreman", "engineer", "hr", "manager", "boss"), ALL_ROLES)
     }
 
     // canRevokeAdminOf(actor, target, primaryAdmin): yalnız PRIMARY admin başkasının admin

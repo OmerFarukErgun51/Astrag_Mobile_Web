@@ -1,0 +1,60 @@
+# Personel ve PDF kayıtları
+
+## Kapsam
+
+Çalışan bir Firebase Authentication hesabı değildir. `Personeller/{employeeId}` altında, şantiye ve formen değişse de aynı kimliği koruyan ayrı bir personel dosyasıdır. Giriş yapan görevliler `Kullanicilar` altında kalır. Yeni `worker` giriş rolü atanamaz; eski worker hesapları uygulama ekranlarına ve şantiye alt verilerine alınmaz. Eski kullanıcılar, izinler ve fişler otomatik silinmez veya tahmine dayalı biçimde personel kayıtlarına dönüştürülmez.
+
+Bu aşama personel kaydı, ekip ataması, arşiv ve PDF dosyasını kapsar. Personel kimliğinin mevcut izin/fiş ekranlarına bağlanması ayrı aşamadır. Telefon bildirimi, SMS girişi veya sunucuda çalışan bir Functions hizmeti eklenmez.
+
+## Yetkiler
+
+| Rol | Personel bilgisi | Oluşturma / düzenleme / ekip atama | PDF ve geçmiş okuma | PDF ekleme / yeni sürüm / arşiv |
+| --- | --- | --- | --- | --- |
+| İK | Onaylı şantiyeleri | Onaylı şantiyeleri | Onaylı şantiyeleri | Onaylı şantiyeleri |
+| Mühendis | Onaylı şantiyeleri | Onaylı şantiyeleri | Onaylı şantiyeleri | Onaylı şantiyeleri |
+| Formen | Yalnız kendisine atanmış personel, onaylı şantiyeleri | Yok | Yok | Yok |
+| Yönetici | Onaylı şantiyeleri | Yok | Onaylı şantiyeleri | Yok |
+| Müdür | Tümü | Yok | Tümü | Yok |
+| İşçi / atanmadı / oturum kapalı | Yok | Yok | Yok | Yok |
+
+Formene atama yapılırken ilgili kullanıcının halen aktif, formen rolünde ve hedef şantiyede onaylı olması doğrulanır. Şantiyeler arası nakilde işlemi yapan kişinin hem eski hem yeni şantiyede İK/mühendis yetkisi bulunmalıdır. Belgelere yalnızca yeni personel kapsamının yetkilileri erişir; eski şantiye yetkilisinin erişimi devam etmez. Genel sistem adminliği bu personel yetki matrisini tek başına aşmaz.
+
+## Veri ve dosya yolları
+
+```text
+Firestore
+  Personeller/{employeeId}                       temel personel bilgisi, atama, arşiv
+  Personeller/{employeeId}/Belgeler/{versionId}   PDF metadatası; her sürüm ayrı kayıt
+  Personeller/{employeeId}/Gecmis/{eventId}        oluşturan/güncelleyen, tarih, ekip ve şantiye
+
+Storage
+  Personeller/{employeeId}/Belgeler/{versionId}.pdf
+```
+
+Temel kayıt; ad, soyad, meslek, telefon, işe giriş tarihi, şantiye, formen, arşiv durumu ve sunucu zamanlarını içerir. Kimlik/sağlık PDF içeriği genel personel dokümanına konmaz. Dosya yollarında ad, telefon veya kimlik numarası kullanılmaz.
+
+PDF metadatası; başlık, kategori, belge/geçerlilik tarihi, özgün dosya adı, boyut, yükleyen, sunucu zamanı ve Storage yolunu içerir. `groupId` sürümleri bir araya getirir; `previousVersionId` yenilenen sürümü belirtir. Yeni sürüm, eski PDF'nin üzerine yazmaz. Arşivleme dosyayı silmez, dolayısıyla kapladığı alan devam eder. İstemciden PDF nesnesini veya personel kaydını kalıcı silmek engellenir.
+
+## Android akışı
+
+- Menüde `Personel`, formende `Ekibim` görünür. Giriş yapan görevlilerin eski listesi `Yetkililer` olarak ayrılır. Ana menüdeki personel sayısı ve İK şantiye dağılımı yeni personel kayıtlarından gelir; yetkili hesap sayıları ayrı gösterilir.
+- İK/mühendis personel ekler; temel bilgileri ve şantiye/formen atamasını düzenler; personeli arşivleyebilir veya aktifleştirebilir.
+- Detayda `Bilgiler`, `Belgeler`, `Geçmiş` bulunur. Formende yalnız temel bilgiler vardır.
+- Android dosya seçicisinden PDF seçilir. Boyut ve PDF başlığı istemcide kontrol edilir; dosya başına üst sınır 10 MiB'dir. Storage kuralları boyut, MIME türü ve rol/kapsamı ayrıca doğrular. Bu kontroller tam PDF içerik doğrulaması veya virüs taraması değildir.
+- Önce `uploading` metadatası ayrılır, dosya yüklenir, başarılı tamamlamadan sonra `ready` yapılır. Yükleme hatası `failed` olarak görünür; başarı mesajı verilmez. Dosya yüklenip son metadata yazımı başarısız olursa `Tamamla`, Storage metadatasını kontrol ederek kaydı tamamlar.
+- PDF, oturum yetkisiyle tekrar indirilip Android PDF görüntüleyicisinde açılır. Kalıcı token içeren paylaşım URL'si kaydedilmez. Kullanıcının belge açıldıktan sonra dosyayı dış uygulamada paylaşabilmesi ayrıca işletim sistemi/görüntüleyici davranışına bağlıdır.
+- Belge listesi tüm saklanan sürümlerin boyutunu gösterir; bu sayı Firebase hesabının toplam faturası, toplam bucket kullanımı veya bir harcama sınırı değildir.
+- Personel geçmişinde son 100 kayıt işlemi gösterilir. Personel güncellemesi, sunucu zamanı ve son işlem kimliğiyle eşleşen değişmez geçmiş kaydıyla aynı batch/transaction içinde zorunludur. Belge sürümlerinin yükleyeni ve zamanı belge listesinde korunur.
+
+## Doğrulama ve dağıtım
+
+Yerel test projesi `demo-astrag-security` kullanılır. Üyelik testleri yeni worker giriş rolü yerine en düşük giriş rolü olan formen üzerinden yürütülür. Personel/Storage senaryoları ekip ayrımı, şantiye sorguları, belge yetkisi, nakil, arşiv, değişmez sürümler, boyut/tür sınırı ve sunucu zamanlarını kapsar.
+
+```powershell
+.\gradlew.bat :androidApp:assembleDebug :shared:testAndroidHostTest :androidApp:lintDebug --console=plain --no-configuration-cache
+firebase.cmd emulators:exec --only firestore,storage --project demo-astrag-security --config firebase.test.json "npm.cmd --prefix tests/firebase test"
+```
+
+Bu çalışma Firebase'e dağıtım yapmaz. Yeni istemcinin personel yazmaları için güncel Firestore ve Storage kurallarının ayrıca dağıtılması gerekir. Eski worker oturumları yeni kurallarla şantiye verisine erişemez; güncel Android sürümüyle birlikte geçiş planlanmalıdır. Storage'ın Firestore tabanlı yetki sorguları için mevcut servis izinlerinin korunması gerekir.
+
+iOS veri katmanının mevcut demo sınırı korunur: bu yeni modül iOS'ta desteklenmediğini açıkça bildirir, kaydedilmiş gibi davranmaz. Gerçek iOS Firebase/PDF entegrasyonu ve macOS derlemesi bu aşamada yapılmadı. Gerçek cihazda PDF seçimi/görüntüleyici ve canlı Firebase uçtan uca testi yapılmadan üretim doğrulaması tamamlanmış sayılmaz.

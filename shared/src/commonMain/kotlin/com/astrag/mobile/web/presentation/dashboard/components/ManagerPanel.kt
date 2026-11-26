@@ -42,8 +42,7 @@ fun ManagerPanel(
     val allCells = listOf(
         Triple("engineer", Localization.t("Mühendis", lang), Color(0xFF1E88E5)),
         Triple("hr", Localization.t("İK", lang), Color(0xFFBA68C8)),
-        Triple("foreman", Localization.t("Formen", lang), Color(0xFF26A69A)),
-        Triple("worker", Localization.t("İşçi", lang), Color(0xFFFFA726))
+        Triple("foreman", Localization.t("Formen", lang), Color(0xFF26A69A))
     )
     val cells = allCells.filter { panelRoleRank(it.first) < panelRoleRank(viewerRole) }
 
@@ -63,7 +62,7 @@ fun ManagerPanel(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = Localization.t("Aktif Çalışan Personel", lang),
+                    text = Localization.t("Aktif Yetkililer", lang),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
