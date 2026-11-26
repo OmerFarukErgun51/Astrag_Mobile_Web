@@ -66,7 +66,7 @@ PDF metadatası; başlık, kategori, belge/geçerlilik tarihi, özgün dosya ad�
 
 Mevcut yetkili sayısı kartı, `Şantiyelere Göre Çalışanlar` özetiyle değiştirilir. Müdür tüm şantiyeleri, diğer roller onaylı şantiyelerini görür. Sayılan giriş rolleri görüntüleyenden düşük rütbededir: müdür yönetici/İK/mühendis/formen/işçi; yönetici İK/mühendis/formen/işçi; İK mühendis/formen/işçi; mühendis formen/işçi; formen yalnız kendi işçileri. Her şantiyenin toplamı bu yetki kapsamındaki kişilerin toplamıdır.
 
-Giriş yapan aktif görevliler `approvedWorkspaceIds` üzerinden, aktif işçiler ise `Personeller.workspaceIds` üzerinden sayılır. Eski `worker` giriş hesapları ikinci kez işçi sayılmaz. Ortak çalışan her ilgili şantiyede bir kez yer alır; şantiye toplamlarını toplamak benzersiz kişi toplamı vermez. İşçi verisi yüklenirken veya hata oluştuğunda sıfır kişi izlenimi verilmez. İK panelindeki mesaj listesi, ana menünün dikey kaydırmasına uyumlu normal bir sütun kullanır.
+Giriş yapan aktif görevliler `approvedWorkspaceIds` üzerinden, aktif işçiler ise `Personeller.workspaceIds` üzerinden sayılır. Eski `worker` giriş hesapları ikinci kez işçi sayılmaz. Ortak çalışan her ilgili şantiyede bir kez yer alır; şantiye toplamlarını toplamak benzersiz kişi toplamı vermez. İşçi verisi yüklenirken veya hata oluştuğunda sıfır kişi izlenimi verilmez: İşçiler başlığında yükleme/hata durumu yazılır; yönetim paneli bilinen görevli sayılarını göstermeye devam ederken işçi ve toplam sayısını `—` ile belirtir. İK panelindeki mesaj listesi, ana menünün dikey kaydırmasına uyumlu normal bir sütun kullanır.
 
 ## Doğrulama ve dağıtım
 
