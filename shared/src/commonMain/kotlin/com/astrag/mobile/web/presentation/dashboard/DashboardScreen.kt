@@ -38,6 +38,7 @@ import com.astrag.mobile.web.presentation.dashboard.components.WorkerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.ForemanPanel
 import com.astrag.mobile.web.presentation.dashboard.components.EngineerPanel
 import com.astrag.mobile.web.presentation.dashboard.components.HRPanel
+import com.astrag.mobile.web.presentation.dashboard.components.WorkforceSummaryCard
 
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.domain.model.Task
@@ -71,7 +72,7 @@ fun DashboardScreen(
         personnel = emptyList()
         personnelLoaded = false
         personnelError = null
-        val stop = if (user.role == "hr") personnelRepository.observeEmployees(user, { records ->
+        val stop = if (user.role in setOf("boss", "manager", "hr", "engineer", "foreman")) personnelRepository.observeEmployees(user, { records ->
             personnel = records.filter { canReadPersonnel(user, it) }
             personnelLoaded = true
         }, { personnelError = it; personnelLoaded = true }) else ({})
@@ -112,14 +113,17 @@ fun DashboardScreen(
         // 3. Modüler Rol Yönlendirmesi
         when (user.role) {
             // Müdür: şantiye bazlı GİDER PANOSU (grafikler).
-            "boss" -> BossExpenseDashboard(
+            "boss" -> Column {
+                WorkforceSummaryCard(user, allWorkspaces, registeredUsers, personnel, personnelLoaded, personnelError, lang)
+                BossExpenseDashboard(
                 workspaces = allWorkspaces,
                 receiptsByWorkspace = bossReceiptsByWorkspace,
                 year = expenseYear,
                 month = expenseMonth,
                 onMonthChange = onExpenseMonthChange,
                 lang = lang
-            )
+                )
+            }
             // İK Paneli: Giriş yapan İK ise kendi paneline yönlendirilir
             "hr" -> HRPanel(
                 lang = lang,
@@ -141,9 +145,13 @@ fun DashboardScreen(
                 tasks = tasks,
                 currentUser = user,
                 allWorkspaces = allWorkspaces,
+                personnel = personnel, personnelLoaded = personnelLoaded, personnelError = personnelError,
                 onLogActivity = onLogActivity
             )
-            "foreman" -> ForemanPanel(user = user, lang = lang)
+            "foreman" -> Column {
+                WorkforceSummaryCard(user, allWorkspaces, registeredUsers, personnel, personnelLoaded, personnelError, lang)
+                ForemanPanel(user = user, lang = lang)
+            }
             else -> WorkerPanel(user = user, lang = lang)
         }
 

@@ -44,8 +44,9 @@ fun HRPanel(
 
     // Mesaj gönderilebilecek kişiler: yönetici dahil, patron/İK hariç (İK kendine mesaj atmaz,
     // patrona bu panelden ulaşılmaz).
-    val messageableUsers = remember(registeredUsers) {
-        registeredUsers.filter { it.workspaceStatus == "approved" && it.role in setOf("manager", "engineer", "foreman") }
+    val messageableUsers = remember(registeredUsers, currentUser?.approvedWorkspaceIds) {
+        val sites = currentUser?.approvedWorkspaceIds.orEmpty().split(',').toSet()
+        registeredUsers.filter { it.isActive && it.approvedWorkspaceIds.split(',').any { id -> id.isNotBlank() && id in sites } && it.role in setOf("manager", "engineer", "foreman") }
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -70,82 +71,7 @@ fun HRPanel(
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
-        // 1. Şantiye başına işçi dağılımı; ortak işçiler her ilgili şantiyede sayılır.
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = Localization.t("Şantiye Başına Çalışan Dağılımı", lang),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-
-                val workspaceDistribution = remember(personnel, allWorkspaces, currentUser?.approvedWorkspaceIds) {
-                    allWorkspaces.filter { it.id in currentUser?.approvedWorkspaceIds.orEmpty().split(',') }.map { ws ->
-                        val count = personnel.count { !it.archived && ws.id in it.assignedWorkspaceIds }
-                        ws.name to count
-                    }.sortedByDescending { it.second }
-                }
-                val maxCount = (workspaceDistribution.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
-
-                if (personnelError != null) {
-                    Text("İşçi sayıları alınamadı. İşçiler menüsünden erişiminizi kontrol edin.", color = MaterialTheme.colorScheme.error)
-                } else if (!personnelLoaded) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                } else if (workspaceDistribution.isEmpty()) {
-                    Text(
-                        text = Localization.t("Henüz şantiye bulunmuyor.", lang),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        workspaceDistribution.forEach { (wsName, count) ->
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = wsName,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "$count",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(count.toFloat() / maxCount)
-                                            .fillMaxHeight()
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        currentUser?.let { WorkforceSummaryCard(it, allWorkspaces, registeredUsers, personnel, personnelLoaded, personnelError, lang) }
 
         // 4. Personel Mesajlaşma Listesi
         Card(
@@ -174,11 +100,11 @@ fun HRPanel(
                         )
                     }
                 } else {
-                    LazyColumn(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(messageableUsers) { worker ->
+                        messageableUsers.forEach { worker ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

@@ -519,7 +519,7 @@ fun MainLayout(
                                         user = currentUser,
                                         lang = lang,
                                         activityEvents = activityEvents,
-                                        registeredUsers = registeredUsersFiltered,
+                                        registeredUsers = registeredUsers,
                                         receipts = pendingReceiptsAllTime,
                                         tasks = tasks,
                                         allWorkspaces = workspaces,

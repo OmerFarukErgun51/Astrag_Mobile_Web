@@ -18,6 +18,7 @@ import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.domain.model.Task
 import com.astrag.mobile.web.domain.model.Workspace
+import com.astrag.mobile.web.domain.model.Employee
 import com.astrag.mobile.web.data.rememberTasksRepository
 
 @Composable
@@ -29,22 +30,13 @@ fun ManagerPanel(
     tasks: List<Task> = emptyList(),
     currentUser: User? = null,
     allWorkspaces: List<Workspace> = emptyList(),
+    personnel: List<Employee> = emptyList(),
+    personnelLoaded: Boolean = false,
+    personnelError: String? = null,
     onLogActivity: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
-    // Aktif (onaylı) personel sayısı — yalnız bakan kişinin RÜTBESİNE göre görebildiği roller.
-    fun countOf(role: String) = registeredUsers.count { it.workspaceStatus == "approved" && it.role == role }
     // Onay bekleyen = ÖDENMEMİŞ fiş sayısı (seçili ayın yüklü fişlerinden).
     val pendingReceiptsCount = receipts.count { !it.paid }
-    val receiptsLabel = Localization.t("Onay Bekleyen Gider Fişi", lang)
-    val receiptsUnit = Localization.t("Fiş", lang)
-
-    // Görülebilen rol kategorileri (kendinden DÜŞÜK rütbe): Mühendis · İK · Formen · İşçi sırası.
-    val allCells = listOf(
-        Triple("engineer", Localization.t("Mühendis", lang), Color(0xFF1E88E5)),
-        Triple("hr", Localization.t("İK", lang), Color(0xFFBA68C8)),
-        Triple("foreman", Localization.t("Formen", lang), Color(0xFF26A69A))
-    )
-    val cells = allCells.filter { panelRoleRank(it.first) < panelRoleRank(viewerRole) }
 
     Column {
         Text(
@@ -55,38 +47,7 @@ fun ManagerPanel(
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = Localization.t("Aktif Yetkililer", lang),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-                // Rol bazlı sayılar — küçük başlık altında sayı, hepsi tek satırda (rütbeye göre süzülü).
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    cells.forEach { (role, label, color) ->
-                        RoleCountCell(label, countOf(role), color, Modifier.weight(1f))
-                    }
-                }
-                // Onay bekleyen fiş bilgisi Yönetim Paneli'nde İK'ya gösterilmez.
-                if (viewerRole != "hr") {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "$receiptsLabel: $pendingReceiptsCount $receiptsUnit",
-                        fontSize = 13.sp,
-                        color = Color(0xFFFFA726)
-                    )
-                }
-            }
-        }
+        currentUser?.let { WorkforceSummaryCard(it, allWorkspaces, registeredUsers, personnel, personnelLoaded, personnelError, lang, pendingReceiptsCount) }
 
         // İK'nın görev/proje ile işi yok — bu bölüm yalnız yönetici/mühendise gösterilir.
         if (currentUser != null && viewerRole != "hr") {
@@ -106,7 +67,7 @@ fun ManagerPanel(
                 workspaceId = workspaceId,
                 workspaceName = workspaceName,
                 canAssign = viewerRole == "manager" || viewerRole == "engineer",
-                workspaceUsers = registeredUsers,
+                workspaceUsers = registeredUsers.filter { workspaceId in it.approvedWorkspaceIds.split(',') },
                 onLogActivity = onLogActivity
             )
         }

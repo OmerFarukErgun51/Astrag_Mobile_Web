@@ -62,6 +62,12 @@ PDF metadatası; başlık, kategori, belge/geçerlilik tarihi, özgün dosya ad�
 - Ödenmemiş işçi fişini kendi yükleyeni, işçi üzerinde kayıt yetkisi sürüyorsa düzenleyebilir. Ödeme işaretleme yönetici/müdür veya mevcut sistem admini yetkisidir. İşçi bağlantısı ve yükleyen kimliği güncellemede değiştirilemez. Bekleyen fiş aynası, kalıcı aylık fişle eşleşmelidir; asıl fiş yazımı tamamlandıktan sonra oluşturulur.
 - Yeni işçi izin/fiş yazmaları Firestore'da işçi ataması, aktiflik, şantiye ve gerçek giriş rolüyle doğrulanır. Eski kişisel kayıtlar işçi kaydına dönüştürülmez. Firestore izin, aylık fiş ve bekleyen fiş okumalarında aktif yönetim rolleri şantiye kapsamının tamamını okuyabilir. Formen kişisel kayıtlarını ve kendisine halen atanmış işçilere ait kayıtları ayrı sorgularla alır; işçi başına sabit kimlik sorgusu sunucunun güncel atamayı doğrulamasını sağlar. Başka ekibin toplu listesi kapalıdır. Fişin özgün yükleyeni kendi yüklediği geçmiş fişi sunucudan okuyabilir; uygulamanın işçi filtresi ise mevcut ekibi esas alır. Profil/ekip değişince ilgili dinleyiciler yenilenir. Mevcut fiş fotoğrafı Storage yolu ve token URL modeli değiştirilmez; personel PDF'lerinin ayrı yetki kuralları korunur.
 
+## Ana menü ve yönetim paneli
+
+Mevcut yetkili sayısı kartı, `Şantiyelere Göre Çalışanlar` özetiyle değiştirilir. Müdür tüm şantiyeleri, diğer roller onaylı şantiyelerini görür. Sayılan giriş rolleri görüntüleyenden düşük rütbededir: müdür yönetici/İK/mühendis/formen/işçi; yönetici İK/mühendis/formen/işçi; İK mühendis/formen/işçi; mühendis formen/işçi; formen yalnız kendi işçileri. Her şantiyenin toplamı bu yetki kapsamındaki kişilerin toplamıdır.
+
+Giriş yapan aktif görevliler `approvedWorkspaceIds` üzerinden, aktif işçiler ise `Personeller.workspaceIds` üzerinden sayılır. Eski `worker` giriş hesapları ikinci kez işçi sayılmaz. Ortak çalışan her ilgili şantiyede bir kez yer alır; şantiye toplamlarını toplamak benzersiz kişi toplamı vermez. İşçi verisi yüklenirken veya hata oluştuğunda sıfır kişi izlenimi verilmez. İK panelindeki mesaj listesi, ana menünün dikey kaydırmasına uyumlu normal bir sütun kullanır.
+
 ## Doğrulama ve dağıtım
 
 Yerel test projesi `demo-astrag-security` kullanılır. Üyelik testleri yeni worker giriş rolü yerine en düşük giriş rolü olan formen üzerinden yürütülür. Personel/Storage senaryoları ekip ayrımı, şantiye sorguları, belge yetkisi, nakil, arşiv, değişmez sürümler, boyut/tür sınırı ve sunucu zamanlarını kapsar.
