@@ -523,6 +523,13 @@ fun App() {
                         currentUser = user
                     }
                 )
+            } else if (currentUser!!.role == "worker") {
+                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Çalışan kayıtları artık İK ve yetkili mühendis tarafından yönetiliyor.")
+                    Text("Çalışan hesabıyla uygulamaya giriş kapatılmıştır.")
+                    Button(onClick = { currentUser = null }) { Text("Oturumu kapat") }
+                }
             } else if (currentUser!!.workspaceId.isBlank() && currentUser!!.role != "manager" && currentUser!!.role != "boss") {
                 // Yönetici ilk girişte şantiye kurmaya ZORLANMAZ; doğrudan uygulamaya girer
                 // ve şantiyeyi "Şantiyeler → Yeni şantiye ekle" bölümünden oluşturur.
@@ -592,7 +599,8 @@ fun App() {
                             ScreenTab.WORKSPACES -> canManageWorkers(r)
                             // Çalışanlar: Yönetici/İK/Mühendis (tüm şantiyeleri) + Formen (kendi şantiyesi).
                             // İşçi ve Müdür görmez.
-                            ScreenTab.WORKERS -> r == "manager" || r == "hr" || r == "engineer" || r == "foreman"
+                            ScreenTab.PERSONNEL -> r in setOf("boss", "manager", "hr", "engineer", "foreman")
+                            ScreenTab.WORKERS -> canManageWorkers(r)
                             // Müdür menüsü sade: yalnız Ana Menü + Şantiyeler + Ayarlar. Fiş/İzin/Görev sekmesi yok.
                             ScreenTab.LEAVES -> r != "boss"
                             ScreenTab.RECEIPTS -> r != "boss"

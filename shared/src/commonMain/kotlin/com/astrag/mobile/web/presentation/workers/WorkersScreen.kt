@@ -81,7 +81,7 @@ fun WorkersScreen(
     // Rütbe kategorileri (sekmeler) — yalnız KENDİNDEN DÜŞÜK rütbeler görünür (Fiş Kategorileme
     // tarzında: her zaman tam sekme şeridi, seçili olmayan da kendi rengiyle görünür).
     val roleTabs = remember(user.role) {
-        listOf("manager", "hr", "engineer", "foreman", "worker").filter { rank(it) < viewerRank }
+        listOf("manager", "hr", "engineer", "foreman").filter { rank(it) < viewerRank }
     }
     var selectedRoleTab by remember { mutableStateOf("") }
     val activeRoleTab = if (selectedRoleTab in roleTabs) selectedRoleTab else (roleTabs.firstOrNull() ?: "")
@@ -104,7 +104,7 @@ fun WorkersScreen(
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text(
-            text = Localization.t("Çalışanlar", lang),
+            text = Localization.t("Yetkililer", lang),
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary

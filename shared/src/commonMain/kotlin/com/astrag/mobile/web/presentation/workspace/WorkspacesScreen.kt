@@ -323,7 +323,7 @@ private fun WorkspacesList(
                     }
                     
                     val approvedCount = remember(wsUsers, ws.id, user.role) {
-                        val visibleRoleCats = listOf("manager", "hr", "engineer", "foreman", "worker")
+                        val visibleRoleCats = listOf("manager", "hr", "engineer", "foreman")
                             .filter { roleRank(it) < roleRank(user.role) }
                         wsUsers.count {
                             it.approvedWorkspaceIds.split(",").contains(ws.id) &&
@@ -531,7 +531,7 @@ private fun WorkspaceDetailCatalog(
     // → Yönetici, "Yönetici" kategorisini GÖRMEZ (başka yöneticiye karışamaz).
     // → Müdür (rütbe 6), "Yönetici"yi görür ve yönetir.
     val visibleRoleCats = remember(user.role) {
-        listOf("manager", "hr", "engineer", "foreman", "worker")
+        listOf("manager", "hr", "engineer", "foreman")
             .filter { roleRank(it) < roleRank(user.role) }
     }
     val tabs = remember(pending, visibleRoleCats, user.role) {

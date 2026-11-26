@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.model.Employee
 import com.astrag.mobile.web.domain.model.Workspace
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.presentation.navigation.ScreenTab
@@ -29,6 +30,7 @@ fun HRPanel(
     registeredUsers: List<User> = emptyList(),
     currentUser: User? = null,
     allWorkspaces: List<Workspace> = emptyList(),
+    personnel: List<Employee> = emptyList(),
     onNavigateToTab: (ScreenTab) -> Unit = {},
     // Doğrudan mesaj göndermek için tip-güvenli callback — genel amaçlı onLogActivity'nin
     // (kind, message, actorEmail) imzasını "actorEmail|targetEmail" gibi kırılgan bir string'e
@@ -41,7 +43,7 @@ fun HRPanel(
     // Mesaj gönderilebilecek kişiler: yönetici dahil, patron/İK hariç (İK kendine mesaj atmaz,
     // patrona bu panelden ulaşılmaz).
     val messageableUsers = remember(registeredUsers) {
-        registeredUsers.filter { it.workspaceStatus == "approved" && it.role != "boss" && it.role != "hr" }
+        registeredUsers.filter { it.workspaceStatus == "approved" && it.role in setOf("manager", "engineer", "foreman") }
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -81,12 +83,9 @@ fun HRPanel(
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
 
-                val workspaceDistribution = remember(registeredUsers, allWorkspaces) {
-                    allWorkspaces.map { ws ->
-                        val count = registeredUsers.count { u ->
-                            u.workspaceStatus == "approved" && u.role != "boss" && u.role != "hr" &&
-                                u.workspaceIds.split(",").contains(ws.id)
-                        }
+                val workspaceDistribution = remember(personnel, allWorkspaces, currentUser?.approvedWorkspaceIds) {
+                    allWorkspaces.filter { it.id in currentUser?.approvedWorkspaceIds.orEmpty().split(',') }.map { ws ->
+                        val count = personnel.count { !it.archived && it.workspaceId == ws.id }
                         ws.name to count
                     }.sortedByDescending { it.second }
                 }
@@ -150,7 +149,7 @@ fun HRPanel(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = Localization.t("Çalışanlara Bildirim / Mesaj Gönder", lang),
+                    text = Localization.t("Yetkililere Mesaj Gönder", lang),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
