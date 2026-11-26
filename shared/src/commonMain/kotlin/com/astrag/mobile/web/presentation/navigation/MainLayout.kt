@@ -221,22 +221,15 @@ fun MainLayout(
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
                                 val badgeWidth = minOf(maxWidth * 0.46f, 120.dp)
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text(
-                                            text = "${currentUser.name} ${currentUser.surname}".trim(),
-                                            fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = roleDisplayName(currentUser.role, lang),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = "${currentUser.name} ${currentUser.surname}".trim(),
+                                        modifier = Modifier.weight(1f).alignByBaseline(),
+                                        fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                                    )
                                     Surface(
-                                        modifier = Modifier.widthIn(max = badgeWidth),
+                                        modifier = Modifier.widthIn(max = badgeWidth).alignByBaseline(),
                                         shape = RoundedCornerShape(18.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -247,6 +240,13 @@ fun MainLayout(
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                text = roleDisplayName(currentUser.role, lang),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
