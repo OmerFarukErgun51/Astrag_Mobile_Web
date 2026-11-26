@@ -6,6 +6,9 @@ data class WorkspaceWorkforce(val workspaceId: String, val name: String, val cou
     val total: Int get() = counts.values.sum()
 }
 
+fun selectedWorkspaceWorkforce(viewer: User, workspaces: List<Workspace>, users: List<User>, employees: List<Employee>): WorkspaceWorkforce? =
+    workforceByWorkspace(viewer, workspaces.filter { it.id == viewer.workspaceId }, users, employees).singleOrNull()
+
 fun workforceByWorkspace(viewer: User, workspaces: List<Workspace>, users: List<User>, employees: List<Employee>): List<WorkspaceWorkforce> {
     if (!viewer.isActive) return emptyList()
     val roles = listOf("manager", "hr", "engineer", "foreman", "worker").filter { roleLevel(it) < roleLevel(viewer.role) }

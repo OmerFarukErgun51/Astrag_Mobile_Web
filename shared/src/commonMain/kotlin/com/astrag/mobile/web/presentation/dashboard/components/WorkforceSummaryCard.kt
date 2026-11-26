@@ -11,17 +11,17 @@ import com.astrag.mobile.web.domain.*
 import com.astrag.mobile.web.domain.model.*
 
 @Composable
-fun WorkforceSummaryCard(viewer: User, sites: List<Workspace>, users: List<User>, employees: List<Employee>, loaded: Boolean, error: String?, lang: String, pendingReceipts: Int? = null) {
-    val groups = workforceByWorkspace(viewer, sites, users, employees)
+fun WorkforceSummaryCard(viewer: User, sites: List<Workspace>, users: List<User>, employees: List<Employee>, loaded: Boolean, error: String?, lang: String) {
+    val group = selectedWorkspaceWorkforce(viewer, sites, users, employees)
     val workerCountsAvailable = loaded && error == null
     Card(Modifier.fillMaxWidth().padding(bottom = 12.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Şantiyelere Göre Çalışanlar", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text("Yetkiniz kapsamındaki aktif çalışanlar. Ortak çalışanlar her ilgili şantiyede sayılır.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (lang == "en") "Site Workforce" else "Şantiye Çalışanları", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(if (lang == "en") "Active employees in the selected site, within your authority." else "Seçili şantiyede yetkiniz kapsamındaki aktif çalışanlar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             error?.let { Text("İşçi sayıları alınamadı. $it", color = MaterialTheme.colorScheme.error) }
             if (!loaded && error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (groups.isEmpty()) Text("Görebileceğiniz şantiye bulunmuyor.")
-            else groups.forEach { group ->
+            if (group == null) Text(if (viewer.workspaceId.isBlank()) "Üst menüden bir şantiye seçin." else "Seçili şantiyenin çalışan bilgileri görüntülenemiyor.")
+            else {
                     HorizontalDivider()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(group.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
@@ -41,7 +41,6 @@ fun WorkforceSummaryCard(viewer: User, sites: List<Workspace>, users: List<User>
                         }
                     }
             }
-            pendingReceipts?.let { HorizontalDivider(); Text("Onay Bekleyen Gider Fişi: $it", color = MaterialTheme.colorScheme.primary) }
         }
     }
 }

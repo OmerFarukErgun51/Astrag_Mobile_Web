@@ -35,8 +35,6 @@ fun ManagerPanel(
     personnelError: String? = null,
     onLogActivity: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
-    // Onay bekleyen = ÖDENMEMİŞ fiş sayısı (seçili ayın yüklü fişlerinden).
-    val pendingReceiptsCount = receipts.count { !it.paid }
 
     Column {
         Text(
@@ -47,7 +45,7 @@ fun ManagerPanel(
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
-        currentUser?.let { WorkforceSummaryCard(it, allWorkspaces, registeredUsers, personnel, personnelLoaded, personnelError, lang, pendingReceiptsCount) }
+        currentUser?.let { WorkforceSummaryCard(it, allWorkspaces, registeredUsers, personnel, personnelLoaded, personnelError, lang) }
 
         // İK'nın görev/proje ile işi yok — bu bölüm yalnız yönetici/mühendise gösterilir.
         if (currentUser != null && viewerRole != "hr") {
