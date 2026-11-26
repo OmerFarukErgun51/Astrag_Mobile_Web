@@ -43,7 +43,6 @@ import kotlinx.coroutines.launch
 /** Sekme etiketi — rol bazlı istisna: Yönetici/Mühendis'te "Görevler" yerine "Projeler" görünür
  *  (Görevlendirmeler ekranına artık proje katmanı eklendiği için); İşçi/Formen'de değişmez. */
 private fun tabDisplayTitle(tab: ScreenTab, role: String): String = when (tab) {
-    ScreenTab.PERSONNEL -> if (role == "foreman") "Ekibim" else tab.title
     ScreenTab.TASKS -> if (role == "manager" || role == "engineer") "Projeler" else tab.title
     else -> tab.title
 }

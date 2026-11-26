@@ -70,7 +70,7 @@ fun HRPanel(
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
-        // 1. Şantiye başına çalışan dağılımı (gerçek kayıt: registeredUsers + allWorkspaces).
+        // 1. Şantiye başına işçi dağılımı; ortak işçiler her ilgili şantiyede sayılır.
         Card(
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -87,7 +87,7 @@ fun HRPanel(
 
                 val workspaceDistribution = remember(personnel, allWorkspaces, currentUser?.approvedWorkspaceIds) {
                     allWorkspaces.filter { it.id in currentUser?.approvedWorkspaceIds.orEmpty().split(',') }.map { ws ->
-                        val count = personnel.count { !it.archived && it.workspaceId == ws.id }
+                        val count = personnel.count { !it.archived && ws.id in it.assignedWorkspaceIds }
                         ws.name to count
                     }.sortedByDescending { it.second }
                 }

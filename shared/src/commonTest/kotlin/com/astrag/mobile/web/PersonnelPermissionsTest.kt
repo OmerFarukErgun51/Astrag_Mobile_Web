@@ -3,6 +3,7 @@ package com.astrag.mobile.web
 import com.astrag.mobile.web.domain.*
 import com.astrag.mobile.web.domain.model.Employee
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.model.Workspace
 import kotlin.test.*
 
 class PersonnelPermissionsTest {
@@ -82,5 +83,40 @@ class PersonnelPermissionsTest {
         assertEquals("Oturumunuz doğrulanamadı. Çıkış yapıp yeniden giriş yapın.", personnelErrorMessage("UNAUTHENTICATED", "İşlem başarısız."))
         assertEquals("İşlem başarısız.", personnelErrorMessage("UNKNOWN", "İşlem başarısız."))
         assertEquals("Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.", personnelErrorMessage("UNAVAILABLE", "İşlem başarısız."))
+    }
+
+    @Test fun sharedWorkersAppearOnceUnderEachAuthorizedWorkspace() {
+        val shared = employee.copy(workspaceIds = listOf("a", "b"))
+        val another = employee.copy(id = "second", name = "Veli")
+        val sites = listOf(Workspace("a", "A Şantiyesi"), Workspace("b", "B Şantiyesi"))
+        val groups = groupPersonnelByWorkspace(listOf(shared, shared, another), sites, user("hr", "a,b"))
+        assertEquals(listOf("a", "b"), groups.map { it.workspaceId })
+        assertEquals(listOf(shared.id, another.id), groups.first().employees.map { it.id })
+        assertEquals(listOf(shared.id), groups.last().employees.map { it.id })
+        assertEquals(listOf("b"), groupPersonnelByWorkspace(listOf(shared, another), sites, user("manager", "b")).map { it.workspaceId })
+        assertEquals(listOf("a", "b"), groupPersonnelByWorkspace(listOf(shared), sites, user("boss", "")).map { it.workspaceId })
+        assertTrue(groupPersonnelByWorkspace(listOf(shared), sites, user("worker", "a,b")).isEmpty())
+    }
+
+    @Test fun sharedPersonnelRequiresAllScopesToEditIdentityButOneScopeToUploadDocuments() {
+        val shared = employee.copy(workspaceIds = listOf("a", "b"))
+        assertTrue(canReadPersonnel(user("engineer", "b"), shared))
+        assertTrue(canReadPersonnel(user("foreman", "b"), shared))
+        assertFalse(canReadPersonnel(user("foreman", "b"), shared.copy(foremanEmail = "other@test.com")))
+        assertTrue(canEditPersonnel(user("hr", "a,b"), shared))
+        assertFalse(canEditPersonnel(user("hr", "a"), shared))
+        assertFalse(canEditPersonnel(user("manager", "a,b"), shared))
+        assertTrue(canUploadPersonnelDocuments(user("engineer", "b"), shared))
+        assertFalse(canUploadPersonnelDocuments(user("foreman", "a,b"), shared))
+        assertFalse(canUploadPersonnelDocuments(user("engineer", "c"), shared))
+    }
+
+    @Test fun legacyWorkspaceFallbackAndMembershipValidationStayConsistent() {
+        assertEquals(listOf("a"), employee.assignedWorkspaceIds)
+        assertTrue(canEditPersonnel(user("hr"), employee))
+        assertNotNull(employeeValidationError(employee.copy(workspaceIds = listOf("b"))))
+        assertNotNull(employeeValidationError(employee.copy(workspaceIds = listOf("a", "a"))))
+        assertNotNull(employeeValidationError(employee.copy(workspaceIds = listOf("a", ""))))
+        assertNull(employeeValidationError(employee.copy(workspaceIds = listOf("a", "b"))))
     }
 }

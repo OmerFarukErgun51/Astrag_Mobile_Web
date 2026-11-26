@@ -53,6 +53,7 @@ private fun DocumentSnapshot.employee() = Employee(
     jobTitle = getString("jobTitle").orEmpty(), phone = getString("phone").orEmpty(),
     hireDate = getString("hireDate").orEmpty(), workspaceId = getString("workspaceId").orEmpty(),
     birthDate = getString("birthDate").orEmpty(),
+    workspaceIds = (get("workspaceIds") as? List<*>)?.filterIsInstance<String>().orEmpty(),
     foremanEmail = getString("foremanEmail").orEmpty(), archived = getBoolean("archived") ?: false,
     createdBy = getString("createdBy").orEmpty(), createdAt = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
     updatedAt = getTimestamp("updatedAt")?.toDate()?.time ?: 0L
@@ -88,9 +89,13 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                 val scopes = if (user.role == "boss") listOf("*") else personnelWorkspaceIds(user).toList()
                 if (scopes.isEmpty() || user.role !in setOf("boss", "manager", "hr", "engineer", "foreman")) {
                     onResult(emptyList())
-                } else scopes.forEach { scope ->
-                    var query = if (scope == "*") db.collection(PERSONNEL) else
-                        db.collection(PERSONNEL).whereEqualTo("workspaceId", scope)
+                } else scopes.flatMap { scope ->
+                    if (scope == "*") listOf("*" to db.collection(PERSONNEL)) else listOf(
+                        "legacy:$scope" to db.collection(PERSONNEL).whereEqualTo("workspaceId", scope),
+                        "multi:$scope" to db.collection(PERSONNEL).whereArrayContains("workspaceIds", scope)
+                    )
+                }.forEach { (scope, scopedQuery) ->
+                    var query: Query = scopedQuery
                     if (user.role == "foreman") query = query.whereEqualTo("foremanEmail", user.email.lowercase())
                     listeners += query.addSnapshotListener { snapshot, error ->
                         if (error != null) {
@@ -120,6 +125,7 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                     "name" to employee.name.trim(), "surname" to employee.surname.trim(),
                     "jobTitle" to employee.jobTitle.trim(), "phone" to employee.phone.trim(),
                     "hireDate" to employee.hireDate, "birthDate" to employee.birthDate, "workspaceId" to employee.workspaceId,
+                    "workspaceIds" to employee.assignedWorkspaceIds,
                     "foremanEmail" to employee.foremanEmail.lowercase(), "archived" to employee.archived,
                     "createdBy" to (previous?.getString("createdBy") ?: email),
                     "createdAt" to (previous?.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
@@ -129,8 +135,10 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                     "actorEmail" to email, "createdAt" to FieldValue.serverTimestamp(),
                     "action" to if (previous == null) "created" else "updated",
                     "workspaceId" to employee.workspaceId,
+                    "workspaceIds" to employee.assignedWorkspaceIds,
                     "foremanEmail" to employee.foremanEmail.lowercase(), "archived" to employee.archived,
                     "previousWorkspaceId" to previous?.getString("workspaceId").orEmpty(),
+                    "previousWorkspaceIds" to previous?.employee()?.assignedWorkspaceIds.orEmpty(),
                     "previousForemanEmail" to previous?.getString("foremanEmail").orEmpty()
                 )
                 // A new record cannot be read before it exists: its workspace is not yet known
@@ -162,7 +170,9 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                                 document.getString("action").orEmpty(), document.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
                                 document.getString("workspaceId").orEmpty(), document.getString("foremanEmail").orEmpty(),
                                 document.getString("previousWorkspaceId").orEmpty(), document.getString("previousForemanEmail").orEmpty(),
-                                document.getBoolean("archived") ?: false)
+                                document.getBoolean("archived") ?: false,
+                                (document.get("workspaceIds") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+                                (document.get("previousWorkspaceIds") as? List<*>)?.filterIsInstance<String>().orEmpty())
                         }.orEmpty())
                     }
                 val stop: () -> Unit = { listener.remove() }

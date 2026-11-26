@@ -31,8 +31,10 @@ const pdfRecord = (patch = {}) => ({ employeeId: 'employeeA', groupId: 'pdfA', p
 const contextFor = email => env.authenticatedContext(`uid-${email}`, { email, email_verified: true });
 const dbFor = email => contextFor(email).firestore();
 const storageFor = email => contextFor(email).storage(`gs://${projectId}.appspot.com`);
+const sitesFor = data => data?.workspaceIds ?? (data?.workspaceId ? [data.workspaceId] : []);
 const eventData = (email, before, after) => ({ actorEmail: email, action: before ? 'updated' : 'created', createdAt: serverTimestamp(),
   workspaceId: after.workspaceId, foremanEmail: after.foremanEmail, archived: after.archived,
+  workspaceIds: sitesFor(after), previousWorkspaceIds: sitesFor(before),
   previousWorkspaceId: before?.workspaceId ?? '', previousForemanEmail: before?.foremanEmail ?? '' });
 const createEmployee = (db, email, patch = {}, id = 'newEmployee') => {
   const data = employee({ createdBy: email, updatedBy: email, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...patch });
@@ -43,8 +45,7 @@ const createEmployee = (db, email, patch = {}, id = 'newEmployee') => {
   batch.set(eventRef, eventData(email, null, data));
   return batch.commit();
 };
-const updateEmployee = (db, email, patch = {}) => {
-  const before = employee();
+const updateEmployee = (db, email, patch = {}, before = employee()) => {
   const data = { ...before, updatedBy: email, updatedAt: serverTimestamp(), ...patch };
   const eventRef = doc(collection(db, 'Personeller', 'employeeA', 'Gecmis'));
   const batch = writeBatch(db);
@@ -225,4 +226,70 @@ test('unauthenticated clients cannot read personnel or PDF files', async () => {
   const context = env.unauthenticatedContext();
   await assertFails(getDoc(employeeRef(context.firestore())));
   await assertFails(getBytes(ref(context.storage(`gs://${projectId}.appspot.com`), 'Personeller/employeeA/Belgeler/pdfA.pdf')));
+});
+
+test('shared personnel requires every assigned workspace to create or change the identity', async () => {
+  const db = dbFor('hr@test.com');
+  const patch = { workspaceIds: ['a', 'b'], foremanEmail: '' };
+  await assertFails(createEmployee(db, 'hr@test.com', patch));
+  await assertFails(updateEmployee(db, 'hr@test.com', patch));
+  await env.withSecurityRulesDisabled(context => updateDoc(doc(context.firestore(), 'Kullanicilar', 'hr@test.com'), { approvedWorkspaceIds: 'a,b' }));
+  await assertSucceeds(createEmployee(db, 'hr@test.com', patch));
+  await assertSucceeds(updateEmployee(db, 'hr@test.com', patch));
+  const shared = employee(patch);
+  // A single-workspace engineer can read the shared identity, but cannot alter or detach it.
+  await assertFails(updateEmployee(dbFor('engineer@test.com'), 'engineer@test.com', { name: 'Forged' }, shared));
+  await assertFails(updateEmployee(dbFor('engineer@test.com'), 'engineer@test.com', { workspaceIds: ['a'] }, shared));
+  await assertFails(updateEmployee(dbFor('engineer@test.com'), 'engineer@test.com', { workspaceIds: ['a', 'b', 'c'] }, shared));
+  await assertSucceeds(updateEmployee(db, 'hr@test.com', { workspaceIds: ['a'], name: 'Updated' }, shared));
+});
+
+for (const workspaceIds of [[], ['b'], ['a', 'a'], ['a', ''], ['a', 12], 'a,b']) {
+  test(`workspace membership rejects malformed values: ${JSON.stringify(workspaceIds)}`, async () => {
+    const db = dbFor('hr@test.com');
+    await env.withSecurityRulesDisabled(context => updateDoc(doc(context.firestore(), 'Kullanicilar', 'hr@test.com'), { approvedWorkspaceIds: 'a,b' }));
+    await assertFails(createEmployee(db, 'hr@test.com', { workspaceIds, foremanEmail: '' }));
+  });
+}
+
+test('secondary-workspace queries and files use the same membership and foreman boundaries', async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await updateDoc(employeeRef(context.firestore()), { workspaceIds: ['a', 'b'] });
+    await updateDoc(doc(context.firestore(), 'Kullanicilar', 'foreman@test.com'), { approvedWorkspaceIds: 'a,b' });
+  });
+  const secondary = dbFor('other-engineer@test.com');
+  await assertSucceeds(getDocs(query(collection(secondary, 'Personeller'), where('workspaceIds', 'array-contains', 'b'))));
+  await assertFails(getDocs(collection(secondary, 'Personeller')));
+  await assertSucceeds(getDoc(employeeRef(secondary)));
+  await assertSucceeds(getDoc(documentRef(secondary)));
+  await assertSucceeds(getBytes(ref(storageFor('other-engineer@test.com'), 'Personeller/employeeA/Belgeler/pdfA.pdf')));
+  await assertSucceeds(createPdf(secondary, 'other-engineer@test.com'));
+  await assertSucceeds(uploadBytes(ref(storageFor('other-engineer@test.com'), 'Personeller/employeeA/Belgeler/newPdf.pdf'), new Uint8Array([1]), { contentType: 'application/pdf' }));
+  const foreman = dbFor('foreman@test.com');
+  await assertSucceeds(getDocs(query(collection(foreman, 'Personeller'), where('workspaceIds', 'array-contains', 'b'), where('foremanEmail', '==', 'foreman@test.com'))));
+  await assertFails(getDocs(query(collection(foreman, 'Personeller'), where('workspaceIds', 'array-contains', 'b'))));
+  await assertFails(getDoc(employeeRef(dbFor('other-foreman@test.com'))));
+  await assertFails(getDoc(documentRef(foreman)));
+  await assertFails(getBytes(ref(storageFor('foreman@test.com'), 'Personeller/employeeA/Belgeler/pdfA.pdf')));
+});
+
+test('removing a secondary assignment revokes its file access and audits every membership', async () => {
+  const shared = employee({ workspaceIds: ['a', 'b'], foremanEmail: '' });
+  await env.withSecurityRulesDisabled(async context => {
+    await updateDoc(employeeRef(context.firestore()), shared);
+    await updateDoc(doc(context.firestore(), 'Kullanicilar', 'hr@test.com'), { approvedWorkspaceIds: 'a,b' });
+  });
+  const db = dbFor('hr@test.com');
+  const eventRef = doc(collection(db, 'Personeller', 'employeeA', 'Gecmis'));
+  const forged = writeBatch(db);
+  forged.update(employeeRef(db), { workspaceIds: ['a'], updatedBy: 'hr@test.com', updatedAt: serverTimestamp(), lastEventId: eventRef.id });
+  forged.set(eventRef, { ...eventData('hr@test.com', shared, { ...shared, workspaceIds: ['a'] }), previousWorkspaceIds: ['a'] });
+  await assertFails(forged.commit());
+  await assertSucceeds(updateEmployee(db, 'hr@test.com', { workspaceIds: ['a'] }, shared));
+  const saved = await getDoc(employeeRef(db));
+  const audit = await getDoc(doc(db, 'Personeller', 'employeeA', 'Gecmis', saved.data().lastEventId));
+  if (audit.data().previousWorkspaceIds.join(',') !== 'a,b' || audit.data().workspaceIds.join(',') !== 'a') throw new Error('Workspace history was not preserved');
+  await assertFails(getDoc(employeeRef(dbFor('other-engineer@test.com'))));
+  await assertFails(getBytes(ref(storageFor('other-engineer@test.com'), 'Personeller/employeeA/Belgeler/pdfA.pdf')));
+  await assertSucceeds(getBytes(ref(storageFor('engineer@test.com'), 'Personeller/employeeA/Belgeler/pdfA.pdf')));
 });
