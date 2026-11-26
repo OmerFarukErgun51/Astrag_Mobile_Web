@@ -8,8 +8,8 @@ enum class ScreenTab(val title: String, val icon: ImageVector) {
     LEAVES("İzinler", Icons.Default.DateRange),
     RECEIPTS("Fişler", Icons.Default.ShoppingCart),
     WORKSPACES("Şantiyeler", Icons.Default.LocationOn),
-    PERSONNEL("Personel", Icons.Default.Person),
-    WORKERS("Yetkililer", Icons.Default.Person),
+    PERSONNEL("İşçiler", Icons.Default.Person),
+    WORKERS("Çalışanlar", Icons.Default.Person),
     TASKS("Görevler", Icons.Default.List),
     SETTINGS("Ayarlar", Icons.Default.Settings),
     ADMIN("Admin", Icons.Default.Lock)

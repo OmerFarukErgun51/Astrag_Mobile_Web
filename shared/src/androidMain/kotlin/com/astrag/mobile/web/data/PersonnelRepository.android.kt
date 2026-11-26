@@ -2,30 +2,57 @@ package com.astrag.mobile.web.data
 
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import com.astrag.mobile.web.domain.employeeValidationError
 import com.astrag.mobile.web.domain.personnelWorkspaceIds
+import com.astrag.mobile.web.domain.personnelErrorMessage
 import com.astrag.mobile.web.domain.model.*
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
+import com.google.firebase.storage.StorageException
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val PERSONNEL = "Personeller"
 private const val DOCUMENTS = "Belgeler"
+
+private fun Exception.personnelMessage(fallback: String): String {
+    val code = when (this) {
+        is FirebaseFirestoreException -> this.code.name
+        is StorageException -> when (errorCode) {
+            StorageException.ERROR_NOT_AUTHORIZED -> "NOT_AUTHORIZED"
+            StorageException.ERROR_NOT_AUTHENTICATED -> "NOT_AUTHENTICATED"
+            StorageException.ERROR_OBJECT_NOT_FOUND -> "OBJECT_NOT_FOUND"
+            StorageException.ERROR_QUOTA_EXCEEDED -> "QUOTA_EXCEEDED"
+            StorageException.ERROR_RETRY_LIMIT_EXCEEDED -> "RETRY_LIMIT_EXCEEDED"
+            StorageException.ERROR_CANCELED -> "CANCELED"
+            else -> "UNKNOWN"
+        }
+        is java.io.IOException -> "NETWORK"
+        else -> cause?.let { return (it as? Exception)?.personnelMessage(fallback) ?: fallback } ?: "UNKNOWN"
+    }
+    Log.w("Personnel", "Personnel operation failed: $code")
+    return personnelErrorMessage(code, fallback)
+}
 
 private fun DocumentSnapshot.employee() = Employee(
     id = id, name = getString("name").orEmpty(), surname = getString("surname").orEmpty(),
     jobTitle = getString("jobTitle").orEmpty(), phone = getString("phone").orEmpty(),
     hireDate = getString("hireDate").orEmpty(), workspaceId = getString("workspaceId").orEmpty(),
+    birthDate = getString("birthDate").orEmpty(),
     foremanEmail = getString("foremanEmail").orEmpty(), archived = getBoolean("archived") ?: false,
     createdBy = getString("createdBy").orEmpty(), createdAt = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
     updatedAt = getTimestamp("updatedAt")?.toDate()?.time ?: 0L
@@ -69,7 +96,7 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                         if (error != null) {
                             rows.remove(scope)
                             onResult(rows.values.flatten().distinctBy { it.id })
-                            onError(error.localizedMessage ?: "Personel kayıtları alınamadı.")
+                            onError(error.personnelMessage("İşçi kayıtları alınamadı. Yeniden deneyin."))
                         } else {
                             rows[scope] = snapshot?.documents?.map { it.employee() }.orEmpty()
                             onResult(rows.values.flatten().distinctBy { it.id }.sortedBy { it.fullName.lowercase() })
@@ -80,7 +107,7 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                 stop
             },
             saveEmployee = save@{ employee, done ->
-                val error = employeeValidationError(employee)
+                val error = employeeValidationError(employee, SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()))
                 if (error != null || actor().isBlank()) {
                     done(false, error ?: "Oturum açın.")
                     return@save
@@ -92,7 +119,7 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                 fun recordData(previous: DocumentSnapshot?) = mapOf(
                     "name" to employee.name.trim(), "surname" to employee.surname.trim(),
                     "jobTitle" to employee.jobTitle.trim(), "phone" to employee.phone.trim(),
-                    "hireDate" to employee.hireDate, "workspaceId" to employee.workspaceId,
+                    "hireDate" to employee.hireDate, "birthDate" to employee.birthDate, "workspaceId" to employee.workspaceId,
                     "foremanEmail" to employee.foremanEmail.lowercase(), "archived" to employee.archived,
                     "createdBy" to (previous?.getString("createdBy") ?: email),
                     "createdAt" to (previous?.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
@@ -113,7 +140,7 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                         set(reference, recordData(null))
                         set(historyRef, historyData(null))
                     }.commit().addOnSuccessListener { done(true, null) }
-                        .addOnFailureListener { done(false, it.localizedMessage ?: "Personel kaydedilemedi.") }
+                        .addOnFailureListener { done(false, it.personnelMessage("İşçi kaydı oluşturulamadı. Yeniden deneyin.")) }
                     return@save
                 }
                 db.runTransaction { transaction ->
@@ -122,14 +149,14 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                     transaction.set(reference, recordData(previous))
                     transaction.set(historyRef, historyData(previous))
                 }.addOnSuccessListener { done(true, null) }
-                    .addOnFailureListener { done(false, it.localizedMessage ?: "Personel kaydedilemedi.") }
+                    .addOnFailureListener { done(false, it.personnelMessage("İşçi kaydı güncellenemedi. Yeniden deneyin.")) }
             },
             observeHistory = { employeeId, onResult, onError ->
                 val listener = db.collection(PERSONNEL).document(employeeId).collection("Gecmis")
                     .orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
                     .addSnapshotListener { snapshot, error ->
                         if (error != null) {
-                            onResult(emptyList()); onError(error.localizedMessage ?: "İşlem geçmişi alınamadı.")
+                            onResult(emptyList()); onError(error.personnelMessage("İşlem geçmişi alınamadı. Yeniden deneyin."))
                         } else onResult(snapshot?.documents?.map { document ->
                             EmployeeHistoryEntry(document.id, document.getString("actorEmail").orEmpty(),
                                 document.getString("action").orEmpty(), document.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
@@ -146,7 +173,7 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                     .addSnapshotListener { snapshot, error ->
                         if (error != null) {
                             onResult(emptyList())
-                            onError(error.localizedMessage ?: "Belgeler alınamadı.")
+                            onError(error.personnelMessage("Belgeler alınamadı. Yeniden deneyin."))
                         } else onResult(snapshot?.documents?.mapNotNull { it.personnelDocument(employeeId) }
                             ?.sortedWith(compareByDescending<PersonnelDocument> { it.createdAt }.thenByDescending { it.id }).orEmpty())
                     }
@@ -182,21 +209,21 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                                 .addOnFailureListener { done(false, "PDF yüklendi ancak kayıt tamamlanamadı. Belgedeki Tamamla düğmesini kullanın.") }
                         }.addOnFailureListener { uploadError ->
                             ref.update("status", "failed")
-                            done(false, uploadError.localizedMessage ?: "PDF yüklenemedi. Yeniden deneyin.")
+                            done(false, uploadError.personnelMessage("PDF yüklenemedi. Yeniden deneyin."))
                         }
-                }.addOnFailureListener { done(false, it.localizedMessage ?: "Belge kaydı oluşturulamadı.") }
+                }.addOnFailureListener { done(false, it.personnelMessage("Belge kaydı oluşturulamadı. Yeniden deneyin.")) }
             },
             finishDocumentUpload = { document, done ->
                 storage.reference.child(document.storagePath).metadata.addOnSuccessListener { metadata ->
                     if (metadata.sizeBytes != document.sizeBytes || metadata.contentType != "application/pdf") {
                         done(false, "PDF boyutu veya türü kayıtla uyuşmuyor.")
                     } else documentRef(document).update("status", "ready")
-                        .addOnSuccessListener { done(true, null) }.addOnFailureListener { done(false, it.localizedMessage) }
-                }.addOnFailureListener { done(false, "Yüklenmiş PDF bulunamadı. Yeni bir dosya yükleyin.") }
+                        .addOnSuccessListener { done(true, null) }.addOnFailureListener { done(false, it.personnelMessage("Belge kaydı tamamlanamadı. Yeniden deneyin.")) }
+                }.addOnFailureListener { done(false, it.personnelMessage("Yüklenmiş PDF doğrulanamadı. Yeniden deneyin.")) }
             },
             archiveDocument = { document, archived, done ->
                 documentRef(document).update(mapOf("archived" to archived, "archivedBy" to actor(), "archivedAt" to FieldValue.serverTimestamp()))
-                    .addOnSuccessListener { done(true, null) }.addOnFailureListener { done(false, it.localizedMessage) }
+                    .addOnSuccessListener { done(true, null) }.addOnFailureListener { done(false, it.personnelMessage("Belgenin arşiv durumu değiştirilemedi.")) }
             },
             openDocument = { document, done ->
                 val requestedBy = actor()
@@ -215,8 +242,8 @@ actual fun rememberPersonnelRepository(): PersonnelRepository {
                             done(true, null)
                         } catch (_: android.content.ActivityNotFoundException) {
                             done(false, "PDF açmak için telefona bir PDF görüntüleyici yükleyin.")
-                        } catch (error: Exception) { done(false, error.localizedMessage) }
-                    }.addOnFailureListener { target.delete(); done(false, it.localizedMessage ?: "PDF açılamadı.") }
+                        } catch (error: Exception) { done(false, error.personnelMessage("PDF açılamadı. Oturumunuzu kontrol edip yeniden deneyin.")) }
+                    }.addOnFailureListener { target.delete(); done(false, it.personnelMessage("PDF açılamadı. Yeniden deneyin.")) }
             }
         )
     }

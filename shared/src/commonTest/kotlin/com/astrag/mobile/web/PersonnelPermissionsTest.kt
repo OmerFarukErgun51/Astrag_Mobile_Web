@@ -64,4 +64,23 @@ class PersonnelPermissionsTest {
         for (role in listOf("boss", "manager", "hr", "engineer", "foreman")) assertFalse("worker" in assignableRolesFor(role))
         assertEquals(listOf("foreman"), assignableRolesFor("engineer"))
     }
+
+    @Test fun birthDatesAreOptionalButMustBeValidAndNotInTheFuture() {
+        assertNull(employeeValidationError(employee, "2026-11-26"))
+        assertNull(employeeValidationError(employee.copy(birthDate = "1996-02-29"), "2026-11-26"))
+        assertNotNull(employeeValidationError(employee.copy(birthDate = "1995-02-29"), "2026-11-26"))
+        assertNotNull(employeeValidationError(employee.copy(birthDate = "2026-11-27"), "2026-11-26"))
+        assertNotNull(employeeValidationError(employee.copy(birthDate = "2001-05-01", hireDate = "2000-05-01"), "2026-11-26"))
+        assertEquals("1996-02-29", personnelDateKey(Triple(1996, 2, 29)))
+        assertEquals(Triple(1996, 2, 29), personnelDateValue("1996-02-29"))
+        assertEquals("29.02.1996", displayPersonnelDate("1996-02-29"))
+        assertNull(personnelDateValue("29.02.1996"))
+    }
+
+    @Test fun sdkFailureCodesProduceTurkishMessagesWithoutRawDiagnostics() {
+        assertEquals("Bu işlem için erişim izni bulunamadı. Seçili şantiyede İK veya mühendis yetkinizi kontrol edin.", personnelErrorMessage("PERMISSION_DENIED", "İşlem başarısız."))
+        assertEquals("Oturumunuz doğrulanamadı. Çıkış yapıp yeniden giriş yapın.", personnelErrorMessage("UNAUTHENTICATED", "İşlem başarısız."))
+        assertEquals("İşlem başarısız.", personnelErrorMessage("UNKNOWN", "İşlem başarısız."))
+        assertEquals("Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.", personnelErrorMessage("UNAVAILABLE", "İşlem başarısız."))
+    }
 }

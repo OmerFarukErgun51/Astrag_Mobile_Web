@@ -8,6 +8,7 @@ data class Employee(
     val jobTitle: String = "",
     val phone: String = "",
     val hireDate: String = "",
+    val birthDate: String = "",
     val workspaceId: String = "",
     val foremanEmail: String = "",
     val archived: Boolean = false,

@@ -111,6 +111,16 @@ test('scoped management queries are authorized and director can list all', async
   await assertFails(getDoc(employeeRef(engineerDb, 'employeeB')));
   await assertSucceeds(getDocs(collection(dbFor('boss@test.com'), 'Personeller')));
 });
+test('birth date is optional for old records and can be stored with a new worker', async () => {
+  const db = dbFor('hr@test.com');
+  await assertSucceeds(createEmployee(db, 'hr@test.com', { foremanEmail: '', birthDate: '1996-02-29' }));
+  const saved = await getDoc(employeeRef(db, 'newEmployee'));
+  if (saved.data().foremanEmail !== '' || saved.data().birthDate !== '1996-02-29') throw new Error('Registration fields were not preserved');
+  await assertSucceeds(updateEmployee(db, 'hr@test.com', { birthDate: '1990-06-15' }));
+  await assertFails(updateEmployee(db, 'hr@test.com', { birthDate: 123 }));
+  await assertFails(updateEmployee(db, 'hr@test.com', { birthDate: '15.06.1990' }));
+  await assertFails(updateEmployee(db, 'hr@test.com', { birthDate: '2027-01-01' }));
+});
 for (const actor of ['foreman@test.com', 'worker@test.com', 'pending@test.com', 'other-engineer@test.com', 'inactive@test.com']) {
   test(`${actor} cannot read personnel PDF metadata or bytes`, async () => {
     await assertFails(getDoc(documentRef(dbFor(actor))));

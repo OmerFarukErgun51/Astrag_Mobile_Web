@@ -179,13 +179,16 @@ service cloud.firestore {
     }
     function validEmployee(data) {
       let foreman = data.foremanEmail;
-      return data.keys().hasOnly(['name', 'surname', 'jobTitle', 'phone', 'hireDate', 'workspaceId',
+      let birthDate = data.get('birthDate', '');
+      return data.keys().hasOnly(['name', 'surname', 'jobTitle', 'phone', 'hireDate', 'birthDate', 'workspaceId',
           'foremanEmail', 'archived', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'lastEventId'])
         && data.name is string && data.name.size() > 0 && data.name.size() <= 100
         && data.surname is string && data.surname.size() > 0 && data.surname.size() <= 100
         && data.jobTitle is string && data.jobTitle.size() <= 120
         && data.phone is string && data.phone.size() <= 30
         && data.hireDate is string && data.hireDate.size() <= 10
+        && birthDate is string && (birthDate == '' || birthDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
+        && (birthDate == '' || data.hireDate == '' || birthDate <= data.hireDate)
         && data.workspaceId is string && exists(workspaceDoc(data.workspaceId))
         && data.archived is bool && foreman is string
         && (foreman == '' || (resource != null && foreman == resource.data.foremanEmail && data.workspaceId == resource.data.workspaceId)

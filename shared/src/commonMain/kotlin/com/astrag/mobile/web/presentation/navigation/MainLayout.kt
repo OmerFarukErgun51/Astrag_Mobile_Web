@@ -367,8 +367,8 @@ fun MainLayout(
                                 ScreenTab.LEAVES -> Localization.t("İzinler", lang)
                                 ScreenTab.RECEIPTS -> Localization.t("Fişler", lang)
                                 ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", lang)
-                                ScreenTab.PERSONNEL -> if (currentUser.role == "foreman") "Ekibim" else "Personel"
-                                ScreenTab.WORKERS -> Localization.t("Yetkililer", lang)
+                                ScreenTab.PERSONNEL -> Localization.t(tabDisplayTitle(ScreenTab.PERSONNEL, currentUser.role), lang)
+                                ScreenTab.WORKERS -> Localization.t("Çalışanlar", lang)
                                 ScreenTab.TASKS -> Localization.t(tabDisplayTitle(ScreenTab.TASKS, currentUser.role), lang)
                                 ScreenTab.SETTINGS -> Localization.t("Ayarlar", lang)
                                 ScreenTab.ADMIN -> Localization.t("Admin", lang)

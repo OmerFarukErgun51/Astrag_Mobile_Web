@@ -71,10 +71,10 @@ fun DashboardScreen(
         personnel = emptyList()
         personnelLoaded = false
         personnelError = null
-        val stop = personnelRepository.observeEmployees(user, { records ->
+        val stop = if (user.role == "hr") personnelRepository.observeEmployees(user, { records ->
             personnel = records.filter { canReadPersonnel(user, it) }
             personnelLoaded = true
-        }, { personnelError = it; personnelLoaded = true })
+        }, { personnelError = it; personnelLoaded = true }) else ({})
         onDispose { stop() }
     }
     Column(
@@ -109,20 +109,6 @@ fun DashboardScreen(
         // 2. Hava Durumu Widget'ı — konum kapalı; "Konum Aç" ile o anki hava durumu
         WeatherWidget(lang = lang)
 
-        if (user.role in setOf("boss", "manager", "hr", "engineer", "foreman")) {
-            AppCard(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (user.role == "foreman") "Ekibimdeki Personel" else "Personel Kayıtları", fontWeight = FontWeight.Bold)
-                    when {
-                        personnelError != null -> Text("Personel sayısı alınamadı.", color = MaterialTheme.colorScheme.error)
-                        !personnelLoaded -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        else -> Text("${personnel.count { !it.archived }} aktif · ${personnel.count { it.archived }} arşivde")
-                    }
-                    TextButton(onClick = { onNavigateToTab(ScreenTab.PERSONNEL) }) { Text(if (user.role == "foreman") "Ekibimi gör" else "Personel dosyalarını aç") }
-                }
-            }
-        }
-
         // 3. Modüler Rol Yönlendirmesi
         when (user.role) {
             // Müdür: şantiye bazlı GİDER PANOSU (grafikler).
@@ -141,6 +127,8 @@ fun DashboardScreen(
                 currentUser = user,
                 allWorkspaces = allWorkspaces,
                 personnel = personnel,
+                personnelLoaded = personnelLoaded,
+                personnelError = personnelError,
                 onNavigateToTab = onNavigateToTab,
                 onSendHrMessage = onSendHrMessage
             )

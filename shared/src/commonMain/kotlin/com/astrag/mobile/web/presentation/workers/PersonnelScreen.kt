@@ -16,6 +16,7 @@ import com.astrag.mobile.web.data.rememberPersonnelRepository
 import com.astrag.mobile.web.domain.*
 import com.astrag.mobile.web.domain.model.*
 import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
+import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 
 @Composable
 fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, refreshKey: Int = 0) {
@@ -81,14 +82,14 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (selectedId == null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (user.role == "foreman") "Ekibim" else "Personel Kayıtları", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (editableWorkspaces.isNotEmpty()) Button(onClick = { creating = true; error = null }) { Text("Personel ekle") }
+                Text(if (user.role == "foreman") "Ekibim" else "İşçiler", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (editableWorkspaces.isNotEmpty()) Button(onClick = { creating = true; error = null }) { Text("İşçi ekle") }
             }
-            Text("${employees.count { !it.archived }} aktif personel", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(query, { query = it }, label = { Text("Ad, soyad, meslek veya personel no ara") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("${employees.count { !it.archived }} aktif işçi", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(query, { query = it }, label = { Text("Ad, soyad, meslek veya işçi no ara") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(showArchived, { showArchived = it })
-                Text("Arşivlenen personelleri göster")
+                Text("Arşivlenen işçileri göster")
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (loading) CircularProgressIndicator()
@@ -97,7 +98,7 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
                     "${employee.fullName} ${employee.jobTitle} ${employee.id}".contains(query, ignoreCase = true))
             }
             if (!loading && visible.isEmpty() && error == null) Text(
-                if (user.role == "foreman") "Size atanmış personel kaydı bulunmuyor." else "Personel kaydı bulunmuyor."
+                if (user.role == "foreman") "Size atanmış işçi kaydı bulunmuyor." else "İşçi kaydı bulunmuyor."
             )
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(visible, key = { it.id }) { employee ->
@@ -113,9 +114,9 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
                 }
             }
         } else {
-            TextButton(onClick = { selectedId = null; documents = emptyList(); error = null }) { Text("← Personel listesi") }
+            TextButton(onClick = { selectedId = null; documents = emptyList(); error = null }) { Text("← İşçi listesi") }
             if (selected == null) {
-                Text(if (loading) "Yükleniyor…" else "Bu personel kaydına artık erişiminiz yok.")
+                Text(if (loading) "Yükleniyor…" else "Bu işçi kaydına artık erişiminiz yok.")
             } else {
                 val employee = selected
                 val canEdit = canEditPersonnel(user, employee.workspaceId)
@@ -128,24 +129,25 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (detailTab == "info" || !canReadFiles) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Personel no: ${employee.id}", style = MaterialTheme.typography.bodySmall)
+                    Text("İşçi no: ${employee.id}", style = MaterialTheme.typography.bodySmall)
                     Text("Şantiye: ${names[employee.workspaceId] ?: employee.workspaceId}")
                     Text("Meslek: ${employee.jobTitle.ifBlank { "—" }}")
                     Text("Telefon: ${employee.phone.ifBlank { "—" }}")
-                    Text("İşe giriş: ${employee.hireDate.ifBlank { "—" }}")
+                    Text("Doğum tarihi: ${displayPersonnelDate(employee.birthDate)}")
+                    Text("İşe giriş: ${displayPersonnelDate(employee.hireDate)}")
                     Text("Formen: ${accountNames[employee.foremanEmail] ?: employee.foremanEmail.ifBlank { "Atanmadı" }}")
-                    if (employee.archived) Text("Bu personel arşivlenmiştir.", color = MaterialTheme.colorScheme.error)
+                    if (employee.archived) Text("Bu işçi arşivlenmiştir.", color = MaterialTheme.colorScheme.error)
                     if (canEdit) {
                         OutlinedButton(onClick = { editing = employee; error = null }, enabled = !busy) { Text("Düzenle / Ekip ata") }
                         TextButton(onClick = { pendingArchive = employee }, enabled = !busy) { Text(if (employee.archived) "Aktifleştir" else "Arşivle") }
                     }
                 } else if (detailTab == "history") {
                     if (historyLoading) CircularProgressIndicator()
-                    Text("Son 100 personel işlemi", style = MaterialTheme.typography.bodySmall)
+                    Text("Son 100 kayıt işlemi", style = MaterialTheme.typography.bodySmall)
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(history, key = { it.id }) { entry -> Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(if (entry.action == "created") "Personel kaydı oluşturuldu" else "Personel kaydı güncellendi", fontWeight = FontWeight.Bold)
+                                Text(if (entry.action == "created") "İşçi kaydı oluşturuldu" else "İşçi kaydı güncellendi", fontWeight = FontWeight.Bold)
                                 Text(accountNames[entry.actorEmail] ?: entry.actorEmail)
                                 if (entry.createdAt > 0) Text(formatTimestamp(entry.createdAt), style = MaterialTheme.typography.bodySmall)
                                 Text("Şantiye: ${names[entry.workspaceId] ?: entry.workspaceId}", style = MaterialTheme.typography.bodySmall)
@@ -188,7 +190,7 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
         workspaces = editableWorkspaces, users = users, saving = saving,
         error = error, onDismiss = { if (!saving) { creating = false; editing = null; error = null } },
         onSave = { employee ->
-            error = employeeValidationError(employee)
+            error = employeeValidationError(employee, personnelDateKey(currentDate()))
             if (error == null) {
                 saving = true
                 repository.saveEmployee(employee) { ok, message ->
@@ -199,7 +201,7 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
         }
     )
     pendingArchive?.let { employee ->
-        AlertDialog(onDismissRequest = { pendingArchive = null }, title = { Text(if (employee.archived) "Personeli aktifleştir" else "Personeli arşivle") },
+        AlertDialog(onDismissRequest = { pendingArchive = null }, title = { Text(if (employee.archived) "İşçiyi aktifleştir" else "İşçiyi arşivle") },
             text = { Text(if (employee.archived) "${employee.fullName} tekrar aktif olacak." else "${employee.fullName} arşive taşınacak. Belgeleri ve geçmiş kayıtları korunacak.") },
             confirmButton = { TextButton(onClick = {
                 pendingArchive = null; busy = true; error = null
@@ -227,25 +229,27 @@ private fun EmployeeEditorDialog(employee: Employee, workspaces: List<Workspace>
     var job by remember(employee.id) { mutableStateOf(employee.jobTitle) }
     var phone by remember(employee.id) { mutableStateOf(employee.phone) }
     var hireDate by remember(employee.id) { mutableStateOf(employee.hireDate) }
+    var birthDate by remember(employee.id) { mutableStateOf(employee.birthDate) }
     var workspaceId by remember(employee.id) { mutableStateOf(employee.workspaceId) }
     var foremanEmail by remember(employee.id) { mutableStateOf(employee.foremanEmail) }
     val foremen = users.filter { canAssignForeman(it, workspaceId) }.sortedBy { it.name }
-    AlertDialog(onDismissRequest = { if (!saving) onDismiss() }, title = { Text(if (employee.id.isBlank()) "Personel ekle" else "Personeli düzenle") },
+    AlertDialog(onDismissRequest = { if (!saving) onDismiss() }, title = { Text(if (employee.id.isBlank()) "İşçi ekle" else "İşçiyi düzenle") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text("Ad *") }, singleLine = true, enabled = !saving)
             OutlinedTextField(surname, { surname = it }, label = { Text("Soyad *") }, singleLine = true, enabled = !saving)
             OutlinedTextField(job, { job = it }, label = { Text("Meslek / Görev") }, singleLine = true, enabled = !saving)
             OutlinedTextField(phone, { phone = it }, label = { Text("Telefon") }, singleLine = true, enabled = !saving)
-            OutlinedTextField(hireDate, { hireDate = it }, label = { Text("İşe giriş (YYYY-AA-GG)") }, singleLine = true, enabled = !saving)
+            PersonnelDateField("Doğum tarihi", birthDate, !saving, birthDate = true) { birthDate = it }
+            PersonnelDateField("İşe giriş tarihi", hireDate, !saving) { hireDate = it }
             PersonnelChoice("Şantiye *", workspaces.firstOrNull { it.id == workspaceId }?.name ?: "Seçin", workspaces.map { it.id to it.name }, !saving) {
                 workspaceId = it; foremanEmail = ""
             }
-            PersonnelChoice("Formen", foremen.firstOrNull { it.email.equals(foremanEmail, true) }?.let { "${it.name} ${it.surname}" } ?: "Atanmadı",
+            if (employee.id.isNotBlank()) PersonnelChoice("Formen", foremen.firstOrNull { it.email.equals(foremanEmail, true) }?.let { "${it.name} ${it.surname}" } ?: "Atanmadı",
                 listOf("" to "Atanmadı") + foremen.map { it.email.lowercase() to "${it.name} ${it.surname}" }, !saving) { foremanEmail = it }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         } },
-        confirmButton = { TextButton(enabled = !saving && workspaces.isNotEmpty(), onClick = { onSave(employee.copy(name = name.trim(), surname = surname.trim(), jobTitle = job.trim(), phone = phone.trim(), hireDate = hireDate.trim(), workspaceId = workspaceId, foremanEmail = foremanEmail)) }) { Text("Kaydet") } },
+        confirmButton = { TextButton(enabled = !saving && workspaces.isNotEmpty(), onClick = { onSave(employee.copy(name = name.trim(), surname = surname.trim(), jobTitle = job.trim(), phone = phone.trim(), hireDate = hireDate, birthDate = birthDate, workspaceId = workspaceId, foremanEmail = if (employee.id.isBlank()) "" else foremanEmail)) }) { Text("Kaydet") } },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("Vazgeç") } })
 }
 

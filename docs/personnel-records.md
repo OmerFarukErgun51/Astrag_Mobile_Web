@@ -37,8 +37,10 @@ PDF metadatası; başlık, kategori, belge/geçerlilik tarihi, özgün dosya ad�
 
 ## Android akışı
 
-- Menüde `Personel`, formende `Ekibim` görünür. Giriş yapan görevlilerin eski listesi `Yetkililer` olarak ayrılır. Ana menüdeki personel sayısı ve İK şantiye dağılımı yeni personel kayıtlarından gelir; yetkili hesap sayıları ayrı gösterilir.
-- İK/mühendis personel ekler; temel bilgileri ve şantiye/formen atamasını düzenler; personeli arşivleyebilir veya aktifleştirebilir.
+- Menüde `İşçiler`, formende `Ekibim` görünür. Giriş yapan görevlilerin listesi `Çalışanlar` olarak adlandırılır. Ana menüde ayrı bir işçi kayıtları kartı bulunmaz; İK şantiye dağılımı yeni işçi kayıtlarından gelir.
+- İK/mühendis işçi ekler; yeni kayıt formunda formen ataması yoktur. İşçi kaydedildikten sonra `Düzenle / Ekip ata` ile formen atanır. Arşivleme ve aktifleştirme yetkileri korunur.
+- Doğum tarihi ve işe giriş tarihi, Türkçe ay/hafta adları ve yıl/ay seçimi olan takvimden seçilir; ekranda gün.ay.yıl biçiminde gösterilir. Doğum tarihi isteğe bağlıdır; eski kayıtlarda boş kabul edilir. İstemci geçersiz/gelecek doğum tarihini ve doğumdan önce işe giriş tarihini reddeder.
+- Firebase/Storage hata kodları Türkçe kullanıcı mesajlarına dönüştürülür. Yetki hatası metninin çevrilmesi erişim izni vermez; gerçek şantiye üyeliği ve İK/mühendis yetkisi yine gereklidir.
 - Detayda `Bilgiler`, `Belgeler`, `Geçmiş` bulunur. Formende yalnız temel bilgiler vardır.
 - Android dosya seçicisinden PDF seçilir. Boyut ve PDF başlığı istemcide kontrol edilir; dosya başına üst sınır 10 MiB'dir. Storage kuralları boyut, MIME türü ve rol/kapsamı ayrıca doğrular. Bu kontroller tam PDF içerik doğrulaması veya virüs taraması değildir.
 - Önce `uploading` metadatası ayrılır, dosya yüklenir, başarılı tamamlamadan sonra `ready` yapılır. Yükleme hatası `failed` olarak görünür; başarı mesajı verilmez. Dosya yüklenip son metadata yazımı başarısız olursa `Tamamla`, Storage metadatasını kontrol ederek kaydı tamamlar.

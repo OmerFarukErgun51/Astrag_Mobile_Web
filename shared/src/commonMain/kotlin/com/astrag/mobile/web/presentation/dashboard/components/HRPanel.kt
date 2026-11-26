@@ -31,6 +31,8 @@ fun HRPanel(
     currentUser: User? = null,
     allWorkspaces: List<Workspace> = emptyList(),
     personnel: List<Employee> = emptyList(),
+    personnelLoaded: Boolean = true,
+    personnelError: String? = null,
     onNavigateToTab: (ScreenTab) -> Unit = {},
     // Doğrudan mesaj göndermek için tip-güvenli callback — genel amaçlı onLogActivity'nin
     // (kind, message, actorEmail) imzasını "actorEmail|targetEmail" gibi kırılgan bir string'e
@@ -91,7 +93,11 @@ fun HRPanel(
                 }
                 val maxCount = (workspaceDistribution.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
 
-                if (workspaceDistribution.isEmpty()) {
+                if (personnelError != null) {
+                    Text("İşçi sayıları alınamadı. İşçiler menüsünden erişiminizi kontrol edin.", color = MaterialTheme.colorScheme.error)
+                } else if (!personnelLoaded) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else if (workspaceDistribution.isEmpty()) {
                     Text(
                         text = Localization.t("Henüz şantiye bulunmuyor.", lang),
                         fontSize = 12.sp,
