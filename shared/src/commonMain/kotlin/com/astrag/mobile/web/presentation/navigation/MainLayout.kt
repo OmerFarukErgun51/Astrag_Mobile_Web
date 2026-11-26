@@ -43,7 +43,6 @@ import kotlinx.coroutines.launch
 /** Sekme etiketi — rol bazlı istisna: Yönetici/Mühendis'te "Görevler" yerine "Projeler" görünür
  *  (Görevlendirmeler ekranına artık proje katmanı eklendiği için); İşçi/Formen'de değişmez. */
 private fun tabDisplayTitle(tab: ScreenTab, role: String): String = when (tab) {
-    ScreenTab.PERSONNEL -> if (role == "foreman") "Ekibim" else tab.title
     ScreenTab.TASKS -> if (role == "manager" || role == "engineer") "Projeler" else tab.title
     else -> tab.title
 }
@@ -367,8 +366,8 @@ fun MainLayout(
                                 ScreenTab.LEAVES -> Localization.t("İzinler", lang)
                                 ScreenTab.RECEIPTS -> Localization.t("Fişler", lang)
                                 ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", lang)
-                                ScreenTab.PERSONNEL -> if (currentUser.role == "foreman") "Ekibim" else "Personel"
-                                ScreenTab.WORKERS -> Localization.t("Yetkililer", lang)
+                                ScreenTab.PERSONNEL -> Localization.t(tabDisplayTitle(ScreenTab.PERSONNEL, currentUser.role), lang)
+                                ScreenTab.WORKERS -> Localization.t("Çalışanlar", lang)
                                 ScreenTab.TASKS -> Localization.t(tabDisplayTitle(ScreenTab.TASKS, currentUser.role), lang)
                                 ScreenTab.SETTINGS -> Localization.t("Ayarlar", lang)
                                 ScreenTab.ADMIN -> Localization.t("Admin", lang)
@@ -520,7 +519,7 @@ fun MainLayout(
                                         user = currentUser,
                                         lang = lang,
                                         activityEvents = activityEvents,
-                                        registeredUsers = registeredUsersFiltered,
+                                        registeredUsers = registeredUsers,
                                         receipts = pendingReceiptsAllTime,
                                         tasks = tasks,
                                         allWorkspaces = workspaces,

@@ -26,7 +26,9 @@ fun ReceiptScanDialog(
     uploaderRole: String = "",
     lang: String,
     onDismiss: () -> Unit,
-    onSave: (Receipt) -> Unit
+    onSave: (Receipt) -> Unit,
+    employeeName: String? = null,
+    validationError: String? = null
 ) {
     // 2: Kamera/OCR çalışıyor, 3: Elle giriş/düzeltme, 4: Okunamadı uyarısı
     var scanStep by remember { mutableStateOf(2) }
@@ -91,6 +93,8 @@ fun ReceiptScanDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
+                employeeName?.let { Text("İşçi: $it", color = Color.Black, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+                validationError?.let { Text(it, color = Color(0xFFC62828)) }
                 when (scanStep) {
                     2 -> {
                         CircularProgressIndicator(color = Color(0xFF1E88E5))
@@ -224,7 +228,7 @@ fun ReceiptScanDialog(
                 val normalizedDate = normalizeReceiptDate(date, currentYr)
                 val amountValid = amount.replace(',', '.').toDoubleOrNull() != null
                 Button(
-                    enabled = amountValid && normalizedDate != null,
+                    enabled = amountValid && normalizedDate != null && validationError == null,
                     onClick = {
                         onSave(
                             Receipt(

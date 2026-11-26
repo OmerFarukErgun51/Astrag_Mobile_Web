@@ -108,6 +108,7 @@ fun ReceiptCard(
             }
 
             // Fişin kendi tarihinden AYRI olarak, bu kaydın sisteme gerçekten yüklendiği an.
+            if (receipt.employeeId.isNotBlank()) Text("İşçi: ${receipt.employeeName} · ${receipt.employeeId}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
             if (receipt.createdAt > 0L) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

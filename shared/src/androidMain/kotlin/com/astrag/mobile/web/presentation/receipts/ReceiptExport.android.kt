@@ -194,10 +194,12 @@ private fun uniqueFile(dir: File, baseName: String, ext: String): File {
  * Sütunlar: ID, İsim, Tarih, Tutar. Sütun genişlikleri içeriğe göre otomatik ayarlanır.
  */
 private fun writeReceiptsXlsx(out: File, receipts: List<Receipt>): File {
-    val headers = listOf("ID", "İsim", "Kategori", "Tarih", "Tutar (TL)", "Yükleyen")
+    val headers = listOf("ID", "İsim", "Kategori", "Tarih", "Tutar (TL)", "İşçi / Yükleyen")
 
-    fun uploaderLabel(r: Receipt): String =
-        if (r.uploaderRole.isNotBlank()) "${r.uploadedBy} (${roleDisplayName(r.uploaderRole, "tr")})" else r.uploadedBy
+    fun uploaderLabel(r: Receipt): String {
+        val uploader = if (r.uploaderRole.isNotBlank()) "${r.uploadedBy} (${roleDisplayName(r.uploaderRole, "tr")})" else r.uploadedBy
+        return if (r.employeeId.isBlank()) uploader else "${r.employeeName} [${r.employeeId}] / $uploader"
+    }
 
     val colChars = IntArray(headers.size) { headers[it].length }
     receipts.forEach { r ->
@@ -307,7 +309,7 @@ private fun writeReceiptsPdf(out: File, receipts: List<Receipt>, categoryLabel: 
 
         val photoW = 150f
         val photoH = if (photo != null && photo.width > 0) photoW * photo.height / photo.width else 0f
-        val blockH = maxOf(96f, photoH) + 16f
+        val blockH = maxOf(if (r.employeeId.isBlank()) 96f else 114f, photoH) + 16f
 
         if (y + blockH > pageH - margin) {
             pdf.finishPage(page)
@@ -322,6 +324,7 @@ private fun writeReceiptsPdf(out: File, receipts: List<Receipt>, categoryLabel: 
         canvas.drawText("Tarih: ${r.date}", margin, y + 50, bodyPaint)
         canvas.drawText("Tutar: ${r.amount} TL", margin, y + 68, bodyPaint)
         canvas.drawText("Yükleyen: ${r.uploadedBy}", margin, y + 86, bodyPaint)
+        if (r.employeeId.isNotBlank()) canvas.drawText("İşçi: ${r.employeeName} [${r.employeeId}]".take(70), margin, y + 104, bodyPaint)
 
         if (photo != null) {
             val left = pageW - margin - photoW

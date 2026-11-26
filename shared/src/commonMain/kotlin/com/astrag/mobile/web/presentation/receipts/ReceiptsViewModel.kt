@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.domain.model.User
+import com.astrag.mobile.web.domain.model.Employee
+import com.astrag.mobile.web.domain.canSeeCrewReceipt
 
 data class ReceiptsUiState(
     val receipts: List<Receipt> = emptyList(),
@@ -27,10 +29,12 @@ data class ReceiptsUiState(
 class ReceiptsViewModel(
     private val currentUser: User
 ) {
+    private var crew: List<Employee> = emptyList()
     private val _uiState = MutableStateFlow(ReceiptsUiState())
     val uiState: StateFlow<ReceiptsUiState> = _uiState.asStateFlow()
 
-    fun updateReceipts(newReceipts: List<Receipt>) {
+    fun updateReceipts(newReceipts: List<Receipt>, employees: List<Employee> = emptyList()) {
+        crew = employees
         _uiState.update { state ->
             val updatedState = state.copy(receipts = newReceipts)
             updatedState.copy(filteredReceipts = filterReceiptsList(updatedState))
@@ -111,13 +115,14 @@ class ReceiptsViewModel(
     }
 
     private fun filterReceiptsList(state: ReceiptsUiState): List<Receipt> {
-        val seesAllReceipts = currentUser.role == "manager" || currentUser.role == "hr" || currentUser.role == "engineer"
         return state.receipts.filter { r ->
             r.category == state.selectedCategory && r.paid == state.showPaid &&
-                    (seesAllReceipts || isOwnReceipt(r)) && (
+                    canSeeCrewReceipt(currentUser, r, crew) && (
                     state.searchQuery.isBlank() ||
                             r.vendor.contains(state.searchQuery, ignoreCase = true) ||
-                            r.id.contains(state.searchQuery, ignoreCase = true)
+                            r.id.contains(state.searchQuery, ignoreCase = true) ||
+                            r.employeeName.contains(state.searchQuery, ignoreCase = true) ||
+                            r.uploadedBy.contains(state.searchQuery, ignoreCase = true)
                     )
         }
     }

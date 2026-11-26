@@ -85,6 +85,9 @@ private fun syncPendingReceiptMirror(db: FirebaseFirestore, workspaceId: String,
                 "uploadedBy" to receipt.uploadedBy,
                 "uploaderEmail" to receipt.uploaderEmail,
                 "uploaderRole" to receipt.uploaderRole,
+                "employeeId" to receipt.employeeId,
+                "employeeName" to receipt.employeeName,
+                "monthFolder" to receiptMonthFolder(receipt.date),
                 "vendor" to receipt.vendor,
                 "photoPath" to receipt.photoPath,
                 "paid" to false,
@@ -104,6 +107,8 @@ private fun parseReceipt(doc: DocumentSnapshot): Receipt? {
         uploadedBy = doc.getString("uploadedBy") ?: "",
         uploaderEmail = doc.getString("uploaderEmail") ?: "",
         uploaderRole = doc.getString("uploaderRole") ?: "",
+        employeeId = doc.getString("employeeId").orEmpty(),
+        employeeName = doc.getString("employeeName").orEmpty(),
         vendor = doc.getString("vendor") ?: "",
         photoPath = doc.getString("photoPath") ?: "",
         paid = doc.getBoolean("paid") ?: false,
@@ -122,6 +127,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
         val activeRegs = mutableListOf<ListenerRegistration>()
         val perCat = HashMap<String, List<Receipt>>()
         val receiptErrorsMap = androidx.compose.runtime.mutableStateMapOf<String, String>()
+        var pendingListener: ListenerRegistration? = null
 
         ReceiptsRepository(
             getNextReceiptId = { workspaceId, onResult ->
@@ -156,6 +162,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     "uploadedBy" to receipt.uploadedBy,
                     "uploaderEmail" to receipt.uploaderEmail,
                     "uploaderRole" to receipt.uploaderRole,
+                    "employeeId" to receipt.employeeId,
+                    "employeeName" to receipt.employeeName,
                     "vendor" to receipt.vendor,
                     "photoPath" to receipt.photoPath,
                     "paid" to receipt.paid,
@@ -164,9 +172,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
 
                 val docRef = receiptDoc(db, workspaceId, receipt.category, monthFolder, receipt.id)
                 docRef.set(data)
-                    .addOnSuccessListener { receiptErrorsMap.remove(receipt.id) }
+                    .addOnSuccessListener { receiptErrorsMap.remove(receipt.id); syncPendingReceiptMirror(db, workspaceId, receipt, createdAtVal) }
                     .addOnFailureListener { e -> receiptErrorsMap[receipt.id] = e.message ?: "Kaydedilemedi" }
-                syncPendingReceiptMirror(db, workspaceId, receipt, createdAtVal)
 
                 // Arayüze anında yanıt vermek için onDone callback'ini hemen tetikliyoruz (offline-safe)
                 onDone(true, null)
@@ -208,11 +215,10 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 activeRegs.clear()
                 perCat.clear()
                 RECEIPT_CATEGORIES.forEach { cat ->
-                    val reg = db.collection(SANTIYELER).document(workspaceId).collection(FISLER)
-                        .document(cat).collection(monthFolder)
-                        .addSnapshotListener { snap, err ->
-                            if (err == null && snap != null) {
-                                val list = snap.documents.mapNotNull { doc ->
+                    val source = db.collection(SANTIYELER).document(workspaceId).collection(FISLER).document(cat).collection(monthFolder)
+                    val reg = observeWorkerRecords(db, source, workspaceId, "uploaderEmail") { documents, err ->
+                            if (err == null && documents != null) {
+                                val list = documents.mapNotNull { doc ->
                                     val r = parseReceipt(doc)
                                     if (r != null) {
                                         if (r.createdAt == 0L && r.photoPath.isNotBlank()) {
@@ -281,6 +287,9 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                                                             "uploadedBy" to r.uploadedBy,
                                                             "uploaderEmail" to r.uploaderEmail,
                                                             "uploaderRole" to r.uploaderRole,
+                                                            "employeeId" to r.employeeId,
+                                                            "employeeName" to r.employeeName,
+                                                            "monthFolder" to receiptMonthFolder(r.date),
                                                             "vendor" to r.vendor,
                                                             "photoPath" to r.photoPath,
                                                             "paid" to false,
@@ -304,10 +313,10 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 }
             },
             observePendingReceipts = { workspaceId, onReceipts ->
-                db.collection(SANTIYELER).document(workspaceId).collection(BEKLEYEN_FISLER)
-                    .addSnapshotListener { snap, err ->
-                        if (err == null && snap != null) {
-                            onReceipts(snap.documents.mapNotNull { parseReceipt(it) }.sortedByDescending { it.date })
+                pendingListener?.remove()
+                pendingListener = observeWorkerRecords(db, db.collection(SANTIYELER).document(workspaceId).collection(BEKLEYEN_FISLER), workspaceId, "uploaderEmail") { documents, err ->
+                        if (err == null && documents != null) {
+                            onReceipts(documents.mapNotNull { parseReceipt(it) }.sortedByDescending { it.date })
                         } else {
                             onReceipts(emptyList())
                         }
@@ -478,6 +487,9 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                                                             "uploadedBy" to r.uploadedBy,
                                                             "uploaderEmail" to r.uploaderEmail,
                                                             "uploaderRole" to r.uploaderRole,
+                                                            "employeeId" to r.employeeId,
+                                                            "employeeName" to r.employeeName,
+                                                            "monthFolder" to receiptMonthFolder(r.date),
                                                             "vendor" to r.vendor,
                                                             "photoPath" to r.photoPath,
                                                             "paid" to false,

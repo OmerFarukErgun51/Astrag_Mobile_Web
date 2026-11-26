@@ -16,5 +16,7 @@ data class Receipt(
     // Bu belgenin en son yazımı sunucuya ULAŞTI MI, yoksa hâlâ cihazda kuyrukta mı (offline ya
     // da ağ bekleniyor) — Firestore'un kendi DocumentSnapshot.metadata.hasPendingWrites'ından
     // türetilir, Firestore'a YAZILMAZ (ADIM 29 — senkron durumu rozeti için).
-    val isPending: Boolean = false
+    val isPending: Boolean = false,
+    val employeeId: String = "",
+    val employeeName: String = ""
 )

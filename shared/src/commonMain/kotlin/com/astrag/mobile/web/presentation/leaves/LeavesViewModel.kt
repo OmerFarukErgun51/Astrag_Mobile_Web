@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.User
-import com.astrag.mobile.web.domain.canSeeLeaveOf
+import com.astrag.mobile.web.domain.*
+import com.astrag.mobile.web.domain.model.Employee
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 
 data class LeavesUiState(
@@ -32,10 +33,12 @@ data class LeavesUiState(
 class LeavesViewModel(
     private val currentUser: User
 ) {
+    private var crew: List<Employee> = emptyList()
     private val _uiState = MutableStateFlow(LeavesUiState())
     val uiState: StateFlow<LeavesUiState> = _uiState.asStateFlow()
 
-    fun updateRequests(newRequests: List<LeaveRequest>) {
+    fun updateRequests(newRequests: List<LeaveRequest>, employees: List<Employee> = emptyList()) {
+        crew = employees
         _uiState.update { state ->
             val updatedState = state.copy(requests = newRequests)
             computeDerivedState(updatedState)
@@ -92,13 +95,7 @@ class LeavesViewModel(
     }
 
     private fun isMine(r: LeaveRequest): Boolean {
-        return if (r.workerEmail.isNotBlank()) {
-            r.workerEmail.equals(currentUser.email, ignoreCase = true)
-        } else {
-            // workerName her zaman "Ad Soyad" birleşik yazılır (bkz. LeavesRequestDialog) —
-            // currentUser.name TEK BAŞINA sadece ad'dır, soyadsız kıyaslama hiçbir zaman eşleşmezdi.
-            r.workerName.equals("${currentUser.name} ${currentUser.surname}".trim(), ignoreCase = true)
-        }
+        return isPersonalLeave(currentUser, r)
     }
 
     private fun computeDerivedState(state: LeavesUiState): LeavesUiState {
@@ -106,7 +103,7 @@ class LeavesViewModel(
         val todayStr = dateKey(today.first, today.second, today.third)
 
         val visible = state.requests.filter { request ->
-            canSeeLeaveOf(currentUser.role, request.role, isOwn = isMine(request))
+            canSeeCrewLeave(currentUser, request, crew)
         }
 
         val filtered = visible.filter { request ->

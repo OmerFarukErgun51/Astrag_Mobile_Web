@@ -15,12 +15,15 @@ import androidx.compose.ui.unit.sp
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.Receipt
 import com.astrag.mobile.web.presentation.navigation.Localization
+import com.astrag.mobile.web.domain.*
+import com.astrag.mobile.web.domain.model.Employee
+import com.astrag.mobile.web.presentation.workers.*
 
 @Composable
-fun rememberReceiptsViewModel(user: User, receipts: List<Receipt>): ReceiptsViewModel {
+fun rememberReceiptsViewModel(user: User, receipts: List<Receipt>, crew: List<Employee>): ReceiptsViewModel {
     val viewModel = remember(user) { ReceiptsViewModel(user) }
-    LaunchedEffect(receipts) {
-        viewModel.updateReceipts(receipts)
+    LaunchedEffect(receipts, crew) {
+        viewModel.updateReceipts(receipts, crew)
     }
     return viewModel
 }
@@ -43,7 +46,10 @@ fun ReceiptsScreen(
     // ayları tek seferlik tarayıp getirir (bkz. ReceiptsRepository.fetchAllReceiptsAllTime).
     onFetchAllReceipts: (onResult: (List<Receipt>) -> Unit) -> Unit = { it(emptyList()) }
 ) {
-    val viewModel = rememberReceiptsViewModel(user, receipts)
+    val crew = rememberWorkerRecords(user)
+    val viewModel = rememberReceiptsViewModel(user, receipts, crew.employees)
+    var chooseWorker by remember(user.email, user.workspaceId) { mutableStateOf(false) }
+    var workerId by remember(user.email, user.workspaceId) { mutableStateOf<String?>(null) }
     val state by viewModel.uiState.collectAsState()
     var errorDetailFor by remember { mutableStateOf<String?>(null) }
     // "Odenenler" listesindeki kart-uzeri sil butonu ve toplu sil butonu icin onay diyaloglari.
@@ -52,7 +58,7 @@ fun ReceiptsScreen(
 
     // Dışa aktarma + ÖDEME yalnızca yönetici, İK ve mühendise açık; işçi ve formende yok
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
-    val canPay = canExport
+    val canPay = user.role in setOf("boss", "manager") || user.isAdmin
     // Yönetici fiş YÜKLEYEMEZ (yalnız görür, dışa aktarır, öder). Diğer roller yükleyebilir.
     val canUpload = user.role != "manager"
     // Grafik/analiz fişler ekranında yöneticiye GÖSTERİLMEZ (kendi dashboard'unda tüm şantiyeler için görecek).
@@ -76,8 +82,12 @@ fun ReceiptsScreen(
             chartView = state.showChart,
             onCategorySelected = { viewModel.selectCategory(it) },
             onExcelClick = { viewModel.setExportGeneral(false); viewModel.setShowExportDialog(true) },
-            onScanClick = { viewModel.setShowScanDialog(true) }
+            onScanClick = { workerId = null; viewModel.setShowScanDialog(true) }
         )
+        if (user.role in setOf("foreman", "engineer", "hr")) {
+            OutlinedButton(onClick = { chooseWorker = true }, modifier = Modifier.fillMaxWidth()) { Text("İşçi Fişi Ekle") }
+            crew.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
 
         // 1b. AY SEÇİCİ — herkese açık. Fiş listesi Firestore'dan tek seferde tek ayın verisini
         // çeker (bkz. App.kt observeReceiptsForMonth); bir fişin "date" alanı o an görüntülenen
@@ -151,7 +161,7 @@ fun ReceiptsScreen(
                             onClick = { viewModel.setSelectedReceipt(receipt) },
                             errorMessage = receiptErrors[receipt.id],
                             onTapError = { errorDetailFor = receiptErrors[receipt.id] },
-                            onDelete = if (state.showPaid) { { receiptPendingDelete = receipt } } else null
+                            onDelete = if (state.showPaid && canPay) { { receiptPendingDelete = receipt } } else null
                         )
                     }
                 }
@@ -159,17 +169,23 @@ fun ReceiptsScreen(
         }
     }
 
+    if (chooseWorker) CrewEmployeePicker("Fiş için işçi seçin", crew, { workerId = it.id; chooseWorker = false; viewModel.setShowScanDialog(true) }, { chooseWorker = false })
+
     // 3. OCR TARAMA DİALOGU
     if (state.showScanDialog) {
+        val employee = crew.employees.firstOrNull { it.id == workerId }
         ReceiptScanDialog(
             category = state.selectedCategory,
             uploadedBy = "${user.name} ${user.surname}".trim(),
             uploaderEmail = user.email,
             uploaderRole = user.role,
             lang = lang,
+            employeeName = if (workerId != null) employee?.fullName ?: "İşçi" else null,
+            validationError = if (workerId != null && (employee == null || !canRecordForEmployee(user, employee))) "İşçi ataması değişti veya kayıt arşivlendi. Ekibinizi kontrol edin." else null,
             onDismiss = { viewModel.setShowScanDialog(false) },
             onSave = { newReceipt ->
-                onAddReceipt(newReceipt)
+                if (workerId == null) onAddReceipt(newReceipt)
+                else if (employee != null && canRecordForEmployee(user, employee)) onAddReceipt(newReceipt.copy(employeeId = employee.id, employeeName = employee.fullName))
                 viewModel.setShowScanDialog(false)
             }
         )
@@ -181,6 +197,8 @@ fun ReceiptsScreen(
             receipt = receipt,
             lang = lang,
             canPay = canPay && !receipt.paid,
+            canEdit = canEditCrewReceipt(user, receipt, crew.employees),
+            canDelete = canPay || canEditCrewReceipt(user, receipt, crew.employees),
             onUpdate = { updated ->
                 onUpdateReceipt(updated)
                 viewModel.setSelectedReceipt(null)

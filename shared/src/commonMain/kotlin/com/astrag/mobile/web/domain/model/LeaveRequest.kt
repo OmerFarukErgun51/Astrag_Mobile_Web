@@ -20,5 +20,8 @@ data class LeaveRequest(
     // BENZERSİZ bir bildirim ID'si üretir; aksi halde önceki kararın bildirimi "okundu/silindi"
     // işaretliyse aynı ID'yi paylaşan yeni karar sessizce gizli kalırdı.
     var decidedAt: Long = 0L,
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    val employeeId: String = "",
+    val recordedByEmail: String = "",
+    val recordedByName: String = ""
 )

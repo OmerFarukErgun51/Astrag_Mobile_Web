@@ -106,7 +106,10 @@ fun LeaveRequestDialog(
     user: User,
     lang: String,
     onDismiss: () -> Unit,
-    onSend: (LeaveRequest) -> Unit
+    onSend: (LeaveRequest) -> Unit,
+    employeeName: String? = null,
+    validationError: String? = null,
+    existingWorkerLeaves: List<LeaveRequest> = emptyList()
 ) {
     val monthNames = if (lang == "en") {
         listOf("January", "February", "March", "April", "May", "June",
@@ -135,13 +138,15 @@ fun LeaveRequestDialog(
     val endAbs = absoluteDay(end.first, end.second, end.third)
     val validRange = endAbs >= startAbs && totalDays >= 1
     // Bir tür seçilmişse (eski mantık) ya da serbest gerekçe yazılmışsa gönderilebilir
-    val canSend = validRange && (selectedType != null || reason.isNotBlank())
+    val error = validationError ?: if (com.astrag.mobile.web.domain.overlapsWorkerLeave(existingWorkerLeaves,
+        formatDate(start.first, start.second, start.third), formatDate(end.first, end.second, end.third))) "Bu işçinin seçili tarihlerde başka bir izni var." else null
+    val canSend = validRange && (selectedType != null || reason.isNotBlank()) && error == null
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = Localization.t("Yeni İzin Talebi", lang),
+                text = if (employeeName != null) "İşçi İzni Kaydet" else Localization.t("Yeni İzin Talebi", lang),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black,
@@ -154,6 +159,8 @@ fun LeaveRequestDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                employeeName?.let { Text("İşçi: $it", color = Color.Black, fontWeight = FontWeight.Bold) }
+                error?.let { Text(it, color = Color(0xFFC62828)) }
                 // 1. İZİN TÜRÜ (2x2 seçim)
                 SectionLabel(Localization.t("İzin Türü", lang))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -268,7 +275,7 @@ fun LeaveRequestDialog(
                 },
                 enabled = canSend
             ) {
-                Text(Localization.t("Talebi Gönder", lang))
+                Text(if (employeeName != null) "İzni Kaydet" else Localization.t("Talebi Gönder", lang))
             }
         },
         dismissButton = {

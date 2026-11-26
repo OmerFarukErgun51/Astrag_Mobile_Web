@@ -38,7 +38,9 @@ fun ReceiptDetailDialog(
     onUpdate: (Receipt) -> Unit,
     onDelete: () -> Unit,
     onPay: () -> Unit = {},
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    canEdit: Boolean = true,
+    canDelete: Boolean = true
 ) {
     var showPayConfirm by remember { mutableStateOf(false) }
     if (showPayConfirm) {
@@ -135,6 +137,7 @@ fun ReceiptDetailDialog(
                 // Düzenlenebilir alanlar
                 OutlinedTextField(
                     value = vendor,
+                    enabled = canEdit,
                     onValueChange = { vendor = it },
                     label = { Text(Localization.t("İşletme / Bayi", lang)) },
                     singleLine = true,
@@ -158,7 +161,7 @@ fun ReceiptDetailDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(Color(0xFFEDEDED), RoundedCornerShape(4.dp))
-                        .clickable { showDatePicker = true }
+                        .clickable(enabled = canEdit) { showDatePicker = true }
                         .padding(horizontal = 14.dp, vertical = 16.dp)
                 ) {
                     Row(
@@ -173,6 +176,7 @@ fun ReceiptDetailDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = amount,
+                    enabled = canEdit,
                     onValueChange = { amount = it },
                     label = { Text(Localization.t("Tutar (TL)", lang)) },
                     singleLine = true,
@@ -181,6 +185,7 @@ fun ReceiptDetailDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(4.dp))
+                if (receipt.employeeId.isNotBlank()) Text("İşçi: ${receipt.employeeName} · ${receipt.employeeId}", fontSize = 12.sp, color = Color.Black, modifier = Modifier.fillMaxWidth())
                 Text(
                     text = "${Localization.t("Yükleyen", lang)}: ${receipt.uploadedBy}",
                     fontSize = 12.sp,
@@ -221,6 +226,7 @@ fun ReceiptDetailDialog(
                 ) {
                     Button(
                         onClick = onDelete,
+                        enabled = canDelete,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
@@ -237,7 +243,7 @@ fun ReceiptDetailDialog(
                                 )
                             )
                         },
-                        enabled = amountValid,
+                        enabled = canEdit && amountValid,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))

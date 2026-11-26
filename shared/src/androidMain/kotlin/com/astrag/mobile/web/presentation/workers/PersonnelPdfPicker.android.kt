@@ -61,7 +61,14 @@ actual fun rememberPersonnelPdfPicker(onSelected: (SelectedPdf) -> Unit, onError
                     } catch (error: Exception) { file.delete(); throw error }
                 }
             }
-            result.onSuccess(selected).onFailure { failed(it.localizedMessage ?: "PDF seçilemedi.") }
+            result.onSuccess(selected).onFailure {
+                val message = when (it.message) {
+                    "PDF en fazla 10 MB olabilir." -> "PDF en fazla 10 MB olabilir."
+                    "Geçerli bir PDF dosyası seçin." -> "Geçerli bir PDF dosyası seçin."
+                    else -> "PDF seçilemedi. Dosyaya erişiminizi kontrol edip yeniden deneyin."
+                }
+                failed(message)
+            }
         }
     }
     return { launcher.launch(arrayOf("application/pdf")) }

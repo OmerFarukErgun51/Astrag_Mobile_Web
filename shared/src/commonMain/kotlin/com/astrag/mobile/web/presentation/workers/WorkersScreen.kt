@@ -104,7 +104,7 @@ fun WorkersScreen(
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text(
-            text = Localization.t("Yetkililer", lang),
+            text = Localization.t("Çalışanlar", lang),
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary

@@ -51,6 +51,7 @@ beforeEach(async () => {
     batch.set(doc(db, 'Santiyeler', 'b'), { creatorEmail: 'other-manager@test.com', name: 'B' });
     batch.set(doc(db, 'Santiyeler', 'new'), { creatorEmail: 'manager@test.com', name: 'New' });
     batch.set(doc(db, 'Santiyeler', 'b', 'Izinler', 'private'), { workerEmail: 'someone@test.com', status: 'pending' });
+    for (const ws of ['a', 'b']) batch.set(doc(db, 'Santiyeler', ws, 'Izinler', 'ownMember'), { workerEmail: 'member@test.com', status: 'pending' });
     batch.set(mirrorRef(db, 'a', 'pending@test.com'), fixtures['pending@test.com']);
     await batch.commit();
   });
@@ -125,7 +126,8 @@ test('switching to an already approved workspace remains allowed', async () => {
   batch.update(userRef(db, email), { workspaceId: 'b', status: 'approved' });
   batch.set(mirrorRef(db, 'b', email), { ...data, workspaceId: 'b' });
   await assertSucceeds(batch.commit());
-  await assertSucceeds(getDoc(doc(db, 'Santiyeler', 'b', 'Izinler', 'private')));
+  await assertSucceeds(getDoc(doc(db, 'Santiyeler', 'b', 'Izinler', 'ownMember')));
+  await assertFails(getDoc(doc(db, 'Santiyeler', 'b', 'Izinler', 'private')));
 });
 
 test('self mirror cannot grant a membership or a different role', async () => {
@@ -254,9 +256,9 @@ test('self can drop a membership without granting a replacement', async () => {
 test('approved workspace access is available before and after a profile-only edit', async () => {
   const email = 'member@test.com';
   const db = dbFor(email);
-  await assertSucceeds(getDoc(doc(db, 'Santiyeler', 'a', 'Izinler', 'any')));
+  await assertSucceeds(getDoc(doc(db, 'Santiyeler', 'a', 'Izinler', 'ownMember')));
   await assertSucceeds(updateDoc(userRef(db, email), { phone: '456' }));
-  await assertSucceeds(getDoc(doc(db, 'Santiyeler', 'a', 'Izinler', 'any')));
+  await assertSucceeds(getDoc(doc(db, 'Santiyeler', 'a', 'Izinler', 'ownMember')));
 });
 
 test('changing only the active workspace cannot bypass approval', async () => {

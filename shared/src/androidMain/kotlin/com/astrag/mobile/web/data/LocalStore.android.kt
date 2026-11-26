@@ -38,6 +38,9 @@ private class AndroidLocalStore(context: Context) : LocalStore {
                     date = o.optString("date"),
                     amount = o.optDouble("amount", 0.0),
                     uploadedBy = o.optString("uploadedBy"),
+                    uploaderEmail = o.optString("uploaderEmail"), uploaderRole = o.optString("uploaderRole"),
+                    employeeId = o.optString("employeeId"), employeeName = o.optString("employeeName"),
+                    paid = o.optBoolean("paid"), createdAt = o.optLong("createdAt"),
                     vendor = o.optString("vendor"),
                     photoPath = o.optString("photoPath")
                 )
@@ -54,6 +57,9 @@ private class AndroidLocalStore(context: Context) : LocalStore {
                 put("date", r.date)
                 put("amount", r.amount)
                 put("uploadedBy", r.uploadedBy)
+                put("uploaderEmail", r.uploaderEmail); put("uploaderRole", r.uploaderRole)
+                put("employeeId", r.employeeId); put("employeeName", r.employeeName)
+                put("paid", r.paid); put("createdAt", r.createdAt)
                 put("vendor", r.vendor)
                 put("photoPath", r.photoPath)
             })
@@ -71,6 +77,8 @@ private class AndroidLocalStore(context: Context) : LocalStore {
                     id = o.optString("id"),
                     workerName = o.optString("workerName"),
                     workerEmail = o.optString("workerEmail"),
+                    employeeId = o.optString("employeeId"), recordedByEmail = o.optString("recordedByEmail"), recordedByName = o.optString("recordedByName"),
+                    createdAt = o.optLong("createdAt"), decidedAt = o.optLong("decidedAt"),
                     role = o.optString("role"),
                     startDate = o.optString("startDate"),
                     endDate = o.optString("endDate"),
@@ -94,6 +102,8 @@ private class AndroidLocalStore(context: Context) : LocalStore {
                 put("id", l.id)
                 put("workerName", l.workerName)
                 put("workerEmail", l.workerEmail)
+                put("employeeId", l.employeeId); put("recordedByEmail", l.recordedByEmail); put("recordedByName", l.recordedByName)
+                put("createdAt", l.createdAt); put("decidedAt", l.decidedAt)
                 put("role", l.role)
                 put("startDate", l.startDate)
                 put("endDate", l.endDate)
