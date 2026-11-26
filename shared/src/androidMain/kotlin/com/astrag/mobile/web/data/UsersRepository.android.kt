@@ -386,6 +386,16 @@ actual fun rememberUsersRepository(): UsersRepository {
                         profile["status"] = status
                         profile["workspaceIds"] = update.workspaceIds
                         profile["approvedWorkspaceIds"] = update.approvedWorkspaceIds
+                        // Güvenlik kuralları kopyadaki üyelik metadatasını global kaydın transaction
+                        // sonrasındaki haliyle karşılaştırır; yeni damgalar iki belgede de aynı olmalı.
+                        if (isNewJoin) {
+                            profile["workspaceJoinedAt"] = user.workspaceJoinedAt +
+                                (workspaceId to updates.getValue("workspaceJoinedAt.$workspaceId"))
+                        }
+                        if (status == "pending") {
+                            profile["pendingSinceMillis"] = user.pendingSinceMillis +
+                                (workspaceId to updates.getValue("pendingSinceMillis.$workspaceId"))
+                        }
                         val profileRef = db.collection(SANTIYELER).document(workspaceId)
                             .collection(KULLANICILAR).document(email.lowercase())
                         txn.set(profileRef, profile)

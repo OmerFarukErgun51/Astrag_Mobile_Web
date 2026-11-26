@@ -84,6 +84,85 @@ service cloud.firestore {
       return role == 'boss' || role == 'manager' || role == 'hr' || role == 'engineer';
     }
 
+    function ids(data, field) {
+      return data.get(field, '').split(',').removeAll(['']);
+    }
+
+    function workspaceDoc(wsId) {
+      return /databases/$(database)/documents/Santiyeler/$(wsId);
+    }
+
+    // Yeni şantiyenin kurucusu ilk üyeliğini onaylayabilir. Kurucu alanı sonradan değişmez.
+    function amWorkspaceCreator(wsId) {
+      return wsId != '' && myRole() in ['boss', 'manager']
+        && existsAfter(workspaceDoc(wsId))
+        && getAfter(workspaceDoc(wsId)).data.get('creatorEmail', '').lower() == myEmail()
+        && !(wsId in get(userDoc(myEmail())).data.get('workspaceJoinedAt', {}).keys())
+        && !(wsId in get(userDoc(myEmail())).data.get('bannedWorkspaces', {}).keys());
+    }
+
+    function canManageMembership(wsId) {
+      return wsId != '' && (amAdmin() || myRole() == 'boss'
+        || (canManageWorkersRole(myRole()) && (memberOf(wsId) || amWorkspaceCreator(wsId))));
+    }
+
+    // Her yazım en fazla bir şantiyeden yetki alır/verir. Başka şantiyelerin onayı korunur.
+    function authorizedMembershipChange(before, after) {
+      let added = ids(after, 'approvedWorkspaceIds').removeAll(ids(before, 'approvedWorkspaceIds'));
+      let removed = ids(before, 'approvedWorkspaceIds').removeAll(ids(after, 'approvedWorkspaceIds'));
+      return (added.size() == 0 || (added.toSet().size() == 1 && canManageMembership(added[0])))
+        && (removed.size() == 0 || (removed.toSet().size() == 1 && canManageMembership(removed[0])));
+    }
+
+    function validOwnWorkspaceState(data) {
+      let wsId = data.get('workspaceId', '');
+      let status = data.get('status', '');
+      return (wsId == '' && status in ['', 'pending'])
+        || (wsId != '' && existsAfter(workspaceDoc(wsId)) && wsId in ids(data, 'workspaceIds')
+          && ((status == 'approved' && wsId in ids(data, 'approvedWorkspaceIds'))
+            || (status == 'pending' && !(wsId in ids(data, 'approvedWorkspaceIds')))));
+    }
+
+    function safeOwnProfileUpdate() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let wsId = after.get('workspaceId', '');
+      let added = ids(after, 'approvedWorkspaceIds').removeAll(ids(before, 'approvedWorkspaceIds'));
+      let creatorJoin = added.size() > 0 && added.toSet().hasOnly([wsId])
+        && (myRole() == 'boss' || amWorkspaceCreator(wsId));
+      return after.diff(before).affectedKeys().hasOnly([
+          'adSoyad', 'name', 'surname', 'phone', 'profilePictureUrl', 'fcmToken', 'fcmUpdatedAt',
+          'workspaceId', 'status', 'workspaceIds', 'approvedWorkspaceIds', 'pendingSinceMillis', 'workspaceJoinedAt'
+        ])
+        && (added.size() == 0 || creatorJoin)
+        && ids(after, 'workspaceIds').hasOnly(ids(before, 'workspaceIds').concat([wsId]))
+        && validOwnWorkspaceState(after)
+        && after.get('pendingSinceMillis', {}).diff(before.get('pendingSinceMillis', {})).affectedKeys().hasOnly([wsId])
+        && (after.get('workspaceJoinedAt', {}) == before.get('workspaceJoinedAt', {})
+          || (creatorJoin && after.get('workspaceJoinedAt', {}).diff(before.get('workspaceJoinedAt', {})).affectedKeys().hasOnly([wsId])));
+    }
+
+    // Üyelik kopyası yetki kaynağı değildir; kişinin kendi yazdığı kopya global kaydı izler.
+    // getAfter, global profil + kopyanın aynı transaction içindeki yeni halini doğrular.
+    function safeOwnMembershipMirror(wsId) {
+      let global = getAfter(userDoc(myEmail())).data;
+      let data = request.resource.data;
+      return wsId in ids(global, 'workspaceIds')
+        && data.get('email', '').lower() == myEmail()
+        && data.get('workspaceId', '') == wsId
+        && data.get('role', '') == global.get('role', '')
+        && data.get('uid', '') == global.get('uid', '')
+        && data.get('isAdmin', false) == global.get('isAdmin', false)
+        && data.get('isPrimaryAdmin', false) == global.get('isPrimaryAdmin', false)
+        && data.get('primaryAdminSince', 0) == global.get('primaryAdminSince', 0)
+        && data.get('bannedWorkspaces', {}) == global.get('bannedWorkspaces', {})
+        && data.get('approvedByEmail', {}) == global.get('approvedByEmail', {})
+        && data.get('workspaceJoinedAt', {}) == global.get('workspaceJoinedAt', {})
+        && data.get('pendingSinceMillis', {}) == global.get('pendingSinceMillis', {})
+        && data.get('approvedWorkspaceIds', '') == global.get('approvedWorkspaceIds', '')
+        && data.get('status', '') == (wsId in ids(global, 'approvedWorkspaceIds') ? 'approved' : 'pending');
+    }
+
     // ---- Sistem Ayarları: /SistemAyarlari/bakimModu ----
     match /SistemAyarlari/bakimModu {
       allow read: if true;
@@ -106,11 +185,23 @@ service cloud.firestore {
       // İlk admin ve müdür bootstrap'i Firebase Console'dan elle yapılır veya admin panelden atanır.
       allow create: if signedIn()
         && email == myEmail()
+        && request.resource.data.get('email', '').lower() == myEmail()
+        && request.resource.data.get('uid', request.auth.uid) == request.auth.uid
         && request.resource.data.get('role', '') == ''
-        && request.resource.data.get('isAdmin', false) == false;
+        && request.resource.data.get('isAdmin', false) == false
+        && request.resource.data.get('isPrimaryAdmin', false) == false
+        && request.resource.data.get('primaryAdminSince', 0) == 0
+        && request.resource.data.get('workspaceId', '') == ''
+        && request.resource.data.get('workspaceIds', '') == ''
+        && request.resource.data.get('approvedWorkspaceIds', '') == ''
+        && request.resource.data.get('status', '') in ['', 'pending']
+        && request.resource.data.get('bannedWorkspaces', {}) == {}
+        && request.resource.data.get('approvedByEmail', {}) == {}
+        && request.resource.data.get('workspaceJoinedAt', {}) == {}
+        && request.resource.data.get('pendingSinceMillis', {}) == {};
 
       // Güncelleme:
-      //  - KENDİ dokümanın: rol SABİT kalmalı (profil/şantiye alanları serbest).
+      //  - KENDİ dokümanın: yalnız profil, katılım isteği ve mevcut onaylı şantiyeler arası geçiş.
       //  - BAŞKASI: yalnız kendinden DÜŞÜK rütbeliyi ve yalnız kendi rütbenin ALTINDAKİ role.
       allow update: if signedIn() && (
         // Admin: HERKESİ günceller (rütbe kısıtı yok), AMA kendi isAdmin alanını değiştiremez —
@@ -120,15 +211,12 @@ service cloud.firestore {
           && request.resource.data.get('isAdmin', false) != resource.data.get('isAdmin', false)
         ))
         ||
-        // Kendi profilini düzenleme: rol VE isAdmin SABİT kalmalı (yalnız ad/telefon/foto gibi
-        // profil alanları serbest).
-        (email == myEmail()
-          && request.resource.data.get('role', '') == resource.data.get('role', '')
-          && request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false))
+        (email == myEmail() && safeOwnProfileUpdate())
         ||
-        // Mevcut şantiye-hiyerarşisi kuralı — değişmedi.
-        (rank(myRole()) > rank(resource.data.get('role', ''))
+        (email != myEmail() && canManageWorkersRole(myRole())
+          && rank(myRole()) > rank(resource.data.get('role', ''))
           && rank(request.resource.data.get('role', '')) < rank(myRole())
+          && authorizedMembershipChange(resource.data, request.resource.data)
           && request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false))
       ) && !(
         request.resource.data.get('isAdmin', false) == true
@@ -174,14 +262,18 @@ service cloud.firestore {
     match /Santiyeler/{wsId} {
       // Listeleme / davet kodu ile katılma için okuma girişe açık (ad + kod; hassas değil).
       allow read: if signedIn();
-      // Kur / sil: yalnız Müdür veya Yönetici.
-      allow create, delete: if signedIn()
-        && (myRole() == 'boss' || myRole() == 'manager');
+      // Kurucu kimliği ilk yazımda doğrulanır; başka bir şantiyeyi sahiplenmek için değiştirilemez.
+      allow create: if signedIn() && myRole() in ['boss', 'manager']
+        && request.resource.data.get('creatorEmail', '').lower() == myEmail();
+      allow delete: if signedIn()
+        && (myRole() == 'boss' || (myRole() == 'manager' && (memberOf(wsId) || amWorkspaceCreator(wsId))));
       // Güncelle: Müdür/Yönetici + sistem admini. amAdmin(): şantiye bazlı bakım modu
       // (maintenanceActive/maintenanceMessage) admin panelinden herhangi bir sistem admini
       // tarafından açılıp kapatılabilir.
       allow update: if signedIn()
-        && (myRole() == 'boss' || myRole() == 'manager' || amAdmin());
+        && request.resource.data.get('creatorEmail', '') == resource.data.get('creatorEmail', '')
+        && (myRole() == 'boss' || amAdmin()
+          || (myRole() == 'manager' && (memberOf(wsId) || amWorkspaceCreator(wsId))));
 
       // ---- Üyeler: kendi üyelik kopyanı yazabilirsin (katılma/pending); okuma üyelere ----
       // KÖK NEDEN (kullanıcı bildirimi: "formen mühendisi işçi olarak onaylayabiliyor"): bu kural
@@ -192,8 +284,8 @@ service cloud.firestore {
       match /Kullanicilar/{memberEmail} {
         allow read: if signedIn() && memberOf(wsId);
 
-        // Oluşturma: KENDİ katılma kaydını her zaman yazabilirsin (rol istemci tarafında ""
-        // olarak gelir). BAŞKASININ kaydını yalnız onaylama yetkin varsa VE ona kendi rütbenin
+        // Oluşturma: KENDİ kaydın global üyelikle tutarlı olmalı. BAŞKASININ kaydını yalnız
+        // o şantiyede onaylama yetkin varsa VE ona kendi rütbenin
         // ALTINDA bir rol veriyorsan oluşturabilirsin (approveUser/updateUserWorkspace bu yolu
         // kullanır — işlemi yapan onaylayan kişidir, onaylanan değil).
         // amAdmin(): admin panelin updateUserRole işlemi TEK bir transaction içinde global
@@ -201,20 +293,20 @@ service cloud.firestore {
         // (txn.set); global dokümanda olduğu gibi burada da admin bypass'ı olmazsa txn.set bu
         // kuralda reddedilir ve TÜM transaction (global yazma dahil) geri alınır.
         allow create: if signedIn() && (
-          memberEmail == myEmail()
+          (memberEmail == myEmail() && safeOwnMembershipMirror(wsId))
           || amAdmin()
-          || (canManageWorkersRole(myRole()) && rank(request.resource.data.get('role', '')) < rank(myRole()))
+          || (memberEmail != myEmail() && canManageMembership(wsId)
+              && rank(request.resource.data.get('role', '')) < rank(myRole()))
         );
 
-        // Güncelleme: KENDİ kaydını rolünü DEĞİŞTİRMEDEN güncelleyebilirsin; BAŞKASININ kaydını
+        // Güncelleme: KENDİ kaydın global üyelikle tutarlı olmalı; BAŞKASININ kaydını
         // yalnız onaylama yetkin varsa VE kendi rütbenin ALTINDAKİ bir role atıyorsan (global
         // /Kullanicilar kuralıyla aynı desen + canManageWorkersRole eklendi). amAdmin(): yukarıdaki
         // yorumdaki aynı sebep — admin'in updateUserRole transaction'ı bu aynayı da güncelliyor.
         allow update: if signedIn() && (
-          (memberEmail == myEmail()
-            && request.resource.data.get('role', '') == resource.data.get('role', ''))
+          (memberEmail == myEmail() && safeOwnMembershipMirror(wsId))
           || amAdmin()
-          || (canManageWorkersRole(myRole())
+          || (memberEmail != myEmail() && canManageMembership(wsId)
               && rank(myRole()) > rank(resource.data.get('role', ''))
               && rank(request.resource.data.get('role', '')) < rank(myRole()))
         );
