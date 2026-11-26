@@ -22,13 +22,15 @@ class PersonnelPermissionsTest {
         assertFalse(canEditPersonnel(foreman, "a"))
     }
 
-    @Test fun onlyScopedHrAndEngineerEditPersonnel() {
-        for (role in listOf("hr", "engineer")) {
+    @Test fun managersHrAndEngineersEditOnlyTheirApprovedWorkspaces() {
+        for (role in listOf("manager", "hr", "engineer")) {
             assertTrue(canEditPersonnel(user(role), "a"))
             assertFalse(canEditPersonnel(user(role), "b"))
             assertTrue(canReadPersonnelDocuments(user(role), employee))
         }
-        for (role in listOf("boss", "manager", "foreman", "worker", "")) assertFalse(canEditPersonnel(user(role), "a"))
+        for (role in listOf("foreman", "worker", "")) assertFalse(canEditPersonnel(user(role), "a"))
+        assertTrue(canEditPersonnel(user("boss", ""), "b"))
+        assertFalse(canEditPersonnel(user("boss", "").copy(isActive = false), "b"))
     }
 
     @Test fun directorReadsAllButWorkerAndInactiveAccountsReadNothing() {
@@ -79,7 +81,7 @@ class PersonnelPermissionsTest {
     }
 
     @Test fun sdkFailureCodesProduceTurkishMessagesWithoutRawDiagnostics() {
-        assertEquals("Bu işlem için erişim izni bulunamadı. Seçili şantiyede İK veya mühendis yetkinizi kontrol edin.", personnelErrorMessage("PERMISSION_DENIED", "İşlem başarısız."))
+        assertEquals("Bu işlem için erişim izni bulunamadı. Seçili şantiyedeki yetkinizi kontrol edin.", personnelErrorMessage("PERMISSION_DENIED", "İşlem başarısız."))
         assertEquals("Oturumunuz doğrulanamadı. Çıkış yapıp yeniden giriş yapın.", personnelErrorMessage("UNAUTHENTICATED", "İşlem başarısız."))
         assertEquals("İşlem başarısız.", personnelErrorMessage("UNKNOWN", "İşlem başarısız."))
         assertEquals("Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.", personnelErrorMessage("UNAVAILABLE", "İşlem başarısız."))
@@ -105,7 +107,9 @@ class PersonnelPermissionsTest {
         assertFalse(canReadPersonnel(user("foreman", "b"), shared.copy(foremanEmail = "other@test.com")))
         assertTrue(canEditPersonnel(user("hr", "a,b"), shared))
         assertFalse(canEditPersonnel(user("hr", "a"), shared))
-        assertFalse(canEditPersonnel(user("manager", "a,b"), shared))
+        assertTrue(canEditPersonnel(user("manager", "a,b"), shared))
+        assertFalse(canEditPersonnel(user("manager", "a"), shared))
+        assertTrue(canEditPersonnel(user("boss", ""), shared))
         assertTrue(canUploadPersonnelDocuments(user("engineer", "b"), shared))
         assertFalse(canUploadPersonnelDocuments(user("foreman", "a,b"), shared))
         assertFalse(canUploadPersonnelDocuments(user("engineer", "c"), shared))

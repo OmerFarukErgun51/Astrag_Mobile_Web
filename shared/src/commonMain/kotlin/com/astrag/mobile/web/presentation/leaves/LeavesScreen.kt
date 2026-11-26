@@ -22,12 +22,16 @@ import com.astrag.mobile.web.domain.canSeeLeaveOf
 import com.astrag.mobile.web.domain.canSeeLeaveCalendar
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.navigation.Localization
+import com.astrag.mobile.web.domain.*
+import com.astrag.mobile.web.domain.model.Employee
+import com.astrag.mobile.web.presentation.workers.*
+import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 
 @Composable
-fun rememberLeavesViewModel(user: User, requests: List<LeaveRequest>): LeavesViewModel {
+fun rememberLeavesViewModel(user: User, requests: List<LeaveRequest>, crew: List<Employee>): LeavesViewModel {
     val viewModel = remember(user) { LeavesViewModel(user) }
-    LaunchedEffect(requests) {
-        viewModel.updateRequests(requests)
+    LaunchedEffect(requests, crew) {
+        viewModel.updateRequests(requests, crew)
     }
     return viewModel
 }
@@ -42,7 +46,10 @@ fun LeavesScreen(
     onReject: (LeaveRequest, String) -> Unit,
     onUpdate: (LeaveRequest, Int) -> Unit
 ) {
-    val viewModel = rememberLeavesViewModel(user, requests)
+    val crew = rememberWorkerRecords(user)
+    val viewModel = rememberLeavesViewModel(user, requests, crew.employees)
+    var chooseWorker by remember(user.email, user.workspaceId) { mutableStateOf(false) }
+    var workerId by remember(user.email, user.workspaceId) { mutableStateOf<String?>(null) }
     val state by viewModel.uiState.collectAsState()
 
     val today = remember { currentDate() }
@@ -51,7 +58,7 @@ fun LeavesScreen(
     // Excel dışa aktarma yalnızca yönetici / İK / mühendiste görünür
     val canExport = user.role == "manager" || user.role == "hr" || user.role == "engineer"
     // Takvimi ve ekip izinlerini görebilen roller (yönetici / İK / mühendis)
-    val showCalendarToggle = canSeeLeaveCalendar(user.role)
+    val showCalendarToggle = canSeeLeaveCalendar(user.role) || user.role == "foreman"
 
     // Platforma özel dışa aktarıcı (Aç = görüntüle, İndir = İndirilenler klasörü)
     val exporter = rememberLeaveExporter { _, message -> if (message.isNotBlank()) viewModel.setExportMessage(message) }
@@ -72,6 +79,10 @@ fun LeavesScreen(
                 if (state.hasActiveLeave) viewModel.setActiveLeaveWarning(true) else viewModel.setShowAddDialog(true)
             }
         )
+        if (user.role in setOf("foreman", "engineer", "hr")) {
+            OutlinedButton(onClick = { chooseWorker = true }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text("Çalışan İzni") }
+            crew.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
 
         // 2. LİSTE / TAKVİM GEÇİŞİ (yalnız yönetici / İK / mühendis)
         if (showCalendarToggle) {
@@ -135,7 +146,9 @@ fun LeavesScreen(
                             items(teamPending, key = { it.id }) { request ->
                                 LeaveListCard(request, user.role, isOwn = false, lang,
                                     onApprove = { onApprove(request) },
-                                    onReject = { viewModel.setRejectingRequest(request) })
+                                    onReject = { viewModel.setRejectingRequest(request) },
+                                    onEdit = if (canEditCrewLeave(user, request, crew.employees) && request.endDate >= todayStr) ({ viewModel.setEditingLeaveRequest(request) }) else null,
+                                    crewDecision = canDecideCrewLeave(user, request, crew.employees))
                             }
                         }
                         if (teamApproved.isNotEmpty()) {
@@ -143,7 +156,9 @@ fun LeavesScreen(
                             items(teamApproved, key = { it.id }) { request ->
                                 LeaveListCard(request, user.role, isOwn = false, lang,
                                     onApprove = { onApprove(request) },
-                                    onReject = { viewModel.setRejectingRequest(request) })
+                                    onReject = { viewModel.setRejectingRequest(request) },
+                                    onEdit = if (canEditCrewLeave(user, request, crew.employees) && request.endDate >= todayStr) ({ viewModel.setEditingLeaveRequest(request) }) else null,
+                                    crewDecision = canDecideCrewLeave(user, request, crew.employees))
                             }
                         }
                         if (teamRejected.isNotEmpty()) {
@@ -151,7 +166,8 @@ fun LeavesScreen(
                             items(teamRejected, key = { it.id }) { request ->
                                 LeaveListCard(request, user.role, isOwn = false, lang,
                                     onApprove = { onApprove(request) },
-                                    onReject = { viewModel.setRejectingRequest(request) })
+                                    onReject = { viewModel.setRejectingRequest(request) },
+                                    crewDecision = canDecideCrewLeave(user, request, crew.employees))
                             }
                         }
                     } else {
@@ -166,6 +182,20 @@ fun LeavesScreen(
                 }
             }
         }
+    }
+
+    if (chooseWorker) CrewEmployeePicker("İzin kaydı için işçi seçin", crew, { workerId = it.id; chooseWorker = false }, { chooseWorker = false })
+    workerId?.let { id ->
+        val employee = crew.employees.firstOrNull { it.id == id }
+        LeaveRequestDialog(user, lang, onDismiss = { workerId = null }, employeeName = employee?.fullName ?: "İşçi",
+            existingWorkerLeaves = requests.filter { it.employeeId == id },
+            validationError = if (employee == null || !canRecordForEmployee(user, employee)) "İşçi ataması değişti veya kayıt arşivlendi. Ekibinizi kontrol edin." else null,
+            onSend = { draft ->
+                if (employee != null && canRecordForEmployee(user, employee)) {
+                    onSubmit(approvedCrewLeave(user, employee, draft, nowMillis()))
+                    workerId = null
+                }
+            })
     }
 
     // 4. İZİN TALEP EKLEME PENCERESİ
@@ -344,15 +374,16 @@ private fun LeaveListCard(
     lang: String,
     onApprove: () -> Unit,
     onReject: () -> Unit,
-    onEdit: (() -> Unit)? = null
+    onEdit: (() -> Unit)? = null,
+    crewDecision: Boolean = false
 ) {
     LeaveHistoryCard(
         request = request,
-        isAdmin = if (isOwn) false else canApproveLeaveOf(viewerRole, request.role),
+        isAdmin = !isOwn && (crewDecision || canApproveLeaveOf(viewerRole, request.role)),
         lang = lang,
         onApprove = onApprove,
         onReject = onReject,
-        canOverride = if (isOwn) false else canOverrideApproval(viewerRole, request.decidedByRole),
+        canOverride = !isOwn && (crewDecision || canOverrideApproval(viewerRole, request.decidedByRole)),
         onEdit = onEdit
     )
 }

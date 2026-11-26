@@ -76,7 +76,7 @@ fun LeavesHeader(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = Localization.t("Yeni İzin Talebi", lang),
+                        text = if (lang == "en") "My Leave" else "Kendi İznim",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black,

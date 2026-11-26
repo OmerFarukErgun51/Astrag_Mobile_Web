@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.presentation.leaves.newLeaveId
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 
 // Hiyerarşik yapı: /Şantiyeler/{workspaceId}/İzinler/{id}
 private const val SANTIYELER = "Santiyeler"
@@ -14,6 +15,7 @@ private const val IZINLER = "Izinler"
 actual fun rememberLeavesRepository(): LeavesRepository {
     val db = remember { FirebaseFirestore.getInstance() }
     return remember {
+        var activeListener: ListenerRegistration? = null
         LeavesRepository(
             getNextLeaveId = { workspaceId, onResult ->
                 val counterRef = db.collection(SANTIYELER).document(workspaceId)
@@ -38,6 +40,9 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                     "id" to leave.id,
                     "workerName" to leave.workerName,
                     "workerEmail" to leave.workerEmail,
+                    "employeeId" to leave.employeeId,
+                    "recordedByEmail" to leave.recordedByEmail,
+                    "recordedByName" to leave.recordedByName,
                     "role" to leave.role,
                     "startDate" to leave.startDate,
                     "endDate" to leave.endDate,
@@ -58,12 +63,12 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
             observeLeaves = { workspaceId, onLeaves ->
-                db.collection(SANTIYELER).document(workspaceId).collection(IZINLER).addSnapshotListener { snapshot, error ->
-                    if (error != null || snapshot == null) {
+                activeListener?.remove()
+                activeListener = observeWorkerRecords(db, db.collection(SANTIYELER).document(workspaceId).collection(IZINLER), workspaceId, "workerEmail") { documents, error ->
+                    if (error != null || documents == null) {
                         onLeaves(emptyList())
-                        return@addSnapshotListener
-                    }
-                    val list = snapshot.documents.mapNotNull { doc ->
+                    } else {
+                    val list = documents.mapNotNull { doc ->
                         val id = doc.getString("id") ?: return@mapNotNull null
                         val startDate = doc.getString("startDate") ?: ""
                         var createdAt = doc.getLong("createdAt") ?: 0L
@@ -102,6 +107,9 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                             id = id,
                             workerName = doc.getString("workerName") ?: "",
                             workerEmail = doc.getString("workerEmail") ?: "",
+                            employeeId = doc.getString("employeeId").orEmpty(),
+                            recordedByEmail = doc.getString("recordedByEmail").orEmpty(),
+                            recordedByName = doc.getString("recordedByName").orEmpty(),
                             role = doc.getString("role") ?: "",
                             startDate = startDate,
                             endDate = doc.getString("endDate") ?: "",
@@ -118,6 +126,7 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                         )
                     }
                     onLeaves(list)
+                    }
                 }
             },
             deleteLeave = { workspaceId, id, onDone ->

@@ -101,6 +101,7 @@ fun LeaveHistoryCard(
             )
 
             // Açıklama yalnızca izin türünden farklı ek bir not girilmişse gösterilir
+            if (request.employeeId.isNotBlank()) Text("İşçi no: ${request.employeeId} · Kaydeden: ${request.recordedByName}", fontSize = 11.sp, color = Color(0xFFBDBDBD))
             if (request.reason.isNotBlank() && request.reason != request.leaveType) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Box(

@@ -50,6 +50,9 @@ import com.astrag.mobile.web.domain.isMaintenanceEffectivelyActive
 import com.astrag.mobile.web.domain.canApproveLeaveOf
 import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.domain.workspaceJoinCutoff
+import com.astrag.mobile.web.domain.leaveContactEmail
+import com.astrag.mobile.web.domain.isCurrentCrewMember
+import com.astrag.mobile.web.presentation.workers.rememberWorkerRecords
 import com.astrag.mobile.web.domain.model.User
 import com.astrag.mobile.web.domain.model.LeaveRequest
 import com.astrag.mobile.web.domain.model.Receipt
@@ -79,6 +82,7 @@ import com.astrag.mobile.web.domain.model.Workspace
 fun App() {
     val isOnline = rememberIsOnline()
     var currentUser by remember { mutableStateOf<User?>(null) }
+    var recordError by remember { mutableStateOf<String?>(null) }
     // Kayıt olan tüm kişiler artık Firestore 'users' koleksiyonunda tutulur; canlı dinlenir.
     var registeredUsers by remember { mutableStateOf<List<User>>(emptyList()) }
     var adminAuditLog by remember { mutableStateOf<List<com.astrag.mobile.web.domain.model.AdminAuditEntry>>(emptyList()) }
@@ -395,21 +399,24 @@ fun App() {
         workspaceJoinCutoff(currentUser)
     }
 
-    val leaveRequestsFiltered = remember(leaveRequests, registeredUsersFiltered, currentUser, joinCutoffMillis) {
+    val notificationCrew = if (currentUser?.role == "foreman") rememberWorkerRecords(currentUser!!).employees else emptyList()
+    val leaveRequestsFiltered = remember(leaveRequests, registeredUsersFiltered, currentUser, joinCutoffMillis, notificationCrew) {
         val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
         val curMail = currentUser?.email?.lowercase()
         leaveRequests.filter { req ->
-            val m = req.workerEmail.lowercase()
-            (m in emails || (curMail != null && m == curMail)) && req.createdAt >= joinCutoffMillis
+            val m = leaveContactEmail(req).lowercase()
+            val linkedVisible = req.employeeId.isNotBlank() && (currentUser?.role != "foreman" || notificationCrew.any { it.id == req.employeeId && isCurrentCrewMember(currentUser!!, it) })
+            (linkedVisible || (req.employeeId.isBlank() && (m in emails || (curMail != null && m == curMail)))) && req.createdAt >= joinCutoffMillis
         }
     }
 
-    val receiptsFiltered = remember(receipts, registeredUsersFiltered, currentUser, joinCutoffMillis) {
+    val receiptsFiltered = remember(receipts, registeredUsersFiltered, currentUser, joinCutoffMillis, notificationCrew) {
         val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
         val curMail = currentUser?.email?.lowercase()
         receipts.filter { r ->
             val m = r.uploaderEmail.lowercase()
-            (m in emails || (curMail != null && m == curMail)) && r.createdAt >= joinCutoffMillis
+            val linkedVisible = r.employeeId.isNotBlank() && (currentUser?.role != "foreman" || notificationCrew.any { it.id == r.employeeId && isCurrentCrewMember(currentUser!!, it) })
+            (linkedVisible || (r.employeeId.isBlank() && (m in emails || (curMail != null && m == curMail)))) && r.createdAt >= joinCutoffMillis
         }
     }
 
@@ -466,6 +473,8 @@ fun App() {
     MaterialTheme(
         colorScheme = if (darkTheme) AstragDarkColors else AstragLightColors
     ) {
+        recordError?.let { message -> AlertDialog(onDismissRequest = { recordError = null }, title = { Text("İşlem tamamlanamadı") },
+            text = { Text(message) }, confirmButton = { TextButton(onClick = { recordError = null }) { Text("Tamam") } }) }
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -741,7 +750,7 @@ fun App() {
                     // 3. Leaves -> "request", "approved", "rejected"
                     leaveRequestsFiltered.forEach { req ->
                         if (req.status == "pending") {
-                            if (canApproveLeaveOf(cu.role, req.role) && !req.workerEmail.equals(cu.email, ignoreCase = true)) {
+                            if (canApproveLeaveOf(cu.role, req.role) && !leaveContactEmail(req).equals(cu.email, ignoreCase = true)) {
                                 list.add(
                                     AppNotification(
                                         id = "leave_req_${req.id}",
@@ -752,14 +761,14 @@ fun App() {
                                         workerRole = req.role,
                                         dateRange = "${req.startDate} → ${req.endDate}",
                                         message = req.reason,
-                                        actorEmail = req.workerEmail,
+                                        actorEmail = leaveContactEmail(req),
                                         read = "leave_req_${req.id}" in readNotificationIds
                                     )
                                 )
                             }
                         } else {
                             val isActor = req.decidedByEmail.equals(cu.email, ignoreCase = true)
-                            val isRecipient = req.workerEmail.equals(cu.email, ignoreCase = true)
+                            val isRecipient = leaveContactEmail(req).equals(cu.email, ignoreCase = true)
                             val showToMe = isRecipient || (canApproveLeaveOf(cu.role, req.role) && !isActor)
 
                             if (showToMe) {
@@ -774,7 +783,7 @@ fun App() {
                                         leaveId = req.id,
                                         kind = req.status,
                                         recipientName = req.workerName,
-                                        recipientEmail = req.workerEmail,
+                                        recipientEmail = leaveContactEmail(req),
                                         workerName = req.workerName,
                                         workerRole = req.role,
                                         dateRange = "${req.startDate} → ${req.endDate}",
@@ -929,26 +938,28 @@ fun App() {
                         val wsId = currentUser?.workspaceId ?: ""
                         leavesRepo.getNextLeaveId(wsId) { newId ->
                             val req = raw.copy(id = newId)
-                            leavesRepo.saveLeave(wsId, req) { _, _ -> }
-                            logActivity("leave_request", "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti", req.workerEmail)
+                            leavesRepo.saveLeave(wsId, req) { ok, _ ->
+                                if (ok) logActivity(if (req.employeeId.isBlank()) "leave_request" else "leave_approved",
+                                    if (req.employeeId.isBlank()) "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti" else "${req.recordedByName}, ${req.workerName} için ${req.totalDays} günlük ${req.leaveType} kaydetti", leaveContactEmail(req))
+                                else recordError = "İzin kaydedilemedi. Bağlantınızı, işçi atamasını ve şantiye yetkinizi kontrol edin."
+                            }
                         }
                     },
-                    onUpdateLeave = { req, originalDays ->
-                        val isLengthened = req.totalDays > originalDays
+                    onUpdateLeave = { req, _ ->
+                        val actor = currentUser!!
+                        val workerLeave = req.employeeId.isNotBlank()
                         val updatedReq = req.copy(
-                            status = "pending",
-                            decidedBy = "",
-                            decidedByEmail = "",
-                            decidedByRole = "",
-                            decidedAt = 0L
+                            status = if (workerLeave) "approved" else "pending",
+                            decidedBy = if (workerLeave) "${actor.name} ${actor.surname}".trim() else "",
+                            decidedByEmail = if (workerLeave) actor.email else "",
+                            decidedByRole = if (workerLeave) actor.role else "",
+                            rejectionReason = "",
+                            decidedAt = if (workerLeave) nowMillis() else 0L
                         )
-                        leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { _, _ -> }
-                        val activityMsg = if (isLengthened) {
-                            "${req.workerName} iznini ${req.totalDays} güne uzattı (Onay Bekliyor)"
-                        } else {
-                            "${req.workerName} iznini ${req.totalDays} güne kısalttı (Onay Bekliyor)"
+                        leavesRepo.saveLeave(actor.workspaceId, updatedReq) { ok, _ ->
+                            if (!ok) recordError = "İzin güncellenemedi. İşçi atamasını ve karar yetkinizi kontrol edin."
+                            else logActivity(if (workerLeave) "leave_approved" else "leave_request", "${req.workerName} için izin tarihleri güncellendi (${if (workerLeave) "Onaylandı" else "Onay Bekliyor"})", actor.email)
                         }
-                        logActivity("leave_request", activityMsg, req.workerEmail)
                     },
                     onDecideLeave = { req, status, reason ->
                         val decider = currentUser!!.name
@@ -962,11 +973,13 @@ fun App() {
                             decidedByRole = deciderRole,
                             decidedAt = nowMillis()
                         )
-                        leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { _, _ -> }
-                        if (status == "approved") {
-                            logActivity("leave_approved", "$decider, ${req.workerName} adlı çalışanın iznini onayladı", deciderEmail)
-                        } else {
-                            logActivity("leave_rejected", "$decider, ${req.workerName} adlı çalışanın iznini reddetti", deciderEmail)
+                        leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { ok, _ ->
+                            if (!ok) recordError = "İzin kararı kaydedilemedi. İşçi atamasını ve karar yetkinizi kontrol edin."
+                            else if (status == "approved") {
+                                logActivity("leave_approved", "$decider, ${req.workerName} adlı çalışanın iznini onayladı", deciderEmail)
+                            } else {
+                                logActivity("leave_rejected", "$decider, ${req.workerName} adlı çalışanın iznini reddetti", deciderEmail)
+                            }
                         }
                     },
                     onAddReceipt = { r ->

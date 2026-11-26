@@ -154,7 +154,7 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
                         OutlinedButton(onClick = { editing = employee; error = null }, enabled = !busy) { Text("Düzenle / Ekip ata") }
                         TextButton(onClick = { pendingArchive = employee }, enabled = !busy) { Text(if (employee.archived) "Aktifleştir" else "Arşivle") }
                     }
-                    if (!canEdit && canUpload) Text("İşçi bilgilerini ve şantiye atamalarını değiştirmek için kayıtlı tüm şantiyelerde İK veya mühendis yetkisi gerekir.", style = MaterialTheme.typography.bodySmall)
+                    if (!canEdit && canUpload) Text("Ortak işçi bilgilerini ve şantiye atamalarını değiştirmek için kayıtlı tüm şantiyelerde yönetim yetkisi gerekir.", style = MaterialTheme.typography.bodySmall)
                 } else if (detailTab == "history") {
                     if (historyLoading) CircularProgressIndicator()
                     Text("Son 100 kayıt işlemi", style = MaterialTheme.typography.bodySmall)

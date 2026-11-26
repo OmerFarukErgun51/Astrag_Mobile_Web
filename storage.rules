@@ -55,8 +55,9 @@ service firebase.storage {
     function canCreateEmployeeFiles(employeeId) {
       let user = myUserDoc();
       let person = employee(employeeId);
-      return user.get('isActive', true) == true && user.get('role', '') in ['hr', 'engineer']
-        && person.get('workspaceIds', [person.workspaceId]).hasAny(user.get('approvedWorkspaceIds', '').split(',')) && person.archived == false;
+      return user.get('isActive', true) == true && person.archived == false
+        && (user.get('role', '') == 'boss' || (user.get('role', '') in ['manager', 'hr', 'engineer']
+          && person.get('workspaceIds', [person.workspaceId]).hasAny(user.get('approvedWorkspaceIds', '').split(','))));
     }
     match /Personeller/{employeeId}/Belgeler/{fileName} {
       allow read: if signedIn() && canReadEmployeeFiles(employeeId);

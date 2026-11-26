@@ -19,14 +19,15 @@ fun canReadPersonnel(user: User, employee: Employee): Boolean {
 }
 
 fun canEditPersonnel(user: User, workspaceId: String): Boolean =
-    user.isActive && user.role in setOf("hr", "engineer") && workspaceId in personnelWorkspaceIds(user)
+    user.isActive && workspaceId.isNotBlank() && (user.role == "boss" ||
+        (user.role in setOf("manager", "hr", "engineer") && workspaceId in personnelWorkspaceIds(user)))
 
 /** Shared identity/assignment edits require authority in every affected workspace. */
 fun canEditPersonnel(user: User, employee: Employee): Boolean =
     employee.assignedWorkspaceIds.isNotEmpty() && employee.assignedWorkspaceIds.all { canEditPersonnel(user, it) }
 
 fun canUploadPersonnelDocuments(user: User, employee: Employee): Boolean =
-    canReadPersonnelDocuments(user, employee) && user.role in setOf("hr", "engineer")
+    canReadPersonnelDocuments(user, employee) && user.role in setOf("boss", "manager", "hr", "engineer")
 
 fun canReadPersonnelDocuments(user: User, employee: Employee): Boolean =
     user.role in setOf("boss", "manager", "hr", "engineer") && canReadPersonnel(user, employee)
