@@ -18,7 +18,7 @@ function profile(email, role = '', approved = '', active = '') {
 }
 
 const fixtures = {
-  'worker@test.com': profile('worker@test.com', 'worker', 'a', 'a'),
+  'member@test.com': profile('member@test.com', 'foreman', 'a', 'a'),
   'foreman@test.com': profile('foreman@test.com', 'foreman', 'a', 'a'),
   'engineer@test.com': profile('engineer@test.com', 'engineer', 'a', 'a'),
   'manager@test.com': profile('manager@test.com', 'manager', 'a', 'a'),
@@ -73,7 +73,7 @@ for (const patch of [
   });
 }
 
-for (const email of ['worker@test.com', 'foreman@test.com', 'hr@test.com', 'manager@test.com']) {
+for (const email of ['member@test.com', 'foreman@test.com', 'hr@test.com', 'manager@test.com']) {
   test(`${email} cannot approve itself in another manager's workspace`, async () => {
     const db = dbFor(email);
     await assertFails(updateDoc(userRef(db, email), {
@@ -89,8 +89,8 @@ test('pending user cannot approve its own pending application', async () => {
 });
 
 test('allowed profile edit and FCM token sync preserve memberships', async () => {
-  const db = dbFor('worker@test.com');
-  await assertSucceeds(updateDoc(userRef(db, 'worker@test.com'), { name: 'Updated', phone: '123', fcmToken: 'token', fcmUpdatedAt: 123 }));
+  const db = dbFor('member@test.com');
+  await assertSucceeds(updateDoc(userRef(db, 'member@test.com'), { name: 'Updated', phone: '123', fcmToken: 'token', fcmUpdatedAt: 123 }));
 });
 
 for (const patch of [
@@ -100,13 +100,13 @@ for (const patch of [
   { workspaceJoinedAt: { a: 1 } }, { unknownFuturePrivilege: true }
 ]) {
   test(`self edit rejects protected fields ${JSON.stringify(patch)}`, async () => {
-    await env.withSecurityRulesDisabled(context => updateDoc(userRef(context.firestore(), 'worker@test.com'), { bannedWorkspaces: { b: 'removed' } }));
-    await assertFails(updateDoc(userRef(dbFor('worker@test.com'), 'worker@test.com'), patch));
+    await env.withSecurityRulesDisabled(context => updateDoc(userRef(context.firestore(), 'member@test.com'), { bannedWorkspaces: { b: 'removed' } }));
+    await assertFails(updateDoc(userRef(dbFor('member@test.com'), 'member@test.com'), patch));
   });
 }
 
 test('pending join writes global and mirror atomically without granting access', async () => {
-  const email = 'worker@test.com';
+  const email = 'member@test.com';
   const db = dbFor(email);
   const data = { ...fixtures[email], workspaceIds: 'a,b', workspaceId: 'b', status: 'pending', pendingSinceMillis: { b: 123 } };
   const batch = writeBatch(db);
@@ -117,7 +117,7 @@ test('pending join writes global and mirror atomically without granting access',
 });
 
 test('switching to an already approved workspace remains allowed', async () => {
-  const email = 'worker@test.com';
+  const email = 'member@test.com';
   const data = { ...fixtures[email], approvedWorkspaceIds: 'a,b', workspaceIds: 'a,b' };
   await env.withSecurityRulesDisabled(context => setDoc(userRef(context.firestore(), email), data));
   const db = dbFor(email);
@@ -129,7 +129,7 @@ test('switching to an already approved workspace remains allowed', async () => {
 });
 
 test('self mirror cannot grant a membership or a different role', async () => {
-  const email = 'worker@test.com';
+  const email = 'member@test.com';
   const db = dbFor(email);
   await assertFails(setDoc(mirrorRef(db, 'b', email), { ...fixtures[email], workspaceId: 'b', status: 'approved', approvedWorkspaceIds: 'a,b' }));
   await assertFails(setDoc(mirrorRef(db, 'a', email), { ...fixtures[email], role: 'boss' }));
@@ -149,22 +149,22 @@ for (const actor of ['engineer@test.com', 'manager@test.com', 'admin@test.com'])
     const email = 'pending@test.com';
     const db = dbFor(actor);
     const batch = writeBatch(db);
-    batch.update(userRef(db, email), { role: 'worker', status: 'approved', approvedWorkspaceIds: 'a', approvedByEmail: { a: actor } });
+    batch.update(userRef(db, email), { role: 'foreman', status: 'approved', approvedWorkspaceIds: 'a', approvedByEmail: { a: actor } });
     // Android approveUser copies the pre-transaction profile into the mirror.
-    batch.set(mirrorRef(db, 'a', email), { ...fixtures[email], role: 'worker', status: 'approved', approvedByEmail: { a: actor } });
+    batch.set(mirrorRef(db, 'a', email), { ...fixtures[email], role: 'foreman', status: 'approved', approvedByEmail: { a: actor } });
     await assertSucceeds(batch.commit());
   });
 }
 
 test('foreman cannot approve another user through the global identity', async () => {
   const db = dbFor('foreman@test.com');
-  await assertFails(updateDoc(userRef(db, 'pending@test.com'), { role: 'worker', status: 'approved', approvedWorkspaceIds: 'a' }));
+  await assertFails(updateDoc(userRef(db, 'pending@test.com'), { role: 'foreman', status: 'approved', approvedWorkspaceIds: 'a' }));
 });
 
 test('manager cannot approve a pending member in a foreign workspace', async () => {
   const db = dbFor('manager@test.com');
-  await assertFails(updateDoc(userRef(db, 'foreign@test.com'), { role: 'worker', status: 'approved', approvedWorkspaceIds: 'b' }));
-  await assertFails(setDoc(mirrorRef(db, 'b', 'foreign@test.com'), { ...fixtures['foreign@test.com'], role: 'worker', status: 'approved' }));
+  await assertFails(updateDoc(userRef(db, 'foreign@test.com'), { role: 'foreman', status: 'approved', approvedWorkspaceIds: 'b' }));
+  await assertFails(setDoc(mirrorRef(db, 'b', 'foreign@test.com'), { ...fixtures['foreign@test.com'], role: 'foreman', status: 'approved' }));
 });
 
 test('creator can join its new workspace and write its own approved mirror', async () => {
@@ -210,7 +210,7 @@ for (const patch of [
   { pendingSinceMillis: { a: 1 } }, { email: 'boss@test.com' }
 ]) {
   test(`self mirror rejects forged identity or membership metadata ${JSON.stringify(patch)}`, async () => {
-    const email = 'worker@test.com';
+    const email = 'member@test.com';
     await assertFails(setDoc(mirrorRef(dbFor(email), 'a', email), { ...fixtures[email], ...patch }));
   });
 }
@@ -247,12 +247,12 @@ test('director can switch into any workspace without a separate approval', async
 });
 
 test('self can drop a membership without granting a replacement', async () => {
-  const email = 'worker@test.com';
+  const email = 'member@test.com';
   await assertSucceeds(updateDoc(userRef(dbFor(email), email), { workspaceIds: '', approvedWorkspaceIds: '', workspaceId: '', status: '' }));
 });
 
 test('approved workspace access is available before and after a profile-only edit', async () => {
-  const email = 'worker@test.com';
+  const email = 'member@test.com';
   const db = dbFor(email);
   await assertSucceeds(getDoc(doc(db, 'Santiyeler', 'a', 'Izinler', 'any')));
   await assertSucceeds(updateDoc(userRef(db, email), { phone: '456' }));
@@ -260,7 +260,7 @@ test('approved workspace access is available before and after a profile-only edi
 });
 
 test('changing only the active workspace cannot bypass approval', async () => {
-  const email = 'worker@test.com';
+  const email = 'member@test.com';
   await assertFails(updateDoc(userRef(dbFor(email), email), { workspaceId: 'b', workspaceIds: 'a,b', status: 'approved' }));
 });
 
@@ -277,14 +277,14 @@ test('creator cannot rewrite ownership even in a workspace it already manages', 
 
 test('a scoped manager can revoke a lower-ranked member', async () => {
   const db = dbFor('manager@test.com');
-  await assertSucceeds(updateDoc(userRef(db, 'worker@test.com'), {
+  await assertSucceeds(updateDoc(userRef(db, 'member@test.com'), {
     workspaceId: '', workspaceIds: '', approvedWorkspaceIds: '', status: '', bannedWorkspaces: { a: 'removed' }
   }));
 });
 
 test('a foreign manager cannot revoke another workspace membership', async () => {
   const db = dbFor('other-manager@test.com');
-  await assertFails(updateDoc(userRef(db, 'worker@test.com'), {
+  await assertFails(updateDoc(userRef(db, 'member@test.com'), {
     workspaceId: '', workspaceIds: '', approvedWorkspaceIds: '', status: ''
   }));
 });
@@ -292,6 +292,6 @@ test('a foreign manager cannot revoke another workspace membership', async () =>
 test('a scoped authority cannot add a second foreign workspace in the same write', async () => {
   const db = dbFor('manager@test.com');
   await assertFails(updateDoc(userRef(db, 'pending@test.com'), {
-    role: 'worker', status: 'approved', workspaceIds: 'a,b', approvedWorkspaceIds: 'a,b'
+    role: 'foreman', status: 'approved', workspaceIds: 'a,b', approvedWorkspaceIds: 'a,b'
   }));
 });

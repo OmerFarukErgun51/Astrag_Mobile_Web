@@ -37,7 +37,35 @@ service firebase.storage {
 
     function isApprovedMember(workspaceId) {
       return signedIn() &&
+        myUserDoc().get('role', '') != 'worker' &&
         workspaceId in myUserDoc().get('approvedWorkspaceIds', '').split(',');
+    }
+
+    // Two Firestore document lookups: caller profile and the stable personnel record.
+    function employee(employeeId) {
+      return firestore.get(/databases/(default)/documents/Personeller/$(employeeId)).data;
+    }
+    function canReadEmployeeFiles(employeeId) {
+      let user = myUserDoc();
+      let person = employee(employeeId);
+      return user.get('isActive', true) == true && (user.get('role', '') == 'boss'
+        || (user.get('role', '') in ['manager', 'hr', 'engineer']
+          && person.workspaceId in user.get('approvedWorkspaceIds', '').split(',')));
+    }
+    function canCreateEmployeeFiles(employeeId) {
+      let user = myUserDoc();
+      let person = employee(employeeId);
+      return user.get('isActive', true) == true && user.get('role', '') in ['hr', 'engineer']
+        && person.workspaceId in user.get('approvedWorkspaceIds', '').split(',') && person.archived == false;
+    }
+    match /Personeller/{employeeId}/Belgeler/{fileName} {
+      allow read: if signedIn() && canReadEmployeeFiles(employeeId);
+      allow create: if signedIn() && resource == null && canCreateEmployeeFiles(employeeId)
+        && fileName.matches('[A-Za-z0-9]+[.]pdf')
+        && request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+      // Every replacement is a new object. Archiving preserves the original PDF.
+      allow update, delete: if false;
     }
 
     match /Santiyeler/{workspaceId}/{allPaths=**} {

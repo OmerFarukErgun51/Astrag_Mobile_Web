@@ -66,9 +66,9 @@ service cloud.firestore {
 
     // Bu kullanıcı, verilen şantiyenin ONAYLI üyesi mi? (Müdür her şantiyeye üye sayılır.)
     function memberOf(wsId) {
-      return myRole() == 'boss' ||
+      return myRole() != 'worker' && (myRole() == 'boss' ||
         (exists(userDoc(myEmail())) &&
-         (wsId in get(userDoc(myEmail())).data.get('approvedWorkspaceIds', '').split(',')));
+         (wsId in get(userDoc(myEmail())).data.get('approvedWorkspaceIds', '').split(','))));
     }
 
     // Görev oluşturma/silme yetkisi olan roller — uygulamanın kendi TasksScreen.kt:141
@@ -163,6 +163,113 @@ service cloud.firestore {
         && data.get('status', '') == (wsId in ids(global, 'approvedWorkspaceIds') ? 'approved' : 'pending');
     }
 
+    // Personnel records are not login accounts. Only HR/engineers edit them.
+    function personnelEditor(wsId) {
+      return signedIn() && myRole() in ['hr', 'engineer'] && memberOf(wsId)
+        && get(userDoc(myEmail())).data.get('isActive', true) == true;
+    }
+    function personnelReader(data) {
+      return signedIn() && get(userDoc(myEmail())).data.get('isActive', true) == true
+        && (myRole() == 'boss' || (memberOf(data.workspaceId)
+          && (myRole() in ['manager', 'hr', 'engineer']
+            || (myRole() == 'foreman' && data.foremanEmail == myEmail()))));
+    }
+    function personnelDocumentReader(data) {
+      return myRole() in ['boss', 'manager', 'hr', 'engineer'] && personnelReader(data);
+    }
+    function validEmployee(data) {
+      let foreman = data.foremanEmail;
+      return data.keys().hasOnly(['name', 'surname', 'jobTitle', 'phone', 'hireDate', 'workspaceId',
+          'foremanEmail', 'archived', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'lastEventId'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.surname is string && data.surname.size() > 0 && data.surname.size() <= 100
+        && data.jobTitle is string && data.jobTitle.size() <= 120
+        && data.phone is string && data.phone.size() <= 30
+        && data.hireDate is string && data.hireDate.size() <= 10
+        && data.workspaceId is string && exists(workspaceDoc(data.workspaceId))
+        && data.archived is bool && foreman is string
+        && (foreman == '' || (resource != null && foreman == resource.data.foremanEmail && data.workspaceId == resource.data.workspaceId)
+          || (exists(userDoc(foreman))
+          && get(userDoc(foreman)).data.role == 'foreman'
+          && get(userDoc(foreman)).data.get('isActive', true) == true
+          && data.workspaceId in ids(get(userDoc(foreman)).data, 'approvedWorkspaceIds')))
+        && data.updatedBy == myEmail() && data.updatedAt == request.time
+        && data.lastEventId is string && data.lastEventId.size() > 0 && data.lastEventId.size() <= 128;
+    }
+
+    match /Personeller/{employeeId} {
+      function hasNewHistory() {
+        let path = /databases/$(database)/documents/Personeller/$(employeeId)/Gecmis/$(request.resource.data.lastEventId);
+        return !exists(path) && existsAfter(path);
+      }
+      allow read: if personnelReader(resource.data);
+      allow create: if personnelEditor(request.resource.data.workspaceId)
+        && validEmployee(request.resource.data) && hasNewHistory()
+        && request.resource.data.createdBy == myEmail() && request.resource.data.createdAt == request.time;
+      // Moving an employee requires authority in both the old and the new workspace.
+      allow update: if personnelEditor(resource.data.workspaceId)
+        && personnelEditor(request.resource.data.workspaceId) && validEmployee(request.resource.data) && hasNewHistory()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+
+      function employee() {
+        return get(/databases/$(database)/documents/Personeller/$(employeeId)).data;
+      }
+      function canEditFiles() { return personnelEditor(employee().workspaceId) && !employee().archived; }
+
+      match /Belgeler/{documentId} {
+        allow read: if personnelDocumentReader(employee());
+        allow create: if canEditFiles()
+          && request.resource.data.keys().hasOnly(['employeeId', 'groupId', 'previousVersionId', 'title',
+            'category', 'documentDate', 'expiresOn', 'storagePath', 'fileName', 'sizeBytes', 'uploadedBy',
+            'createdAt', 'status', 'archived'])
+          && request.resource.data.employeeId == employeeId
+          && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
+          && request.resource.data.category in ['İşe giriş', 'Sözleşme', 'Eğitim / Sertifika', 'Sağlık', 'İzin', 'Diğer']
+          && request.resource.data.documentDate is string && request.resource.data.documentDate.size() <= 10
+          && request.resource.data.expiresOn is string && request.resource.data.expiresOn.size() <= 10
+          && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 200
+          && request.resource.data.sizeBytes is int && request.resource.data.sizeBytes > 0 && request.resource.data.sizeBytes <= 10 * 1024 * 1024
+          && request.resource.data.storagePath == 'Personeller/' + employeeId + '/Belgeler/' + documentId + '.pdf'
+          && request.resource.data.uploadedBy == myEmail() && request.resource.data.createdAt == request.time
+          && request.resource.data.status == 'uploading' && request.resource.data.archived == false
+          && ((request.resource.data.groupId == documentId && request.resource.data.previousVersionId == '')
+            || (request.resource.data.previousVersionId is string
+              && exists(/databases/$(database)/documents/Personeller/$(employeeId)/Belgeler/$(request.resource.data.previousVersionId))
+              && get(/databases/$(database)/documents/Personeller/$(employeeId)/Belgeler/$(request.resource.data.previousVersionId)).data.groupId == request.resource.data.groupId));
+        // Original file identity, author, timestamps and version links never change.
+        allow update: if canEditFiles() && (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+            && resource.data.status in ['uploading', 'failed'] && request.resource.data.status in ['ready', 'failed'])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archived', 'archivedBy', 'archivedAt'])
+            && request.resource.data.archived is bool
+            && request.resource.data.archivedBy == myEmail() && request.resource.data.archivedAt == request.time)
+        );
+        allow delete: if false;
+      }
+
+      match /Gecmis/{eventId} {
+        function validEvent() {
+          let path = /databases/$(database)/documents/Personeller/$(employeeId);
+          let after = getAfter(path).data;
+          let before = exists(path) ? get(path).data : {};
+          let event = request.resource.data;
+          return after.lastEventId == eventId && after.updatedAt == request.time && after.updatedBy == myEmail()
+            && event.workspaceId == after.workspaceId && event.foremanEmail == after.foremanEmail
+            && event.archived == after.archived && event.action == (exists(path) ? 'updated' : 'created')
+            && event.previousWorkspaceId == before.get('workspaceId', '')
+            && event.previousForemanEmail == before.get('foremanEmail', '');
+        }
+        allow read: if personnelDocumentReader(employee());
+        allow create: if personnelEditor(getAfter(/databases/$(database)/documents/Personeller/$(employeeId)).data.workspaceId)
+          && request.resource.data.keys().hasOnly(['actorEmail', 'createdAt', 'action', 'workspaceId', 'foremanEmail', 'archived', 'previousWorkspaceId', 'previousForemanEmail'])
+          && request.resource.data.actorEmail == myEmail() && request.resource.data.createdAt == request.time
+          && request.resource.data.action in ['created', 'updated'] && validEvent();
+        allow update, delete: if false;
+      }
+    }
+
     // ---- Sistem Ayarları: /SistemAyarlari/bakimModu ----
     match /SistemAyarlari/bakimModu {
       allow read: if true;
@@ -218,7 +325,8 @@ service cloud.firestore {
           && rank(request.resource.data.get('role', '')) < rank(myRole())
           && authorizedMembershipChange(resource.data, request.resource.data)
           && request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false))
-      ) && !(
+      ) && (request.resource.data.get('role', '') != 'worker'
+        || resource.data.get('role', '') == 'worker') && !(
         request.resource.data.get('isAdmin', false) == true
         && request.resource.data.get('role', '') in ['foreman', 'worker']
       ) && (

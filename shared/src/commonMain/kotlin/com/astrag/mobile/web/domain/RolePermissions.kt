@@ -41,10 +41,10 @@ fun canManageWorkers(role: String): Boolean =
  * - Mühendis: işçi, formen
  */
 fun assignableRolesFor(role: String): List<String> = when (role) {
-    "boss" -> listOf("worker", "foreman", "engineer", "hr", "manager") // Müdür yönetici atayabilir
-    "manager" -> listOf("worker", "foreman", "engineer", "hr") // Yönetici, yönetici ATAYAMAZ
-    "hr" -> listOf("worker", "foreman", "engineer")
-    "engineer" -> listOf("worker", "foreman")
+    "boss" -> listOf("foreman", "engineer", "hr", "manager")
+    "manager" -> listOf("foreman", "engineer", "hr")
+    "hr" -> listOf("foreman", "engineer")
+    "engineer" -> listOf("foreman")
     else -> emptyList()
 }
 
