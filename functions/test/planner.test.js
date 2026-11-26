@@ -1,0 +1,64 @@
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { planEvent, assignees } = require("../src/planner");
+const users = ["boss", "manager", "hr", "engineer", "foreman"].map(role => ({ email: `${role}@test.com`, role, approvedWorkspaceIds: role === "boss" ? "" : "a", isActive: true }));
+users.push({ email: "foreign@test.com", role: "engineer", approvedWorkspaceIds: "b" }, { email: "inactive@test.com", role: "manager", approvedWorkspaceIds: "a", isActive: false });
+const task = { id: "task", status: "pending", priority: "medium", creatorEmail: "engineer@test.com", assigneeEmail: "foreman@test.com" };
+const leave = { id: "leave", role: "foreman", workerEmail: "foreman@test.com", status: "pending", startDate: "2026-11-26", endDate: "2026-11-27" };
+const plan = (category, after, before = null, extra = {}) => planEvent({ category, after, before, users, siteId: "a", bucket: "Aktif", ...extra });
+
+test("receipts never produce push notifications", () => { for (const category of ["receipt", "pending_receipt", "finance"]) assert.deepEqual(plan(category, { paid: false }), []); });
+test("pending leave notifies only eligible superiors in the site", () => {
+  const [notice] = plan("leave", leave);
+  assert.deepEqual(notice.recipients.sort(), ["boss@test.com", "engineer@test.com", "hr@test.com", "manager@test.com"]);
+  assert.equal(notice.kind, "leave_request");
+});
+test("HR personal leave goes to management, never HR or engineers", () => {
+  const [notice] = plan("leave", { ...leave, role: "hr", workerEmail: "hr@test.com" });
+  assert.deepEqual(notice.recipients.sort(), ["boss@test.com", "manager@test.com"]);
+});
+test("leave decision reaches requester and excludes decision maker", () => {
+  const [notice] = plan("leave", { ...leave, status: "approved", decidedByEmail: "engineer@test.com", decidedAt: 100 }, leave);
+  assert.ok(notice.recipients.includes("foreman@test.com"));
+  assert.ok(!notice.recipients.includes("engineer@test.com"));
+  assert.ok(!notice.body.includes("reason"));
+});
+test("worker without a login routes decision to its recorder", () => {
+  const [notice] = plan("leave", { ...leave, employeeId: "worker", role: "worker", workerEmail: "", recordedByEmail: "foreman@test.com", status: "rejected", decidedAt: 100, decidedByEmail: "hr@test.com" });
+  assert.ok(notice.recipients.includes("foreman@test.com"));
+  assert.ok(!notice.recipients.includes("hr@test.com"));
+});
+test("unchanged leave and task metadata are silent", () => {
+  assert.deepEqual(plan("leave", { ...leave }, leave), []);
+  assert.deepEqual(plan("task", { ...task, lastMessageAt: 99, updatedBy: "foreman@test.com" }, task), []);
+});
+test("new task notifies only new active assignees", () => {
+  const [notice] = plan("task", task);
+  assert.deepEqual(notice.recipients, ["foreman@test.com"]);
+  assert.equal(notice.kind, "task_assigned");
+  assert.deepEqual(assignees({ assigneeEmail: "old@test.com", assignees: [{ email: "foreman@test.com", isActive: true }, { email: "old@test.com", isActive: false }] }), ["foreman@test.com"]);
+});
+test("urgent escalation and blocked task go to task participants and management", () => {
+  for (const after of [{ ...task, priority: "urgent", updatedBy: "foreman@test.com" }, { ...task, status: "blocked", blockedReason: "Material missing", updatedBy: "foreman@test.com" }]) {
+    const [notice] = plan("task", after, task);
+    assert.equal(notice.urgent, true);
+    assert.deepEqual(notice.recipients.sort(), ["boss@test.com", "engineer@test.com", "manager@test.com"]);
+  }
+});
+test("moving completed tasks does not send a second assignment", () => {
+  const notices = plan("task", { ...task, status: "completed", updatedBy: "engineer@test.com" }, null, { bucket: "Tamamlanan" });
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].kind, "task_completed");
+  assert.deepEqual(plan("task", null, task), []);
+});
+test("messages reach task participants, excluding sender and revoked memberships", () => {
+  const [notice] = plan("task_message", { authorEmail: "engineer@test.com", text: "private content" }, null, { task });
+  assert.deepEqual(notice.recipients, ["foreman@test.com"]);
+  assert.ok(!notice.body.includes("private content"));
+  assert.deepEqual(plan("task_message", { authorEmail: "engineer@test.com" }, null, { task: { ...task, assigneeEmail: "foreign@test.com" } }), []);
+});
+test("foreign buckets and missing task parents are ignored", () => {
+  assert.deepEqual(plan("task", task, null, { bucket: "Bogus" }), []);
+  assert.deepEqual(plan("task_message", { text: "x" }), []);
+});

@@ -1,0 +1,57 @@
+"use strict";
+
+const email = value => typeof value === "string" ? value.trim().toLowerCase() : "";
+const ids = value => typeof value === "string" ? value.split(",").map(s => s.trim()).filter(Boolean) : [];
+const roleLevel = role => ({ boss: 6, manager: 5, hr: 4, engineer: 3, foreman: 2, worker: 1 }[role] || 0);
+const member = (user, site) => user.isActive !== false && roleLevel(user.role) >= 2 && (user.role === "boss" || ids(user.approvedWorkspaceIds).includes(site));
+const assignees = task => [...new Set([
+  ...(Array.isArray(task.assignees) ? task.assignees.filter(a => a.isActive !== false).map(a => email(a.email)) : []),
+  ...(Array.isArray(task.assignees) && task.assignees.length ? [] : [email(task.assigneeEmail)])
+].filter(Boolean))];
+const managers = users => users.filter(u => ["boss", "manager", "engineer"].includes(u.role)).map(u => email(u.email));
+const canApprove = (viewer, owner) => roleLevel(viewer) > roleLevel(owner) && ["boss", "manager", "hr", "engineer"].includes(viewer);
+
+function planEvent({ category, before, after, users, siteId, task, bucket }) {
+  if (!after || !siteId) return [];
+  const members = users.filter(user => member(user, siteId));
+  const allowed = new Set(members.map(user => email(user.email)));
+  const plans = [];
+  function add(kind, title, body, recipients, actor, referenceId, urgent = false) {
+    const targets = [...new Set(recipients.map(email))].filter(target => target && target !== email(actor) && allowed.has(target));
+    if (targets.length) plans.push({ kind, title, body, recipients: targets, referenceId, urgent });
+  }
+  if (category === "leave") {
+    const contact = after.employeeId ? email(after.recordedByEmail) : email(after.workerEmail);
+    const decisionChanged = ["approved", "rejected"].includes(after.status) && (!before || before.status !== after.status || before.decidedAt !== after.decidedAt);
+    const pendingChanged = after.status === "pending" && (!before || before.status !== "pending" || before.startDate !== after.startDate || before.endDate !== after.endDate);
+    if (pendingChanged) add("leave_request", "Yeni izin talebi", "Şantiyenizde değerlendirilmesi gereken bir izin talebi var.",
+      members.filter(u => canApprove(u.role, after.role)).map(u => u.email), contact, after.id);
+    if (decisionChanged) add("leave_decision", after.status === "approved" ? "İzin onaylandı" : "İzin kararı güncellendi",
+      after.employeeId ? "Kaydettiğiniz işçi izni için bir karar var." : "İzin talebinizin sonucu hazır.",
+      [contact, ...members.filter(u => canApprove(u.role, after.role)).map(u => u.email)], after.decidedByEmail, after.id);
+  }
+  if (category === "task" && ["Aktif", "Tamamlanan"].includes(bucket)) {
+    const owners = assignees(after);
+    const previousOwners = before ? assignees(before) : [];
+    const participants = [...owners, email(after.creatorEmail)];
+    const actor = after.updatedBy || (!before ? after.creatorEmail : "");
+    if (bucket === "Aktif") {
+      const newlyAssigned = owners.filter(owner => !previousOwners.includes(owner));
+      add("task_assigned", after.priority === "urgent" ? "Acil görev atandı" : "Yeni görev atandı", "Size atanan görevi uygulamadan inceleyin.", newlyAssigned, actor, after.id, after.priority === "urgent");
+      if (before && after.priority === "urgent" && before.priority !== "urgent") add("task_urgent", "Görev acil olarak işaretlendi", "Şantiyenizde acil bir görev güncellemesi var.", [...participants, ...managers(members)], actor, after.id, true);
+      if (after.status === "blocked" && (!before || before.status !== "blocked" || before.blockedReason !== after.blockedReason)) {
+        add("task_blocked", "Görevde sorun bildirildi", "Şantiyenizde ilgilenilmesi gereken bir görev sorunu var.", [...participants, ...managers(members)], actor, after.id, true);
+      } else if (before && before.status !== after.status) {
+        add("task_status", "Görev durumu güncellendi", "İlgili görevin son durumunu uygulamadan inceleyin.", [...participants, ...managers(members)], actor, after.id);
+      }
+    } else if ((!before || before.status !== "completed") && after.status === "completed") {
+      add("task_completed", "Görev tamamlandı", "Şantiyenizde bir görev tamamlandı.", [...participants, ...managers(members)], actor, after.id);
+    }
+  }
+  if (category === "task_message" && task && ["Aktif", "Tamamlanan"].includes(bucket)) {
+    add("task_message", "Görevde yeni mesaj", "Görev konuşmasında yeni bir mesajınız var.", [...assignees(task), email(task.creatorEmail)], after.authorEmail, task.id);
+  }
+  // No receipt/finance event can produce a phone notification.
+  return plans;
+}
+module.exports = { planEvent, member, assignees, email };
