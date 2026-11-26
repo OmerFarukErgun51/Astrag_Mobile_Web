@@ -43,9 +43,14 @@ npm.cmd test
 cd ..
 .\gradlew.bat :androidApp:assembleDebug :shared:testAndroidHostTest :androidApp:lintDebug --console=plain --no-configuration-cache
 firebase.cmd emulators:exec --only firestore,storage --project demo-astrag-security --config firebase.test.json "npm.cmd --prefix tests/firebase test"
-firebase.cmd deploy --only "functions:astrag-push,firestore:rules,firestore:indexes" --project astrag-4768a --non-interactive
+firebase.cmd deploy --only "firestore:rules,firestore:indexes" --project astrag-4768a --non-interactive
+firebase.cmd deploy --only "functions:astrag-push" --project astrag-4768a --non-interactive --force
 ```
 
 Üç canlı fonksiyon: `pushLeaveChange`, `pushTaskChange`, `pushTaskMessage`. Gerçek test için güncel APK kurulur, gerçek Google hesabıyla giriş yapılır ve bildirim izni verilir. İkinci yetkili hesap izin/görev olayı oluşturur; alıcı uygulama arka planda ve ekran kilitliyken bildirim gözlenir. Kayıt ve alıcı değiştirilerek çıkış/hesap değişimi ve ekipten çıkarılma da denenmelidir. Yerel rol test menüsü gerçek FCM token üretmez veya gerçek bildirim göndermez. Testler alıcı matrisi, fişlerin sessizliği, tekrar denetimi ve token erişim kurallarını kapsar; fiziksel telefonda teslimatın ayrıca gözlenmesi gerekir.
+
+İlk Functions dağıtımında `--force`, Firebase CLI'nin tekrar deneme politikasını onaylar. İndeks dağıtımında `--force` kullanılmaz; böylece dosyada olmayan mevcut indeksler silinmez. İlk Eventarc kurulumunda servis rolünün yayılması birkaç dakika sürebilir; rol hazırlandıktan sonra Functions dağıtımı yeniden denenir. Windows'ta localhost kod keşfi hata verirse Firebase CLI'nin desteklediği `FIREBASE_FUNCTIONS_DISCOVERY_OUTPUT_PATH=true` ortam değişkeni manifest üzerinden keşif sağlar.
+
+26 Kasım 2026 canlı doğrulaması: üç fonksiyon `ACTIVE`, FCM API `ENABLED`; cihaz güvenlik kuralları ve teslimat günlüğü TTL yapılandırması yayımlandı. Yerel sonuçlar: 99 Android birim testi, 15 sunucu testi ve 136 Firebase güvenlik testi başarılı; Android derleme/lint sıfır hata. Gerçek telefon teslimat testi için henüz kayıtlı cihaz yoktu; bu nedenle cihazda görüldü/okundu doğrulaması yapılmadı. Artifact Registry'de bir günden eski derleme imajları için temizlik politikası etkinleştirildi.
 
 Resmî referanslar: [Android teslimat davranışı](https://firebase.google.com/docs/cloud-messaging/android/receive-messages), [Mesaj önceliği](https://firebase.google.com/docs/cloud-messaging/android-message-priority), [Firestore tetikleyicileri](https://firebase.google.com/docs/functions/firestore-events).
