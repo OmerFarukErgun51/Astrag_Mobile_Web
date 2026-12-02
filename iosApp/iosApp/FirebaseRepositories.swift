@@ -12,6 +12,7 @@ class FirebaseRepositories {
     static let shared = FirebaseRepositories()
     private let db = Firestore.firestore()
     private var accountSwitchToken: String?
+    private var accountSwitchEmail: String?
     private var activityListener: ListenerRegistration?
     private var listeners: [String: ListenerRegistration] = [:]
     private var stopLeaves: (() -> Void)?
@@ -45,6 +46,7 @@ class FirebaseRepositories {
         
         Shared.IosAuthRegistry.shared.signOut = { [weak self] in
             self?.accountSwitchToken = nil
+            self?.accountSwitchEmail = nil
             self?.stopSessionListeners()
             GIDSignIn.sharedInstance.signOut()
             try? Auth.auth().signOut()
@@ -52,6 +54,7 @@ class FirebaseRepositories {
         Shared.IosAuthRegistry.shared.currentEmail = { Auth.auth().currentUser?.email }
         Shared.IosAuthRegistry.shared.prepareSwitch = { [weak self] onReady in
             self?.accountSwitchToken = nil
+            self?.accountSwitchEmail = Auth.auth().currentUser?.email?.lowercased()
             guard let user = Auth.auth().currentUser else {
                 _ = onReady()
                 return
@@ -184,8 +187,13 @@ class FirebaseRepositories {
                     return
                 }
                 self.accountSwitchToken = nil
+                let oldEmail = self.accountSwitchEmail
+                self.accountSwitchEmail = nil
                 Functions.functions(region: "europe-west1").httpsCallable("migrateAccount")
                     .call(["oldIdToken": token]) { _, error in
+                        if error == nil, let oldEmail = oldEmail, let user = Auth.auth().currentUser {
+                            IosReceiptPhotoQueue.shared.rebind(from: oldEmail, to: user)
+                        }
                         onDone(KotlinBoolean(value: error == nil), error?.localizedDescription)
                     }
             },
@@ -1129,8 +1137,12 @@ class FirebaseRepositories {
                     if let err = err {
                         onDone(KotlinBoolean(value: false), err.localizedDescription)
                     } else {
-                        onDone(KotlinBoolean(value: true), nil)
-                        self.syncReceiptPhoto(receipt.photoPath, receipt: monthRef, mirror: pendingRef, month: monthFolder)
+                        do {
+                            try IosReceiptPhotoQueue.shared.enqueue(receipt.photoPath, receipt: monthRef.path, mirror: pendingRef.path, month: monthFolder)
+                            onDone(KotlinBoolean(value: true), nil)
+                        } catch {
+                            onDone(KotlinBoolean(value: false), "Fiş kaydedildi; fotoğraf kuyruğa alınamadı. \(error.localizedDescription)")
+                        }
                     }
                 }
             },
@@ -2379,29 +2391,6 @@ class FirebaseRepositories {
             stamp: stamp,
             isPending: false
         )
-    }
-
-    private func syncReceiptPhoto(_ local: String, receipt: DocumentReference, mirror: DocumentReference, month: String) {
-        let localURL = URL(string: local)
-        guard !local.isEmpty, localURL?.scheme == nil || localURL?.isFileURL == true else { return }
-        uploadTaskPhoto(local, to: receipt.path + ".jpg") { url, _ in
-            guard let url = url else { return }
-            self.db.runTransaction({ transaction, errorPointer in
-                do {
-                    let actual = try transaction.getDocument(receipt).data()
-                    guard actual?["photoPath"] as? String == local, actual?["paid"] as? Bool != true else { return nil }
-                    let pending = try transaction.getDocument(mirror).data()
-                    transaction.updateData(["photoPath": url], forDocument: receipt)
-                    if pending?["monthFolder"] as? String == month && pending?["photoPath"] as? String == local {
-                        transaction.updateData(["photoPath": url], forDocument: mirror)
-                    }
-                    return nil
-                } catch {
-                    errorPointer?.pointee = error as NSError
-                    return nil
-                }
-            }, completion: { _, _ in })
-        }
     }
 
     private func removeReceipt(

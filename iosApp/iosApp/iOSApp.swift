@@ -53,6 +53,7 @@ struct iOSApp: App {
             ContentView()
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     IosPushDevice.shared.refresh()
+                    IosReceiptPhotoQueue.shared.retryPending()
                 }
                 .onOpenURL { url in
                     _ = GIDSignIn.sharedInstance.handle(url)
@@ -78,6 +79,7 @@ final class IosPushDevice: NSObject, MessagingDelegate {
             UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         }
         settings.set(email, forKey: emailKey)
+        IosReceiptPhotoQueue.shared.retryPending()
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             if settings.authorizationStatus == .notDetermined {
