@@ -26,4 +26,11 @@ class PhoneNotificationTest {
         PhoneNotificationRouter.consume(target.eventId)
         assertNull(PhoneNotificationRouter.route.value)
     }
+
+    @Test fun resolvedTaskNotificationsUseTheAuthorizedTaskRoute() {
+        val resolved = payload + mapOf("kind" to "task_resolved")
+        assertEquals("task_resolved", phoneNotificationTarget(resolved, "foreman@test.com", "foreman@test.com")?.kind)
+        assertNull(phoneNotificationTarget(resolved, "engineer@test.com", "engineer@test.com"))
+        assertNull(phoneNotificationTarget(resolved + mapOf("category" to "leave"), "foreman@test.com", "foreman@test.com"))
+    }
 }

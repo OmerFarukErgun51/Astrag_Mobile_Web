@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.graphics.Color
+import android.widget.RemoteViews
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -70,17 +71,21 @@ object AstragNotificationHelper {
                 "task_blocked" -> "Görevde sorun"
                 "task_urgent" -> "Acil görev"
                 "task_completed" -> "Görev tamamlandı"
+                "task_resolved" -> "Sorun çözüldü"
                 else -> if (kind.startsWith("leave_")) "İzin bildirimi" else "Görev bildirimi"
             }
             val builder = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_astrag)
                 .setContentTitle(data["title"] ?: "AstraG")
                 .setContentText(data["body"] ?: "Yeni bir güncelleme var.")
-                .setStyle(NotificationCompat.BigTextStyle().bigText(data["body"] ?: "Yeni bir güncelleme var."))
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(notificationView(context, R.layout.notification_compact, kind, data, label, time))
+                .setCustomBigContentView(notificationView(context, R.layout.notification_expanded, kind, data, label, time))
+                .setCustomHeadsUpContentView(notificationView(context, R.layout.notification_compact, kind, data, label, time))
                 .setSubText("$label · $time").setWhen(occurredAt).setShowWhen(true)
                 .setColor(when {
                     channel == URGENT_CHANNEL -> Color.rgb(198, 40, 40)
-                    kind == "task_completed" -> Color.rgb(46, 125, 50)
+                    kind in setOf("task_resolved", "task_completed") -> Color.rgb(27, 94, 32)
                     else -> Color.rgb(25, 118, 210)
                 })
                 .setAutoCancel(true).setOnlyAlertOnce(true)
@@ -95,6 +100,28 @@ object AstragNotificationHelper {
                 NotificationManagerCompat.from(context).notify(eventId, eventId.hashCode(), builder.build())
                 prefs.edit().putString("ids", (seen.takeLast(199) + eventId).joinToString(",")).apply()
             } catch (_: SecurityException) { /* Permission may change between check and notify. */ }
+        }
+    }
+
+    private fun notificationView(context: Context, layout: Int, kind: String, data: Map<String, String>, label: String, time: String): RemoteViews {
+        val problem = kind in setOf("task_blocked", "task_urgent") || data["urgent"] == "true"
+        val success = kind in setOf("task_resolved", "task_completed")
+        val background = when {
+            problem -> R.drawable.notification_background_problem
+            success -> R.drawable.notification_background_success
+            else -> R.drawable.notification_background_normal
+        }
+        val textColor = if (problem || success) Color.WHITE else Color.rgb(23, 32, 42)
+        return RemoteViews(context.packageName, layout).apply {
+            setInt(R.id.notification_card, "setBackgroundResource", background)
+            setTextViewText(R.id.notification_title, data["title"] ?: "AstraG")
+            setTextViewText(R.id.notification_body, data["body"] ?: "Yeni bir güncelleme var.")
+            setTextColor(R.id.notification_title, textColor)
+            setTextColor(R.id.notification_body, textColor)
+            if (layout == R.layout.notification_expanded) {
+                setTextViewText(R.id.notification_meta, "$label · $time")
+                setTextColor(R.id.notification_meta, if (problem || success) Color.WHITE else Color.rgb(84, 97, 109))
+            }
         }
     }
 }
