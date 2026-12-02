@@ -9,10 +9,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.graphics.Color
-import android.widget.RemoteViews
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -65,7 +66,6 @@ object AstragNotificationHelper {
             val channel = if (kind in setOf("task_urgent", "task_blocked") || data["urgent"] == "true") URGENT_CHANNEL
                 else if (kind.startsWith("leave_")) LEAVE_CHANNEL else TASK_CHANNEL
             val occurredAt = data["sentAt"]?.toLongOrNull()?.takeIf { it > 0L } ?: System.currentTimeMillis()
-            val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(occurredAt))
             val label = when (kind) {
                 "task_message" -> "Görev mesajı"
                 "task_blocked" -> "Görevde sorun"
@@ -74,20 +74,20 @@ object AstragNotificationHelper {
                 "task_resolved" -> "Sorun çözüldü"
                 else -> if (kind.startsWith("leave_")) "İzin bildirimi" else "Görev bildirimi"
             }
+            val emphasisColor = when (kind) {
+                "task_blocked", "task_urgent" -> Color.rgb(183, 28, 28)
+                "task_resolved", "task_completed" -> Color.rgb(27, 94, 32)
+                else -> null
+            }
+            val title = emphasizedText(data["title"] ?: "AstraG", emphasisColor)
+            val body = emphasizedText(data["body"] ?: "Yeni bir güncelleme var.", emphasisColor)
             val builder = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_astrag)
-                .setContentTitle(data["title"] ?: "AstraG")
-                .setContentText(data["body"] ?: "Yeni bir güncelleme var.")
-                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-                .setCustomContentView(notificationView(context, R.layout.notification_compact, kind, data, label, time))
-                .setCustomBigContentView(notificationView(context, R.layout.notification_expanded, kind, data, label, time))
-                .setCustomHeadsUpContentView(notificationView(context, R.layout.notification_compact, kind, data, label, time))
-                .setSubText("$label · $time").setWhen(occurredAt).setShowWhen(true)
-                .setColor(when {
-                    channel == URGENT_CHANNEL -> Color.rgb(198, 40, 40)
-                    kind in setOf("task_resolved", "task_completed") -> Color.rgb(27, 94, 32)
-                    else -> Color.rgb(25, 118, 210)
-                })
+                .setColor(Color.rgb(255, 27, 2))
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setSubText(label).setWhen(occurredAt).setShowWhen(true)
                 .setAutoCancel(true).setOnlyAlertOnce(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setCategory(when (kind) {
@@ -103,25 +103,11 @@ object AstragNotificationHelper {
         }
     }
 
-    private fun notificationView(context: Context, layout: Int, kind: String, data: Map<String, String>, label: String, time: String): RemoteViews {
-        val problem = kind in setOf("task_blocked", "task_urgent") || data["urgent"] == "true"
-        val success = kind in setOf("task_resolved", "task_completed")
-        val background = when {
-            problem -> R.drawable.notification_background_problem
-            success -> R.drawable.notification_background_success
-            else -> R.drawable.notification_background_normal
-        }
-        val textColor = if (problem || success) Color.WHITE else Color.rgb(23, 32, 42)
-        return RemoteViews(context.packageName, layout).apply {
-            setInt(R.id.notification_card, "setBackgroundResource", background)
-            setTextViewText(R.id.notification_title, data["title"] ?: "AstraG")
-            setTextViewText(R.id.notification_body, data["body"] ?: "Yeni bir güncelleme var.")
-            setTextColor(R.id.notification_title, textColor)
-            setTextColor(R.id.notification_body, textColor)
-            if (layout == R.layout.notification_expanded) {
-                setTextViewText(R.id.notification_meta, "$label · $time")
-                setTextColor(R.id.notification_meta, if (problem || success) Color.WHITE else Color.rgb(84, 97, 109))
-            }
+    private fun emphasizedText(text: String, color: Int?): CharSequence {
+        if (color == null) return text
+        return SpannableString(text).apply {
+            setSpan(ForegroundColorSpan(color), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 }
