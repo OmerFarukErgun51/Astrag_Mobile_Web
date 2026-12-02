@@ -6,6 +6,26 @@ const { member } = require("./planner");
 const hash = value => createHash("sha256").update(value).digest("hex");
 const invalidTokenCodes = new Set(["messaging/registration-token-not-registered", "messaging/invalid-registration-token"]);
 
+// The caller supplies the clock so envelope construction is deterministic.
+function buildMessage(registration, payloadData, plan, nowMillis) {
+  if (registration.platform === "android") {
+    return { token: registration.token, data: payloadData,
+      android: { priority: "high", ttl: 24 * 60 * 60 * 1000, restrictedPackageName: "com.astrag.mobile.web" }
+    };
+  }
+  if (registration.platform === "ios") {
+    return { token: registration.token, data: payloadData,
+      apns: {
+        headers: { "apns-priority": plan.urgent ? "10" : "5", "apns-push-type": "alert",
+          "apns-expiration": String(Math.floor(nowMillis / 1000) + 86400) },
+        payload: { aps: { alert: { title: plan.title, body: plan.body }, sound: "default",
+          "thread-id": payloadData.workspaceId, "mutable-content": 1 } }
+      }
+    };
+  }
+  return null;
+}
+
 async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
   if (!plans.length) return;
   const workspace = event.workspaceName ? null : await db.doc(`Santiyeler/${event.siteId}`).get();
@@ -34,7 +54,7 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
       for (const device of devices.docs) {
         if (onlyDeviceId && device.id !== onlyDeviceId) continue;
         const registration = device.data();
-        if (registration.enabled !== true || registration.platform !== "android" || typeof registration.token !== "string" || !registration.token) continue;
+        if (registration.enabled !== true || !["android", "ios"].includes(registration.platform) || typeof registration.token !== "string" || !registration.token) continue;
         const eventId = hash(`${event.id}|${plan.kind}|${recipient}|${device.id}`);
         const log = db.doc(`PushDeliveryLog/${eventId}`);
         const claimed = await db.runTransaction(async tx => {
@@ -52,14 +72,12 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
           if (!current || current.email !== recipient || current.token !== registration.token || current.enabled !== true) {
             await log.set({ state: "discarded", leaseUntil: FieldValue.delete() }, { merge: true }); continue;
           }
-          await messaging.send({ token: registration.token,
-            data: { schema: "1", eventId, recipientEmail: recipient, workspaceId: event.siteId,
+          const payloadData = { schema: "1", eventId, recipientEmail: recipient, workspaceId: event.siteId,
               category: plan.kind.startsWith("leave_") ? "leave" : "task", kind: plan.kind,
               referenceId: String(plan.referenceId || ""), projectId: event.projectId || "", categoryId: event.categoryId || "",
               title: plan.title, body: plan.body, urgent: String(plan.urgent), sentAt: String(event.occurredAt || Date.now()),
-              workspaceName, projectName, taskTitle: plan.taskTitle || "" },
-            android: { priority: "high", ttl: 24 * 60 * 60 * 1000, restrictedPackageName: "com.astrag.mobile.web" }
-          });
+              workspaceName, projectName, taskTitle: plan.taskTitle || "" };
+          await messaging.send(buildMessage(registration, payloadData, plan, Date.now()));
           await log.set({ state: "sent", sentAt: FieldValue.serverTimestamp(), leaseUntil: FieldValue.delete() }, { merge: true });
         } catch (error) {
           if (invalidTokenCodes.has(error.code)) {
@@ -77,4 +95,4 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
     }
   }
 }
-module.exports = { deliverPlans, hash, invalidTokenCodes };
+module.exports = { buildMessage, deliverPlans, hash, invalidTokenCodes };
