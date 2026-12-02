@@ -1,0 +1,697 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    //  ASTRAG — ROL BAZLI GÜVENLİK KURALLARI (hiyerarşik yapı)
+    //
+    //  NOT: Firestore Security Rules dili, match yollarındaki SABİT (literal)
+    //  segmentlerde Türkçe karakter (ı, ş, ç, ö, İ, Ş, Ç) desteklemiyor — derleme
+    //  hatası verir. Bu yüzden koleksiyon adları burada ASCII'ye sadeleştirildi
+    //  (Kullanicilar, Santiyeler, Izinler, Fisler, CanliAkis, GorevKategorileri,
+    //  SantiyeAdIndeksi, SilinenCalisanlar, BekleyenFisler). Uygulamanın kendi
+    //  arayüzündeki Türkçe metinler ETKİLENMEDİ — yalnız bu dahili Firestore yol
+    //  sabitleri değişti (bkz. ilgili *.android.kt repository dosyaları).
+    //
+    //  Yapı:
+    //    /Kullanicilar/{email}                                (global kimlik)
+    //    /Santiyeler/{ws}                                     (şantiye dokümanı)
+    //    /Santiyeler/{ws}/Kullanicilar/{email}                (şantiye üyeleri)
+    //    /Santiyeler/{ws}/Izinler/{id}
+    //    /Santiyeler/{ws}/Fisler/{kategori}/{Ay_Yıl}/{id}
+    //    /Santiyeler/{ws}/CanliAkis/{id}
+    //    /Santiyeler/{ws}/GorevKategorileri/...
+    //
+    //  İlkeler:
+    //   - Bir şantiyenin ALT verisini yalnız o şantiyenin ONAYLI üyeleri (+ Müdür) görür/yazar.
+    //   - Kimse KENDİ rolünü değiştiremez; rol yalnız ÜST rütbe tarafından ve yalnız
+    //     kendi rütbesinin ALTINA atanabilir (yönetici, yönetici atayamaz; Müdür atar).
+    //   - Global /Kullanicilar OKUMA'sı girişe açık (uygulama giriş/kurucu için tüm listeyi dinler).
+    //
+    //  ⚠️ YAYINLAMADAN ÖNCE Firebase Console → Rules Playground'da TEST ET.
+    // =========================================================================
+
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function myEmail()  { return request.auth.token.email.lower(); }
+    function userDoc(email) { return /databases/$(database)/documents/Kullanicilar/$(email); }
+
+    function myRole() {
+      return exists(userDoc(myEmail()))
+        ? get(userDoc(myEmail())).data.get('role', '')
+        : '';
+    }
+
+    function amAdmin() {
+      return exists(userDoc(myEmail()))
+        && get(userDoc(myEmail())).data.get('isAdmin', false) == true;
+    }
+
+    // ANA ADMİN: isPrimaryAdmin=true olan kullanıcı. Admin verme/alma ve ana adminlik devri
+    // (isPrimaryAdmin değişimi) yalnız ana admine açıktır. İlk ana admin Firebase Console'dan
+    // elle atanır (konsol yazımları kuralları bypass eder).
+    function amPrimaryAdmin() {
+      return exists(userDoc(myEmail()))
+        && get(userDoc(myEmail())).data.get('isPrimaryAdmin', false) == true;
+    }
+
+    // Rütbe (büyük = daha yetkili)
+    function rank(role) {
+      return role == 'boss' ? 6
+        : role == 'manager' ? 5
+        : role == 'hr' ? 4
+        : role == 'engineer' ? 3
+        : role == 'foreman' ? 2
+        : role == 'worker' ? 1 : 0;
+    }
+
+    // Bu kullanıcı, verilen şantiyenin ONAYLI üyesi mi? (Müdür her şantiyeye üye sayılır.)
+    function memberOf(wsId) {
+      return myRole() != 'worker' && (myRole() == 'boss' ||
+        (exists(userDoc(myEmail())) &&
+         (wsId in get(userDoc(myEmail())).data.get('approvedWorkspaceIds', '').split(','))));
+    }
+
+    // Görev oluşturma/silme yetkisi olan roller — uygulamanın kendi TasksScreen.kt:141
+    // canAssign tanımıyla birebir aynı olmalı (Yönetici, Mühendis, Formen, Müdür).
+    function canAssignRole(role) {
+      return role == 'boss' || role == 'manager' || role == 'engineer' || role == 'foreman';
+    }
+
+    // Çalışan onaylama/rol atama yetkisi olan roller — RolePermissions.kt canManageWorkers ile
+    // birebir aynı olmalı (Müdür, Yönetici, İK, Mühendis — Formen ve İşçi DAHİL DEĞİL). Görev
+    // atama yetkisinden (canAssignRole, formen dahil) KASITLI olarak farklı bir küme.
+    function canManageWorkersRole(role) {
+      return role == 'boss' || role == 'manager' || role == 'hr' || role == 'engineer';
+    }
+
+    function ids(data, field) {
+      return data.get(field, '').split(',').removeAll(['']);
+    }
+
+    function workspaceDoc(wsId) {
+      return /databases/$(database)/documents/Santiyeler/$(wsId);
+    }
+
+    // Yeni şantiyenin kurucusu ilk üyeliğini onaylayabilir. Kurucu alanı sonradan değişmez.
+    function amWorkspaceCreator(wsId) {
+      return wsId != '' && myRole() in ['boss', 'manager']
+        && existsAfter(workspaceDoc(wsId))
+        && getAfter(workspaceDoc(wsId)).data.get('creatorEmail', '').lower() == myEmail()
+        && !(wsId in get(userDoc(myEmail())).data.get('workspaceJoinedAt', {}).keys())
+        && !(wsId in get(userDoc(myEmail())).data.get('bannedWorkspaces', {}).keys());
+    }
+
+    function canManageMembership(wsId) {
+      return wsId != '' && (amAdmin() || myRole() == 'boss'
+        || (canManageWorkersRole(myRole()) && (memberOf(wsId) || amWorkspaceCreator(wsId))));
+    }
+
+    // Her yazım en fazla bir şantiyeden yetki alır/verir. Başka şantiyelerin onayı korunur.
+    function authorizedMembershipChange(before, after) {
+      let added = ids(after, 'approvedWorkspaceIds').removeAll(ids(before, 'approvedWorkspaceIds'));
+      let removed = ids(before, 'approvedWorkspaceIds').removeAll(ids(after, 'approvedWorkspaceIds'));
+      return (added.size() == 0 || (added.toSet().size() == 1 && canManageMembership(added[0])))
+        && (removed.size() == 0 || (removed.toSet().size() == 1 && canManageMembership(removed[0])));
+    }
+
+    function validOwnWorkspaceState(data) {
+      let wsId = data.get('workspaceId', '');
+      let status = data.get('status', '');
+      return (wsId == '' && status in ['', 'pending'])
+        || (wsId != '' && existsAfter(workspaceDoc(wsId)) && wsId in ids(data, 'workspaceIds')
+          && ((status == 'approved' && wsId in ids(data, 'approvedWorkspaceIds'))
+            || (status == 'pending' && !(wsId in ids(data, 'approvedWorkspaceIds')))));
+    }
+
+    function safeOwnProfileUpdate() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let wsId = after.get('workspaceId', '');
+      let added = ids(after, 'approvedWorkspaceIds').removeAll(ids(before, 'approvedWorkspaceIds'));
+      let creatorJoin = added.size() > 0 && added.toSet().hasOnly([wsId])
+        && (myRole() == 'boss' || amWorkspaceCreator(wsId));
+      return after.diff(before).affectedKeys().hasOnly([
+          'adSoyad', 'name', 'surname', 'phone', 'profilePictureUrl', 'fcmToken', 'fcmUpdatedAt',
+          'workspaceId', 'status', 'workspaceIds', 'approvedWorkspaceIds', 'pendingSinceMillis', 'workspaceJoinedAt'
+        ])
+        && (added.size() == 0 || creatorJoin)
+        && ids(after, 'workspaceIds').hasOnly(ids(before, 'workspaceIds').concat([wsId]))
+        && validOwnWorkspaceState(after)
+        && after.get('pendingSinceMillis', {}).diff(before.get('pendingSinceMillis', {})).affectedKeys().hasOnly([wsId])
+        && (after.get('workspaceJoinedAt', {}) == before.get('workspaceJoinedAt', {})
+          || (creatorJoin && after.get('workspaceJoinedAt', {}).diff(before.get('workspaceJoinedAt', {})).affectedKeys().hasOnly([wsId])));
+    }
+
+    // Üyelik kopyası yetki kaynağı değildir; kişinin kendi yazdığı kopya global kaydı izler.
+    // getAfter, global profil + kopyanın aynı transaction içindeki yeni halini doğrular.
+    function safeOwnMembershipMirror(wsId) {
+      let global = getAfter(userDoc(myEmail())).data;
+      let data = request.resource.data;
+      return wsId in ids(global, 'workspaceIds')
+        && data.get('email', '').lower() == myEmail()
+        && data.get('workspaceId', '') == wsId
+        && data.get('role', '') == global.get('role', '')
+        && data.get('uid', '') == global.get('uid', '')
+        && data.get('isAdmin', false) == global.get('isAdmin', false)
+        && data.get('isPrimaryAdmin', false) == global.get('isPrimaryAdmin', false)
+        && data.get('primaryAdminSince', 0) == global.get('primaryAdminSince', 0)
+        && data.get('bannedWorkspaces', {}) == global.get('bannedWorkspaces', {})
+        && data.get('approvedByEmail', {}) == global.get('approvedByEmail', {})
+        && data.get('workspaceJoinedAt', {}) == global.get('workspaceJoinedAt', {})
+        && data.get('pendingSinceMillis', {}) == global.get('pendingSinceMillis', {})
+        && data.get('approvedWorkspaceIds', '') == global.get('approvedWorkspaceIds', '')
+        && data.get('status', '') == (wsId in ids(global, 'approvedWorkspaceIds') ? 'approved' : 'pending');
+    }
+
+    // Tokens are private device state, never part of globally readable profiles.
+    match /PushCihazlari/{installationId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if signedIn() && installationId.size() >= 32 && installationId.size() <= 64
+        && request.resource.data.keys().hasOnly(['email', 'uid', 'token', 'enabled', 'platform', 'updatedAt'])
+        && request.resource.data.email == myEmail() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.token is string && request.resource.data.token.size() > 0 && request.resource.data.token.size() <= 4096
+        && request.resource.data.enabled is bool && request.resource.data.platform == 'android'
+        && request.resource.data.updatedAt == request.time
+        && exists(userDoc(myEmail())) && get(userDoc(myEmail())).data.get('isActive', true) == true
+        && myRole() in ['boss', 'manager', 'hr', 'engineer', 'foreman'];
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /PushDeliveryLog/{deliveryId} { allow read, write: if false; }
+    match /PushPending/{pendingId} { allow read, write: if false; }
+
+    // Personnel records are not login accounts. Management roles edit them.
+    function personnelEditor(wsId) {
+      return signedIn() && (myRole() == 'boss' || (myRole() in ['manager', 'hr', 'engineer'] && memberOf(wsId)))
+        && get(userDoc(myEmail())).data.get('isActive', true) == true;
+    }
+    function personnelSites(data) {
+      return data.get('workspaceIds', data.get('workspaceId', '') == '' ? [] : [data.workspaceId]);
+    }
+    function personnelInScope(data) {
+      return memberOf(data.workspaceId)
+        || personnelSites(data).hasAny(ids(get(userDoc(myEmail())).data, 'approvedWorkspaceIds'));
+    }
+    function personnelAllEditor(data) {
+      let user = get(userDoc(myEmail())).data;
+      let role = user.get('role', '');
+      return signedIn() && user.get('isActive', true) == true
+        && (role == 'boss' || (role in ['manager', 'hr', 'engineer']
+          && ids(user, 'approvedWorkspaceIds').hasAll(personnelSites(data))));
+    }
+    function personnelFileEditor(data) {
+      return signedIn() && (myRole() == 'boss' || (myRole() in ['manager', 'hr', 'engineer'] && personnelInScope(data)))
+        && get(userDoc(myEmail())).data.get('isActive', true) == true;
+    }
+    function personnelReader(data) {
+      return signedIn() && get(userDoc(myEmail())).data.get('isActive', true) == true
+        && (myRole() == 'boss' || (personnelInScope(data)
+          && (myRole() in ['manager', 'hr', 'engineer']
+            || (myRole() == 'foreman' && data.foremanEmail == myEmail()))));
+    }
+    function personnelDocumentReader(data) {
+      return myRole() in ['boss', 'manager', 'hr', 'engineer'] && personnelReader(data);
+    }
+    function validEmployee(data) {
+      let foreman = data.foremanEmail;
+      let birthDate = data.get('birthDate', '');
+      let sites = personnelSites(data);
+      return data.keys().hasOnly(['name', 'surname', 'jobTitle', 'phone', 'hireDate', 'birthDate', 'workspaceId', 'workspaceIds',
+          'foremanEmail', 'archived', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'lastEventId'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.surname is string && data.surname.size() > 0 && data.surname.size() <= 100
+        && data.jobTitle is string && data.jobTitle.size() <= 120
+        && data.phone is string && data.phone.size() <= 30
+        && data.hireDate is string && data.hireDate.size() <= 10
+        && birthDate is string && (birthDate == '' || birthDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
+        && (birthDate == '' || data.hireDate == '' || birthDate <= data.hireDate)
+        && data.workspaceId is string && exists(workspaceDoc(data.workspaceId))
+        && sites is list && sites.size() > 0 && sites.toSet().size() == sites.size()
+        && sites.hasAny([data.workspaceId]) && !sites.hasAny([''])
+        && data.archived is bool && foreman is string
+        && (foreman == '' || (resource != null && foreman == resource.data.foremanEmail
+          && personnelSites(resource.data).toSet() == sites.toSet())
+          || (exists(userDoc(foreman))
+          && get(userDoc(foreman)).data.role == 'foreman'
+          && get(userDoc(foreman)).data.get('isActive', true) == true
+          && sites.hasAny(ids(get(userDoc(foreman)).data, 'approvedWorkspaceIds'))))
+        && data.updatedBy == myEmail() && data.updatedAt == request.time
+        && data.lastEventId is string && data.lastEventId.size() > 0 && data.lastEventId.size() <= 128;
+    }
+
+    function isWorkerRecord(data) { return data.get('employeeId', '') != ''; }
+    function recordEmployee(data) {
+      return get(/databases/$(database)/documents/Personeller/$(data.employeeId)).data;
+    }
+    function workerRecordReader(wsId, data, ownerField) {
+      let user = get(userDoc(myEmail())).data;
+      let role = user.get('role', '');
+      return user.get('isActive', true) == true && (role in ['boss', 'manager', 'hr', 'engineer']
+        || data.get(ownerField, '').lower() == myEmail()
+        || (role == 'foreman' && isWorkerRecord(data) && recordEmployee(data).foremanEmail == myEmail()
+          && wsId in personnelSites(recordEmployee(data))));
+    }
+    function canRecordEmployee(wsId, data) {
+      let person = recordEmployee(data);
+      return data.employeeId is string && memberOf(wsId)
+        && get(userDoc(myEmail())).data.get('isActive', true) == true
+        && wsId in personnelSites(person) && person.archived == false
+        && (myRole() in ['hr', 'engineer'] || (myRole() == 'foreman' && person.foremanEmail == myEmail()));
+    }
+    function validWorkerLeave(data) {
+      return data.workerEmail == '' && data.role == 'worker'
+        && data.startDate is string && data.startDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && data.endDate is string && data.endDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && data.endDate >= data.startDate
+        && data.totalDays is int && data.totalDays > 0
+        && data.status in ['approved', 'rejected']
+        && data.decidedByEmail == myEmail() && data.decidedByRole == myRole()
+        && data.decidedAt is int && data.decidedAt > 0;
+    }
+    function createWorkerLeave(wsId, data) {
+      let person = recordEmployee(data);
+      return canRecordEmployee(wsId, data) && validWorkerLeave(data) && data.status == 'approved'
+        && data.workerName == person.name + ' ' + person.surname
+        && data.recordedByEmail == myEmail() && data.recordedByName is string && data.recordedByName.size() <= 201;
+    }
+    function updateWorkerLeave(wsId, before, after) {
+      return isWorkerRecord(before) && isWorkerRecord(after) && validWorkerLeave(after)
+        && after.diff(before).affectedKeys().hasOnly(['startDate', 'endDate', 'totalDays', 'reason', 'leaveType',
+          'status', 'rejectionReason', 'decidedBy', 'decidedByEmail', 'decidedByRole', 'decidedAt'])
+        && rank(myRole()) >= rank(before.get('decidedByRole', ''))
+        && (canRecordEmployee(wsId, before) || myRole() in ['boss', 'manager'] || amAdmin());
+    }
+    function financeManager() { return myRole() in ['boss', 'manager'] || amAdmin(); }
+    function createWorkerReceipt(wsId, data) {
+      let person = recordEmployee(data);
+      return canRecordEmployee(wsId, data) && data.employeeName == person.name + ' ' + person.surname
+        && data.uploaderEmail == myEmail() && data.uploaderRole == myRole()
+        && data.paid == false && data.amount is number && data.amount > 0;
+    }
+    function updateWorkerReceipt(wsId, before, after) {
+      return isWorkerRecord(before) && isWorkerRecord(after)
+        && after.employeeId == before.employeeId && after.employeeName == before.employeeName
+        && after.uploaderEmail == before.uploaderEmail && after.uploaderRole == before.uploaderRole
+        && after.uploadedBy == before.uploadedBy && after.createdAt == before.createdAt
+        && after.amount is number && after.amount > 0
+        && (financeManager() || (before.uploaderEmail == myEmail() && canRecordEmployee(wsId, before)
+          && before.paid == false && after.paid == false));
+    }
+    function workerReceiptMirror(wsId, receiptId, data) {
+      let source = get(/databases/$(database)/documents/Santiyeler/$(wsId)/Fisler/$(data.category)/$(data.monthFolder)/$(receiptId)).data;
+      return isWorkerRecord(source) && source.paid == false && data.paid == false
+        && data.diff(source).affectedKeys().hasOnly(['monthFolder']);
+    }
+
+    match /Personeller/{employeeId} {
+      function hasNewHistory() {
+        let path = /databases/$(database)/documents/Personeller/$(employeeId)/Gecmis/$(request.resource.data.lastEventId);
+        return !exists(path) && existsAfter(path);
+      }
+      allow read: if personnelReader(resource.data);
+      allow create: if personnelAllEditor(request.resource.data)
+        && validEmployee(request.resource.data) && hasNewHistory()
+        && request.resource.data.createdBy == myEmail() && request.resource.data.createdAt == request.time;
+      // Shared identity/assignment edits require authority in all old and new workspaces.
+      allow update: if personnelAllEditor(resource.data)
+        && personnelAllEditor(request.resource.data) && validEmployee(request.resource.data) && hasNewHistory()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+
+      function employee() {
+        return get(/databases/$(database)/documents/Personeller/$(employeeId)).data;
+      }
+      function canEditFiles() { return personnelFileEditor(employee()) && !employee().archived; }
+
+      match /Belgeler/{documentId} {
+        allow read: if personnelDocumentReader(employee());
+        allow create: if canEditFiles()
+          && request.resource.data.keys().hasOnly(['employeeId', 'groupId', 'previousVersionId', 'title',
+            'category', 'documentDate', 'expiresOn', 'storagePath', 'fileName', 'sizeBytes', 'uploadedBy',
+            'createdAt', 'status', 'archived'])
+          && request.resource.data.employeeId == employeeId
+          && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
+          && request.resource.data.category in ['İşe giriş', 'Sözleşme', 'Eğitim / Sertifika', 'Sağlık', 'İzin', 'Diğer']
+          && request.resource.data.documentDate is string && request.resource.data.documentDate.size() <= 10
+          && request.resource.data.expiresOn is string && request.resource.data.expiresOn.size() <= 10
+          && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 200
+          && request.resource.data.sizeBytes is int && request.resource.data.sizeBytes > 0 && request.resource.data.sizeBytes <= 10 * 1024 * 1024
+          && request.resource.data.storagePath == 'Personeller/' + employeeId + '/Belgeler/' + documentId + '.pdf'
+          && request.resource.data.uploadedBy == myEmail() && request.resource.data.createdAt == request.time
+          && request.resource.data.status == 'uploading' && request.resource.data.archived == false
+          && ((request.resource.data.groupId == documentId && request.resource.data.previousVersionId == '')
+            || (request.resource.data.previousVersionId is string
+              && exists(/databases/$(database)/documents/Personeller/$(employeeId)/Belgeler/$(request.resource.data.previousVersionId))
+              && get(/databases/$(database)/documents/Personeller/$(employeeId)/Belgeler/$(request.resource.data.previousVersionId)).data.groupId == request.resource.data.groupId));
+        // Original file identity, author, timestamps and version links never change.
+        allow update: if canEditFiles() && (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+            && resource.data.status in ['uploading', 'failed'] && request.resource.data.status in ['ready', 'failed'])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archived', 'archivedBy', 'archivedAt'])
+            && request.resource.data.archived is bool
+            && request.resource.data.archivedBy == myEmail() && request.resource.data.archivedAt == request.time)
+        );
+        allow delete: if false;
+      }
+
+      match /Gecmis/{eventId} {
+        function validEvent() {
+          let path = /databases/$(database)/documents/Personeller/$(employeeId);
+          let after = getAfter(path).data;
+          let before = exists(path) ? get(path).data : {};
+          let event = request.resource.data;
+          return after.lastEventId == eventId && after.updatedAt == request.time && after.updatedBy == myEmail()
+            && event.workspaceId == after.workspaceId && event.foremanEmail == after.foremanEmail
+            && event.archived == after.archived && event.action == (exists(path) ? 'updated' : 'created')
+            && event.previousWorkspaceId == before.get('workspaceId', '')
+            && event.get('workspaceIds', [event.workspaceId]) == personnelSites(after)
+            && event.get('previousWorkspaceIds', event.previousWorkspaceId == '' ? [] : [event.previousWorkspaceId]) == personnelSites(before)
+            && event.previousForemanEmail == before.get('foremanEmail', '');
+        }
+        allow read: if personnelDocumentReader(employee());
+        allow create: if personnelAllEditor(getAfter(/databases/$(database)/documents/Personeller/$(employeeId)).data)
+          && request.resource.data.keys().hasOnly(['actorEmail', 'createdAt', 'action', 'workspaceId', 'workspaceIds', 'foremanEmail', 'archived', 'previousWorkspaceId', 'previousWorkspaceIds', 'previousForemanEmail'])
+          && request.resource.data.actorEmail == myEmail() && request.resource.data.createdAt == request.time
+          && request.resource.data.action in ['created', 'updated'] && validEvent();
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- Sistem Ayarları: /SistemAyarlari/bakimModu ----
+    match /SistemAyarlari/bakimModu {
+      allow read: if true;
+      allow write: if signedIn() && amAdmin();
+    }
+
+    // ---- Sistem Duyuruları: /SistemDuyurulari/{id} ----
+    match /SistemDuyurulari/{id} {
+      allow read: if signedIn();
+      allow write: if signedIn() && amAdmin();
+    }
+
+    // ---- Global kimlik: /Kullanicilar/{email} ----
+    match /Kullanicilar/{email} {
+      // Giriş / kurucu tespiti için okuma girişe açık (uygulama tüm listeyi dinler).
+      allow read: if signedIn();
+
+      // Oluşturma: yalnız KENDİ dokümanını; rol BOŞ ("") olmalıdır.
+      // (Kayıt her zaman role="" yazar; kimse kendi hesabını "boss" veya admin olarak yaratamaz.)
+      // İlk admin ve müdür bootstrap'i Firebase Console'dan elle yapılır veya admin panelden atanır.
+      allow create: if signedIn()
+        && email == myEmail()
+        && request.resource.data.get('email', '').lower() == myEmail()
+        && request.resource.data.get('uid', request.auth.uid) == request.auth.uid
+        && request.resource.data.get('role', '') == ''
+        && request.resource.data.get('isAdmin', false) == false
+        && request.resource.data.get('isPrimaryAdmin', false) == false
+        && request.resource.data.get('primaryAdminSince', 0) == 0
+        && request.resource.data.get('workspaceId', '') == ''
+        && request.resource.data.get('workspaceIds', '') == ''
+        && request.resource.data.get('approvedWorkspaceIds', '') == ''
+        && request.resource.data.get('status', '') in ['', 'pending']
+        && request.resource.data.get('bannedWorkspaces', {}) == {}
+        && request.resource.data.get('approvedByEmail', {}) == {}
+        && request.resource.data.get('workspaceJoinedAt', {}) == {}
+        && request.resource.data.get('pendingSinceMillis', {}) == {};
+
+      // Güncelleme:
+      //  - KENDİ dokümanın: yalnız profil, katılım isteği ve mevcut onaylı şantiyeler arası geçiş.
+      //  - BAŞKASI: yalnız kendinden DÜŞÜK rütbeliyi ve yalnız kendi rütbenin ALTINDAKİ role.
+      allow update: if signedIn() && (
+        // Admin: HERKESİ günceller (rütbe kısıtı yok), AMA kendi isAdmin alanını değiştiremez —
+        // kendi kendine admin yetkisini kapatamaz (bkz. canRevokeAdminOf, aynı kural client'ta da var).
+        (amAdmin() && !(
+          email == myEmail()
+          && request.resource.data.get('isAdmin', false) != resource.data.get('isAdmin', false)
+        ))
+        ||
+        (email == myEmail() && safeOwnProfileUpdate())
+        ||
+        (email != myEmail() && canManageWorkersRole(myRole())
+          && rank(myRole()) > rank(resource.data.get('role', ''))
+          && rank(request.resource.data.get('role', '')) < rank(myRole())
+          && authorizedMembershipChange(resource.data, request.resource.data)
+          && request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false))
+      ) && (request.resource.data.get('role', '') != 'worker'
+        || resource.data.get('role', '') == 'worker') && !(
+        request.resource.data.get('isAdmin', false) == true
+        && request.resource.data.get('role', '') in ['foreman', 'worker']
+      ) && (
+        // isAdmin değişimi: ya değişmiyor, ya da ANA ADMİN başkasının dokümanında değiştiriyor.
+        request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false)
+        || (amPrimaryAdmin() && email != myEmail())
+      ) && (
+        // isPrimaryAdmin (ana adminlik) değişimi: ya değişmiyor, ya da ANA ADMİN yapıyor (devir).
+        request.resource.data.get('isPrimaryAdmin', false) == resource.data.get('isPrimaryAdmin', false)
+        || amPrimaryAdmin()
+      );
+
+      // Silme: kendi hesabın veya kendinden düşük rütbeli.
+      allow delete: if signedIn() && (
+        email == myEmail() || rank(myRole()) > rank(resource.data.get('role', ''))
+      );
+    }
+
+    // ---- Admin panel işlem günlüğü — yalnız admin yazar, yalnız admin okur, kimse silemez ----
+    match /adminAuditLog/{entryId} {
+      allow read: if signedIn() && amAdmin();
+      // adminEmail == myEmail(): kayıt sahte olmasın diye — bu kısıt olmadan bir admin,
+      // eylemi BAŞKA bir admine ait gibi yazabilirdi. İstemci (Kotlin) zaten adminEmail'i
+      // her zaman çağıranın küçük harfli e-postası olarak yazıyor; myEmail() de küçük
+      // harfli döndürdüğü için gerçek yazmalar etkilenmez.
+      allow create: if signedIn() && amAdmin()
+        && request.resource.data.get('adminEmail', '') == myEmail();
+      allow update, delete: if false;
+    }
+
+    // ---- Çalışanlardan TAMAMEN silinen kişilerin gerekçesi ----
+    // Kullanicilar/{email} silinince kaybolur; bu yüzden gerekçe ayrı saklanır — kişi tekrar
+    // başvurup bir şantiyeye onaya düşünce onaylayacak yetkili bunu görsün diye okuma girişe açık
+    // (Kullanicilar/{email}'in kendi "allow read: if signedIn()" kuralıyla aynı seviye).
+    match /SilinenCalisanlar/{email} {
+      allow read: if signedIn();
+      allow write: if signedIn() && (canManageWorkersRole(myRole()) || amAdmin());
+    }
+
+    // ---- Şantiye dokümanı: /Santiyeler/{ws} ----
+    match /Santiyeler/{wsId} {
+      // Listeleme / davet kodu ile katılma için okuma girişe açık (ad + kod; hassas değil).
+      allow read: if signedIn();
+      // Kurucu kimliği ilk yazımda doğrulanır; başka bir şantiyeyi sahiplenmek için değiştirilemez.
+      allow create: if signedIn() && myRole() in ['boss', 'manager']
+        && request.resource.data.get('creatorEmail', '').lower() == myEmail();
+      allow delete: if signedIn()
+        && (myRole() == 'boss' || (myRole() == 'manager' && (memberOf(wsId) || amWorkspaceCreator(wsId))));
+      // Güncelle: Müdür/Yönetici + sistem admini. amAdmin(): şantiye bazlı bakım modu
+      // (maintenanceActive/maintenanceMessage) admin panelinden herhangi bir sistem admini
+      // tarafından açılıp kapatılabilir.
+      allow update: if signedIn()
+        && request.resource.data.get('creatorEmail', '') == resource.data.get('creatorEmail', '')
+        && (myRole() == 'boss' || amAdmin()
+          || (myRole() == 'manager' && (memberOf(wsId) || amWorkspaceCreator(wsId))));
+
+      // ---- Üyeler: kendi üyelik kopyanı yazabilirsin (katılma/pending); okuma üyelere ----
+      // KÖK NEDEN (kullanıcı bildirimi: "formen mühendisi işçi olarak onaylayabiliyor"): bu kural
+      // yalnız "şantiyenin üyesi mi" bakıyordu — hangi rolün onaylama/rol atama YETKİSİ olduğuna
+      // hiç bakmıyordu, oysa global /Kullanicilar/{email} kuralı (yukarıda) zaten rütbe kontrolü
+      // yapıyordu. İstemci tarafı (WorkspacesScreen.kt PersonCard) düzeltildi; burası da aynı
+      // kısıtı sunucu tarafında uygulasın diye create/update ayrıştırıldı.
+      match /Kullanicilar/{memberEmail} {
+        allow read: if signedIn() && memberOf(wsId);
+
+        // Oluşturma: KENDİ kaydın global üyelikle tutarlı olmalı. BAŞKASININ kaydını yalnız
+        // o şantiyede onaylama yetkin varsa VE ona kendi rütbenin
+        // ALTINDA bir rol veriyorsan oluşturabilirsin (approveUser/updateUserWorkspace bu yolu
+        // kullanır — işlemi yapan onaylayan kişidir, onaylanan değil).
+        // amAdmin(): admin panelin updateUserRole işlemi TEK bir transaction içinde global
+        // /Kullanicilar/{email} dokümanını VE her şantiyedeki bu ayna dokümanı birlikte yazar
+        // (txn.set); global dokümanda olduğu gibi burada da admin bypass'ı olmazsa txn.set bu
+        // kuralda reddedilir ve TÜM transaction (global yazma dahil) geri alınır.
+        allow create: if signedIn() && (
+          (memberEmail == myEmail() && safeOwnMembershipMirror(wsId))
+          || amAdmin()
+          || (memberEmail != myEmail() && canManageMembership(wsId)
+              && rank(request.resource.data.get('role', '')) < rank(myRole()))
+        );
+
+        // Güncelleme: KENDİ kaydın global üyelikle tutarlı olmalı; BAŞKASININ kaydını
+        // yalnız onaylama yetkin varsa VE kendi rütbenin ALTINDAKİ bir role atıyorsan (global
+        // /Kullanicilar kuralıyla aynı desen + canManageWorkersRole eklendi). amAdmin(): yukarıdaki
+        // yorumdaki aynı sebep — admin'in updateUserRole transaction'ı bu aynayı da güncelliyor.
+        allow update: if signedIn() && (
+          (memberEmail == myEmail() && safeOwnMembershipMirror(wsId))
+          || amAdmin()
+          || (memberEmail != myEmail() && canManageMembership(wsId)
+              && rank(myRole()) > rank(resource.data.get('role', ''))
+              && rank(request.resource.data.get('role', '')) < rank(myRole()))
+        );
+
+        // Silme: Kendi üyeliğinden ayrılma VEYA üst rütbeli bir yetkilinin/adminin çıkarması.
+        // Sıradan üyeler başkalarını veya üstlerini şantiyeden silemez.
+        allow delete: if signedIn() && (
+          memberEmail == myEmail()
+          || amAdmin()
+          || (memberOf(wsId) && canManageWorkersRole(myRole()) && rank(myRole()) > rank(resource.data.get('role', '')))
+        );
+      }
+
+      // ---- İzinler: yalnız o şantiyenin ONAYLI üyeleri ----
+      match /Izinler/{leaveId} {
+        allow read: if signedIn() && memberOf(wsId) && workerRecordReader(wsId, resource.data, 'workerEmail');
+
+        // Oluşturma: çalışan kendi adına 'pending' izin talebi açabilir veya yetkili açabilir
+        allow create: if signedIn() && memberOf(wsId) && (isWorkerRecord(request.resource.data)
+          ? createWorkerLeave(wsId, request.resource.data) : (
+          (request.resource.data.get('workerEmail', '').lower() == myEmail()
+            && request.resource.data.get('status', 'pending') == 'pending')
+          || canManageWorkersRole(myRole())
+          || amAdmin()
+        ));
+
+        // Güncelleme:
+        // 1. Yetkili veya admin onay/ret verebilir (ancak müdür hariç kimse kendi talebini onaylayamaz)
+        // 2. Talep sahibi kendi bekleyen izninin detaylarını düzenleyebilir (status 'pending' kalmalı)
+        allow update: if signedIn() && memberOf(wsId) && ((isWorkerRecord(resource.data) || isWorkerRecord(request.resource.data))
+          ? updateWorkerLeave(wsId, resource.data, request.resource.data) : (
+          (canManageWorkersRole(myRole()) && (resource.data.get('workerEmail', '').lower() != myEmail() || myRole() == 'boss'))
+          || amAdmin()
+          || (resource.data.get('workerEmail', '').lower() == myEmail()
+              && resource.data.get('status', '') == 'pending'
+              && request.resource.data.get('status', '') == 'pending'
+              && request.resource.data.get('decidedBy', '') == '')
+        ));
+
+        // Silme: Talep sahibi henüz onaylanmamış iznini silebilir; yetkililer veya admin silebilir
+        allow delete: if signedIn() && memberOf(wsId) && (isWorkerRecord(resource.data) ? financeManager() : (
+          (resource.data.get('workerEmail', '').lower() == myEmail() && resource.data.get('status', '') == 'pending')
+          || canManageWorkersRole(myRole())
+          || amAdmin()
+        ));
+      }
+
+      // ---- Fişler: /Santiyeler/{ws}/Fisler/{kategori}/{Ay_Yıl}/{id} ----
+      match /Fisler/{category}/{monthFolder}/{receiptId} {
+        allow read: if signedIn() && memberOf(wsId) && workerRecordReader(wsId, resource.data, 'uploaderEmail');
+
+        // Fiş oluşturma: üye kendi adına ('paid' false olarak) ekler; müdür/yönetici/admin geçmiş fiş de ekleyebilir
+        allow create: if signedIn() && memberOf(wsId) && (isWorkerRecord(request.resource.data)
+          ? createWorkerReceipt(wsId, request.resource.data) : (
+          (request.resource.data.get('uploaderEmail', '').lower() == myEmail()
+            && request.resource.data.get('paid', false) == false)
+          || myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+        ));
+
+        // Güncelleme:
+        // 1. Ödeme durumu ('paid' = true): yalnız boss, manager veya admin
+        // 2. Fişi yükleyen kişi henüz ödenmemiş kendi fişini düzenleyebilir (paid değişmeden)
+        // 3. Boss, manager veya admin her alanı güncelleyebilir
+        allow update: if signedIn() && memberOf(wsId) && ((isWorkerRecord(resource.data) || isWorkerRecord(request.resource.data))
+          ? updateWorkerReceipt(wsId, resource.data, request.resource.data) : (
+          myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+          || (resource.data.get('uploaderEmail', '').lower() == myEmail()
+              && resource.data.get('paid', false) == false
+              && request.resource.data.get('paid', false) == false
+              && request.resource.data.get('uploaderEmail', '').lower() == myEmail())
+        ));
+
+        // Silme: Yükleyen kişi henüz ödenmemiş kendi fişini silebilir; boss, manager veya admin silebilir
+        allow delete: if signedIn() && memberOf(wsId) && (isWorkerRecord(resource.data)
+          ? (financeManager() || (resource.data.uploaderEmail == myEmail() && resource.data.paid == false && canRecordEmployee(wsId, resource.data))) : (
+          (resource.data.get('uploaderEmail', '').lower() == myEmail() && resource.data.get('paid', false) == false)
+          || myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+        ));
+      }
+
+      // Ödenmemiş fişlerin ay-bağımsız aynası (Yönetim Paneli'nin "Onay Bekleyen" sayacı için).
+      match /BekleyenFisler/{receiptId} {
+        allow read: if signedIn() && memberOf(wsId) && workerRecordReader(wsId, resource.data, 'uploaderEmail');
+        allow create: if signedIn() && memberOf(wsId) && (isWorkerRecord(request.resource.data)
+          ? workerReceiptMirror(wsId, receiptId, request.resource.data) : (
+          (request.resource.data.get('uploaderEmail', '').lower() == myEmail()
+            && request.resource.data.get('paid', false) == false)
+          || myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+        ));
+        allow update: if signedIn() && memberOf(wsId) && ((isWorkerRecord(resource.data) || isWorkerRecord(request.resource.data))
+          ? workerReceiptMirror(wsId, receiptId, request.resource.data) : (
+          myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+          || (resource.data.get('uploaderEmail', '').lower() == myEmail()
+              && resource.data.get('paid', false) == false
+              && request.resource.data.get('paid', false) == false)
+        ));
+        allow delete: if signedIn() && memberOf(wsId) && (isWorkerRecord(resource.data)
+          ? (financeManager() || (resource.data.uploaderEmail == myEmail() && resource.data.paid == false && canRecordEmployee(wsId, resource.data))) : (
+          (resource.data.get('uploaderEmail', '').lower() == myEmail() && resource.data.get('paid', false) == false)
+          || myRole() == 'boss' || myRole() == 'manager' || amAdmin()
+        ));
+      }
+
+      // Fiş kimliği ve izin kimliği için atomik artan sayaç (transaction ile okunup yazılır).
+      match /Sayaclar/{document=**}         { allow read, write: if signedIn() && memberOf(wsId); }
+
+      // Canlı Akış olayları: üyeler olay ekler; yalnız yönetici/admin silebilir/temizleyebilir
+      match /CanliAkis/{eventId} {
+        allow read: if signedIn() && memberOf(wsId);
+        allow create: if signedIn() && memberOf(wsId);
+        allow update, delete: if signedIn() && memberOf(wsId)
+          && (myRole() == 'boss' || myRole() == 'manager' || amAdmin());
+      }
+      // ---- GorevKategorileri = PROJE belgeleri (gerçek iç içe klasör yapısı) ----
+      // Onaylı üye herkes OKUYUP gezinebilir; oluşturma/silme/rename yalnız Yönetici/
+      // Mühendis/Müdür — uygulamanın kendi "Proje Ekle" ve proje ⋮ menüsüyle aynı yetki
+      // seviyesi (Formen ve İşçi yalnız var olan projeler arasında gezinir).
+      match /GorevKategorileri/{projectId} {
+        allow read: if signedIn() && memberOf(wsId);
+        allow write: if signedIn() && memberOf(wsId)
+          && (myRole() == 'boss' || myRole() == 'manager' || myRole() == 'engineer');
+
+        // Kategori belgeleri: bir PROJENİN altındaki Kategoriler alt-koleksiyonu — aynı
+        // yetki seviyesi (oluşturma/silme/rename Yönetici/Mühendis/Müdür).
+        match /Kategoriler/{catId} {
+          allow read: if signedIn() && memberOf(wsId);
+          allow write: if signedIn() && memberOf(wsId)
+            && (myRole() == 'boss' || myRole() == 'manager' || myRole() == 'engineer');
+
+          // Görev dokümanları (Aktif ve Tamamlanan, aynı kural):
+          //  - Oluşturma/silme: yalnız canAssignRole (Yönetici/Mühendis/Formen/Müdür) —
+          //    uygulamanın kendi "Görev Ver" ve silme butonlarıyla aynı yetki seviyesi.
+          //  - Güncelleme: canAssignRole HER ALANI değiştirebilir; görevin kendi ATANANI
+          //    (assigneeEmail kendi e-postasıysa) yalnız şu alanları değiştirebilir: status,
+          //    note, currentValue, assignees, startedAt, evidencePhotoUrl, resolvedByName,
+          //    resolvedByEmail, resolvedAt, blockedReason, completedAt.
+          match /{status}/{taskId} {
+            allow read: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
+            allow create: if signedIn() && memberOf(wsId) && canAssignRole(myRole())
+              && (status == 'Aktif' || status == 'Tamamlanan');
+            // Silme: gerçek bir doküman varsa yalnız canAssignRole. saveTask() her kaydında
+            // hedef olmayan koleksiyona da eşlik eden bir delete gönderir (atomik batch); o
+            // doküman orada hiç var olmamışsa (resource == null) bu zararsız bir no-op'tur ve
+            // canAssignRole olmayan bir atanan (worker) için de engellenmemelidir.
+            allow delete: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
+              && (canAssignRole(myRole()) || resource == null);
+            allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan') && (
+              canAssignRole(myRole())
+              ||
+              (
+                (myEmail() in resource.data.get('activeAssigneeEmails', []))
+                ||
+                (resource.data.get('activeAssigneeEmails', []).size() == 0
+                  && resource.data.get('assigneeEmail', '') == myEmail())
+              )
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                     'status', 'note', 'currentValue', 'assignees', 'startedAt',
+                     'evidencePhotoUrl', 'resolvedByName', 'resolvedByEmail', 'resolvedAt',
+                     'blockedReason', 'completedAt', 'revisionNote'
+                   ])
+            );
+          }
+
+          // Görev konuşması (Aktif|Tamamlanan/{taskId}/Mesajlar/{msgId}): onaylı üye herkes
+          // okuyup mesaj yazabilir/silebilir (tamamlanan görev konuşmasını temizleme dahil —
+          // uygulama tarafında bu zaten yalnız yönetici/mühendise gösteriliyor).
+          match /{status}/{taskId}/Mesajlar/{msgId} {
+            allow read, write: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
+          }
+        }
+      }
+    }
+  }
+}

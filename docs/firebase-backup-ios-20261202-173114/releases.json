@@ -1,0 +1,22 @@
+[
+  {
+    "service": "storage",
+    "release": "projects/astrag-4768a/releases/firebase.storage/astrag-4768a.firebasestorage.app",
+    "updated": "2026-11-26T12:32:40.324087Z",
+    "matchesLocal": false,
+    "lines": 83,
+    "hasPersonnel": true,
+    "hasPersonnelReader": false,
+    "hasWorkerRecordReader": false
+  },
+  {
+    "service": "firestore",
+    "release": "projects/astrag-4768a/releases/cloud.firestore",
+    "updated": "2026-11-26T14:19:02.678507Z",
+    "matchesLocal": false,
+    "lines": 698,
+    "hasPersonnel": true,
+    "hasPersonnelReader": true,
+    "hasWorkerRecordReader": true
+  }
+]

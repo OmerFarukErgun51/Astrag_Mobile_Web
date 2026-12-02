@@ -1,0 +1,88 @@
+{
+  "project": "astrag-4768a",
+  "verifiedAt": "2026-12-02T17:37:02.699547+03:00",
+  "gitHead": "e9a571eae06cc38e880dddf060d0f7e4f158dbfa",
+  "deploymentCommands": [
+    "firebase deploy --only firestore:rules --project astrag-4768a",
+    "firebase deploy --only functions --project astrag-4768a"
+  ],
+  "functions": [
+    {
+      "name": "migrateAccount",
+      "state": "ACTIVE",
+      "region": "europe-west1"
+    },
+    {
+      "name": "pushDeviceReady",
+      "state": "ACTIVE",
+      "region": "europe-west1"
+    },
+    {
+      "name": "pushLeaveChange",
+      "state": "ACTIVE",
+      "region": "europe-west1"
+    },
+    {
+      "name": "pushTaskChange",
+      "state": "ACTIVE",
+      "region": "europe-west1"
+    },
+    {
+      "name": "pushTaskMessage",
+      "state": "ACTIVE",
+      "region": "europe-west1"
+    }
+  ],
+  "releasesAfterDeployment": [
+    {
+      "service": "storage",
+      "release": "projects/astrag-4768a/releases/firebase.storage/astrag-4768a.firebasestorage.app",
+      "updated": "2026-11-26T12:32:40.324087Z",
+      "matchesLocal": false,
+      "lines": 83,
+      "hasPersonnel": true,
+      "hasPersonnelReader": false,
+      "hasWorkerRecordReader": false
+    },
+    {
+      "service": "firestore",
+      "release": "projects/astrag-4768a/releases/cloud.firestore",
+      "updated": "2026-12-02T14:32:10.288795Z",
+      "matchesLocal": true,
+      "lines": 772,
+      "hasPersonnel": true,
+      "hasPersonnelReader": true,
+      "hasWorkerRecordReader": true
+    }
+  ],
+  "deployedSourceSha256": {
+    "firestore.rules": "61e052ad6593b4395926b868e127bd05a5c7ae571b4d4c2a84cee98fa276d50c",
+    "functions/src/delivery.js": "00a9d984600db0073b5237c311665c02bd124a6ae21a2de91b2e922ea7bef7ed",
+    "functions/src/events.js": "e3f3c1b6e442954d57d2f1379ed37ae2498a884c2863e4264493f9ba00fc425d",
+    "functions/src/index.js": "114821740f4ca375b88dfed3f14c69f8c9618cb75a9ed1aa464b196ab006eaa2",
+    "functions/src/migrate.js": "25a7c3254295b62d2650332e8e68184da6c79431482f0c3ffa4ca304bf5b41ca",
+    "functions/src/planner.js": "88f02d3668a2ede2644d2b294e60b167118471ff6aac11910e0281cd8390995d",
+    "functions/src/replay.js": "1d808c46697582df8cecd3fbd4fc1ad186b1a5f3fdc61856bb36f4929aa93e2c"
+  },
+  "additionalWorkingChanges": [
+    "firestore.rules: global profile scope and membership expression reduction",
+    "functions/src/delivery.js: task category display name"
+  ],
+  "tests": {
+    "rules": 198,
+    "functions": 58,
+    "syntaxCheck": "passed",
+    "unauthenticatedMigration": {
+      "status": 401,
+      "error": "UNAUTHENTICATED"
+    }
+  },
+  "iosApp": {
+    "registered": true,
+    "displayName": "Astrag iOS",
+    "bundleId": "com.astrag.mobile.web.AstragUygulama",
+    "physicalNotificationTested": false
+  },
+  "storageDeployed": false,
+  "indexesDeployed": false
+}

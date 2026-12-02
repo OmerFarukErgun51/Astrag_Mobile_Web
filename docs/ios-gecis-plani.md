@@ -22,7 +22,7 @@ iOS veri katmanındaki sorunlar:
   - Fotoğraf yükleme `picsum.photos` adresi döndürüyor, fiş fotoğrafı yükleyici `null` döndürüyor.
   - Fiş, görev ve izin dışa aktarma "İndirme simüle edildi" diyor.
   - Personel sistemi "desteklenmiyor" diyor (`PersonnelRepository.ios.kt`).
-  - iOS istemcisinde telefon bildirimi yok. Ortak sunucu kodu artık iOS kaydı, görünür APNs uyarısı ve kaçırılan bildirimlerin tekrarı için hazır; canlı dağıtım, APNs ayarı ve iOS istemcisinin uygulanması ayrıca gerekli (bölüm 5).
+  - iOS istemcisinde telefon bildirimi yok. Ortak sunucu iOS kaydı, görünür APNs uyarısı ve kaçırılan bildirimlerin tekrarı için canlıya alındı; APNs ayarı ve iOS istemcisinin uygulanması ayrıca gerekli (bölüm 5).
   - Hava durumu sabit (İstanbul 24,5°), çeviri metnin başına `[EN]` ekliyor.
 - **Eksik izin açıklaması:** `Info.plist` içinde `NSCameraUsageDescription` yok. App Store bu yüzden reddeder.
 
@@ -139,7 +139,7 @@ Storage: `Santiyeler/{wsId}/...` (fiş: `Fisler/{kategori}/{Ay_Yıl}/{id}.jpg`, 
 
 **Kapsam:** Cihaz kuralı, gönderim ve tekrar gönderim `android`/`ios` destekler. Ortak `buildMessage`, Android'in yalnız `data` içeren yükünü korur. iOS aynı veriye ek olarak görünür APNs `plan.title`/`plan.body`, varsayılan ses, şantiye ile gruplama ve `mutable-content: 1` alır. Öncelik acilde `10`, diğerlerinde `5`; geçerlilik gönderimden itibaren 24 saattir.
 
-**Durum (2 Aralık 2026):** Yerel sunucu/kural testleri geçti; canlı dağıtım yapılmadı. iOS istemcisi değiştirilmedi, gerçek iPhone/APNs teslimatı denenmedi. Aşağıdaki işler henüz gerekli.
+**Durum (2 Aralık 2026):** Kullanıcı onayıyla Firestore kuralları ve fonksiyonlar `astrag-4768a` projesine yayımlandı. Dört bildirim fonksiyonu ve `migrateAccount`, `europe-west1` bölgesinde `ACTIVE`; canlı Firestore kuralları yerel dosyayla eşleşiyor. 198 kural ve 58 sunucu testi geçti; dağıtım öncesi 58 test yeniden çalıştı. `migrateAccount` oturumsuz isteği `401 UNAUTHENTICATED` ile reddediyor. iOS istemcisi bu görevde değiştirilmedi, gerçek iPhone/APNs teslimatı henüz denenmedi. Önceki canlı kurallar ve dağıtım kaydı: [Firebase yedeği](firebase-backup-ios-20261202-173114/README.md).
 
 ### Mac'te iOS kodunu yazarken
 
@@ -154,11 +154,11 @@ Storage: `Santiyeler/{wsId}/...` (fiş: `Fisler/{kategori}/{Ay_Yıl}/{id}.jpg`, 
 ### Konsolda ve Xcode'da elle yapılacaklar
 
 1. **Bundle ID'yi kesinleştir.** `iosApp/Configuration/Config.xcconfig` içinde değer `com.astrag.mobile.web.AstragUygulama$(TEAM_ID)`. `TEAM_ID` şu an boş; dolayısıyla mevcut çözülmüş değer `com.astrag.mobile.web.AstragUygulama`. Team ID girildiğinde sonuna eklenerek değişir. Gerçek Apple takımını ve Xcode hedefini ayarladıktan sonra Build Settings'teki çözülmüş `PRODUCT_BUNDLE_IDENTIFIER` değerini kontrol et; Firebase'e `$(TEAM_ID)` metnini veya Android paket adını kopyalama.
-2. Firebase Console → `astrag-4768a` → Project Settings → Add app → **iOS** ile bu Bundle ID'yi kaydet. `GoogleService-Info.plist` dosyasını indir, Xcode'da doğru uygulama hedefine/bundle'a ekle.
+2. Firebase Console'da `Astrag iOS`, `com.astrag.mobile.web.AstragUygulama` Bundle ID'siyle zaten kayıtlı. Son Xcode Bundle ID'siyle eşleştiğini kontrol et. Bu uygulamadan `GoogleService-Info.plist` dosyasını indir, Xcode'da doğru uygulama hedefine/bundle'a ekle.
 3. Apple Developer hesabında APNs Auth Key (`.p8`) oluştur. Firebase Console → Project Settings → Cloud Messaging → ilgili iOS uygulamasına **Key ID ve Team ID ile** yükle. Özel `.p8` anahtarını Git'e koyma.
 4. Xcode → Signing & Capabilities içinde doğru takımı seç; **Push Notifications** ve **Background Modes → Remote notifications** aç. İmzalama profilinin push yetkisini doğrula.
 5. Canlı dağıtımdan sonra gerçek iPhone'da izin, görev, mesaj, sorun/çözülme; ön plan/arka plan, dokunma, çıkış, hesap değişimi ve tek seferlik tekrar gönderimi dene. Android akışını da kontrol et.
 
 ### Canlıya alma sınırı
 
-Kullanıcı onayından sonra `firebase.cmd deploy --only firestore:rules --project astrag-4768a` ve `firebase.cmd deploy --only functions --project astrag-4768a` çalıştırılabilir. Fonksiyon dağıtımı dört bildirim fonksiyonu yanında `migrateAccount` hesap taşıma fonksiyonunu da kapsar. Önceki güvenlik görevinden kalan, henüz yayımlanmamış kural değişiklikleri ve kategori bildirimi değişiklikleri dağıtım öncesi ayrıca açıklanmalı; dağıtım diskteki dosyaları kullanır, yalnız bu beş commit'i seçmez. Storage kuralı bu iOS hazırlığında değiştirilmedi. Push kullanıcı tarafından yapılacak.
+Onayla çalıştırılan komutlar: `firebase.cmd deploy --only firestore:rules --project astrag-4768a` ve `firebase.cmd deploy --only functions --project astrag-4768a`. Dağıtım, `migrateAccount` yanında önceki görev/canlı akış/kullanıcı kapsamı kurallarını ve bekleyen kategori bildirimi değişikliklerini de içerdi. Yayımlanan kaynakların özetleri yedek klasöründeki `deployment.json` dosyasında. Storage ve indeksler bu dağıtımda yayımlanmadı; canlı Storage sürümü yerel dosyadan hâlâ farklı. Sonraki dağıtımlarda diskteki bekleyen değişiklikler ayrıca incelenmeli. Git push kullanıcı tarafından yapılacak.

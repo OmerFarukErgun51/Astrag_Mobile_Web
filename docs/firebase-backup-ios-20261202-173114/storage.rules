@@ -1,0 +1,82 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // =========================================================================
+    //  ASTRAG — Storage erişimi: yalnız o şantiyenin ONAYLI üyesi (+ Müdür)
+    //
+    //  NOT: Firestore/Storage Security Rules dili literal yol segmentlerinde
+    //  Türkçe karakter desteklemiyor — bu yüzden "Santiyeler", "Kullanicilar"
+    //  ASCII kullanılıyor (uygulama arayüzündeki Türkçe metinler etkilenmedi,
+    //  yalnız bu dahili yol sabitleri).
+    //
+    //  Santiyeler/{workspaceId}/... yolu şantiyenin SABİT Firestore doküman
+    //  ID'sini kullanır (görünen adını DEĞİL) — isim değişse bile Storage yolu
+    //  aynı kalır, ayrı bir ad→ID indeksine gerek kalmaz.
+    //
+    //  ⚠️ YAYINLAMADAN ÖNCE Firebase Console → Storage → Rules → Rules Playground'da TEST ET.
+    // =========================================================================
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function myUserDoc() {
+      return firestore.exists(/databases/(default)/documents/Kullanicilar/$(myEmail()))
+        ? firestore.get(/databases/(default)/documents/Kullanicilar/$(myEmail())).data
+        : {};
+    }
+
+    function isBoss() {
+      return signedIn() && myUserDoc().get('role', '') == 'boss';
+    }
+
+    function isApprovedMember(workspaceId) {
+      return signedIn() &&
+        myUserDoc().get('role', '') != 'worker' &&
+        workspaceId in myUserDoc().get('approvedWorkspaceIds', '').split(',');
+    }
+
+    // Two Firestore document lookups: caller profile and the stable personnel record.
+    function employee(employeeId) {
+      return firestore.get(/databases/(default)/documents/Personeller/$(employeeId)).data;
+    }
+    function canReadEmployeeFiles(employeeId) {
+      let user = myUserDoc();
+      let person = employee(employeeId);
+      return user.get('isActive', true) == true && (user.get('role', '') == 'boss'
+        || (user.get('role', '') in ['manager', 'hr', 'engineer']
+          && person.get('workspaceIds', [person.workspaceId]).hasAny(user.get('approvedWorkspaceIds', '').split(','))));
+    }
+    function canCreateEmployeeFiles(employeeId) {
+      let user = myUserDoc();
+      let person = employee(employeeId);
+      return user.get('isActive', true) == true && person.archived == false
+        && (user.get('role', '') == 'boss' || (user.get('role', '') in ['manager', 'hr', 'engineer']
+          && person.get('workspaceIds', [person.workspaceId]).hasAny(user.get('approvedWorkspaceIds', '').split(','))));
+    }
+    match /Personeller/{employeeId}/Belgeler/{fileName} {
+      allow read: if signedIn() && canReadEmployeeFiles(employeeId);
+      allow create: if signedIn() && resource == null && canCreateEmployeeFiles(employeeId)
+        && fileName.matches('[A-Za-z0-9]+[.]pdf')
+        && request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+      // Every replacement is a new object. Archiving preserves the original PDF.
+      allow update, delete: if false;
+    }
+
+    match /Santiyeler/{workspaceId}/{allPaths=**} {
+      allow read: if isBoss() || isApprovedMember(workspaceId);
+      // Yükleme (create) ve güncelleme: Maksimum 10MB boyut sınırı ve yalnız resim/PDF türleri
+      allow create, update: if (isBoss() || isApprovedMember(workspaceId))
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf');
+      // Silme: Onaylı şantiye üyesi veya Müdür
+      allow delete: if isBoss() || isApprovedMember(workspaceId);
+    }
+  }
+}
