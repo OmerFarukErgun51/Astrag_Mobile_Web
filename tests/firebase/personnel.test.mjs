@@ -30,7 +30,7 @@ const pdfRecord = (patch = {}) => ({ employeeId: 'employeeA', groupId: 'pdfA', p
   storagePath: 'Personeller/employeeA/Belgeler/pdfA.pdf', fileName: 'certificate.pdf', sizeBytes: 16, uploadedBy: 'hr@test.com', createdAt: baseDate, status: 'ready', archived: false, ...patch });
 const contextFor = email => env.authenticatedContext(`uid-${email}`, { email, email_verified: true });
 const dbFor = email => contextFor(email).firestore();
-const storageFor = email => contextFor(email).storage(`gs://${projectId}.appspot.com`);
+const storageFor = email => contextFor(email).storage();
 const sitesFor = data => data?.workspaceIds ?? (data?.workspaceId ? [data.workspaceId] : []);
 const eventData = (email, before, after) => ({ actorEmail: email, action: before ? 'updated' : 'created', createdAt: serverTimestamp(),
   workspaceId: after.workspaceId, foremanEmail: after.foremanEmail, archived: after.archived,
@@ -76,7 +76,7 @@ beforeEach(async () => {
     batch.set(employeeRef(db, 'employeeArchived'), employee({ archived: true }));
     batch.set(documentRef(db), pdfRecord());
     await batch.commit();
-    await uploadBytes(ref(context.storage(`gs://${projectId}.appspot.com`), 'Personeller/employeeA/Belgeler/pdfA.pdf'), new TextEncoder().encode('%PDF-1.4\nfixture'), { contentType: 'application/pdf' });
+    await uploadBytes(ref(context.storage(), 'Personeller/employeeA/Belgeler/pdfA.pdf'), new TextEncoder().encode('%PDF-1.4\nfixture'), { contentType: 'application/pdf' });
   });
 });
 

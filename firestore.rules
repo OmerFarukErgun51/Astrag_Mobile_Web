@@ -630,7 +630,8 @@ service cloud.firestore {
       // Canlı Akış olayları: üyeler olay ekler; yalnız yönetici/admin silebilir/temizleyebilir
       match /CanliAkis/{eventId} {
         allow read: if signedIn() && memberOf(wsId);
-        allow create: if signedIn() && memberOf(wsId);
+        allow create: if signedIn() && memberOf(wsId)
+          && request.resource.data.get('actorEmail', '') == myEmail();
         allow update, delete: if signedIn() && memberOf(wsId)
           && (myRole() == 'boss' || myRole() == 'manager' || amAdmin());
       }
