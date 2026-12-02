@@ -105,3 +105,12 @@ fun canSeeLeaveOf(viewerRole: String, requesterRole: String, isOwn: Boolean): Bo
         else -> false // işçi / formen: yalnız kendi
     }
 }
+
+/**
+ * Görev onayı / sorun çözümü yetkisi (firestore.rules isTaskApprover ile aynı):
+ * Müdür, Yönetici, Mühendis her zaman; görevi oluşturan kişi yalnız kendisi o görevde
+ * çalışmıyorsa. Böylece formen kendine verdiği işi kendisi onaylayamaz.
+ */
+fun canApproveTask(role: String, isCreator: Boolean, isActiveAssignee: Boolean): Boolean =
+    role == "boss" || role == "manager" || role == "engineer" ||
+        (isCreator && !isActiveAssignee && role == "foreman")

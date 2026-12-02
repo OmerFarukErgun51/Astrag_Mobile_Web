@@ -62,6 +62,7 @@ import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.domain.isEntityNameTaken
+import com.astrag.mobile.web.domain.canApproveTask
 import com.astrag.mobile.web.presentation.receipts.rememberReceiptScanner
 import com.astrag.mobile.web.presentation.receipts.rememberCameraLauncher
 import com.astrag.mobile.web.presentation.receipts.ReceiptDatePickerDialog
@@ -1637,7 +1638,9 @@ internal fun TaskCard(
             }
 
             val isCreator = currentUser.email.equals(task.creatorEmail, ignoreCase = true)
-            val canApprove = isCreator || currentUser.role == "boss" || currentUser.role == "manager" || currentUser.role == "engineer"
+            // Onay: Müdür/Yönetici/Mühendis ya da görevi oluşturan ama kendisi görevde ÇALIŞMAYAN kişi.
+            // Formen kendine verdiği işi kendisi onaylayamaz (sunucu kuralı da aynı kontrolü yapar).
+            val canApprove = canApproveTask(currentUser.role, isCreator, isAssignee)
             if (task.status == "review" && canApprove) {
                 Spacer(Modifier.height(10.dp))
                 // Fotoğraf varsa onaylayıcıya göster
@@ -1696,7 +1699,7 @@ internal fun TaskCard(
                 }
             }
 
-            val canResolve = isCreator || currentUser.role == "manager" || currentUser.role == "boss" || currentUser.role == "engineer"
+            val canResolve = canApproveTask(currentUser.role, isCreator, isAssignee)
             if (task.status == "blocked" && canResolve) {
                 Spacer(Modifier.height(10.dp))
                 Card(

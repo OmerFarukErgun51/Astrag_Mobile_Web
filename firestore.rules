@@ -650,45 +650,83 @@ service cloud.firestore {
           allow write: if signedIn() && memberOf(wsId)
             && (myRole() == 'boss' || myRole() == 'manager' || myRole() == 'engineer');
 
-          // Görev dokümanları (Aktif ve Tamamlanan, aynı kural):
-          //  - Oluşturma/silme: yalnız canAssignRole (Yönetici/Mühendis/Formen/Müdür) —
-          //    uygulamanın kendi "Görev Ver" ve silme butonlarıyla aynı yetki seviyesi.
-          //  - Güncelleme: canAssignRole HER ALANI değiştirebilir; görevin kendi ATANANI
-          //    (assigneeEmail kendi e-postasıysa) yalnız şu alanları değiştirebilir: status,
-          //    note, currentValue, assignees, startedAt, evidencePhotoUrl, resolvedByName,
-          //    resolvedByEmail, resolvedAt, blockedReason, completedAt.
+          // Görev dokümanları: Aktif ve Tamamlanan.
+          //  - Oluşturma/silme: yalnız canAssignRole (Yönetici/Mühendis/Formen/Müdür).
+          //  - "completed" durumu yalnız Tamamlanan'da, diğer durumlar yalnız Aktif'te bulunur.
+          //  - Tamamlanan'a TAŞIMA (onay) yalnız onaylayıcıya açık: Müdür/Yönetici/Mühendis ya da
+          //    görevi oluşturan ama kendisi görevde çalışmayan kişi. Formen kendi işini onaylayamaz.
+          //    Onay, taşınan Aktif belgesinin yazım ÖNCESİ haline göre değerlendirilir (aynı batch).
+          //  - Görevi oluşturan (creatorEmail) sonradan değiştirilemez.
+          //  - Atanan (yetkisi olmayan rol) yalnız ilerleme alanlarını değiştirebilir.
+          function taskBucketStatusOk(bucket, data) {
+            return bucket == 'Tamamlanan'
+              ? data.get('status', '') == 'completed'
+              : data.get('status', '') != 'completed';
+          }
+          function isTaskApprover(activeTask) {
+            return myRole() in ['boss', 'manager', 'engineer']
+              || (canAssignRole(myRole())
+                && activeTask.get('creatorEmail', '').lower() == myEmail()
+                && !(myEmail() in activeTask.get('activeAssigneeEmails', [])));
+          }
+          function activeTaskPath(taskId) {
+            return /databases/$(database)/documents/Santiyeler/$(wsId)/GorevKategorileri/$(projectId)/Kategoriler/$(catId)/Aktif/$(taskId);
+          }
+
           match /{status}/{taskId} {
             allow read: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
             allow create: if signedIn() && memberOf(wsId) && canAssignRole(myRole())
-              && (status == 'Aktif' || status == 'Tamamlanan');
-            // Silme: gerçek bir doküman varsa yalnız canAssignRole. saveTask() her kaydında
-            // hedef olmayan koleksiyona da eşlik eden bir delete gönderir (atomik batch); o
-            // doküman orada hiç var olmamışsa (resource == null) bu zararsız bir no-op'tur ve
-            // canAssignRole olmayan bir atanan (worker) için de engellenmemelidir.
+              && (status == 'Aktif' || status == 'Tamamlanan')
+              && taskBucketStatusOk(status, request.resource.data)
+              && (status == 'Aktif'
+                || myRole() in ['boss', 'manager', 'engineer']
+                || (exists(activeTaskPath(taskId)) && isTaskApprover(get(activeTaskPath(taskId)).data)
+                  && request.resource.data.get('creatorEmail', '') == get(activeTaskPath(taskId)).data.get('creatorEmail', '')));
+            // Silme: gerçek bir doküman varsa yalnız canAssignRole. Var olmayan belgeyi silmek
+            // (resource == null) zararsız bir no-op'tur.
             allow delete: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
               && (canAssignRole(myRole()) || resource == null);
-            allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan') && (
-              canAssignRole(myRole())
-              ||
-              (
-                (myEmail() in resource.data.get('activeAssigneeEmails', []))
+            allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
+              && taskBucketStatusOk(status, request.resource.data)
+              && request.resource.data.get('creatorEmail', '') == resource.data.get('creatorEmail', '')
+              && (
+                canAssignRole(myRole())
                 ||
-                (resource.data.get('activeAssigneeEmails', []).size() == 0
-                  && resource.data.get('assigneeEmail', '') == myEmail())
-              )
-                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                     'status', 'note', 'currentValue', 'assignees', 'startedAt',
-                     'evidencePhotoUrl', 'resolvedByName', 'resolvedByEmail', 'resolvedAt',
-                     'blockedReason', 'completedAt', 'revisionNote'
-                   ])
-            );
+                (
+                  (myEmail() in resource.data.get('activeAssigneeEmails', []))
+                  ||
+                  (resource.data.get('activeAssigneeEmails', []).size() == 0
+                    && resource.data.get('assigneeEmail', '') == myEmail())
+                )
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                       'status', 'note', 'currentValue', 'assignees', 'startedAt',
+                       'evidencePhotoUrl', 'resolvedByName', 'resolvedByEmail', 'resolvedAt',
+                       'blockedReason', 'completedAt', 'revisionNote', 'updatedBy'
+                     ])
+              );
           }
 
-          // Görev konuşması (Aktif|Tamamlanan/{taskId}/Mesajlar/{msgId}): onaylı üye herkes
-          // okuyup mesaj yazabilir/silebilir (tamamlanan görev konuşmasını temizleme dahil —
-          // uygulama tarafında bu zaten yalnız yönetici/mühendise gösteriliyor).
+          // Görev konuşması (Aktif|Tamamlanan/{taskId}/Mesajlar/{msgId}):
+          //  - Oluşturma: yalnız kendi adına (authorEmail = kendisi). İstisna: görev taşınırken
+          //    diğer bölümdeki mesajın BİREBİR kopyası (aynı batch'te eski yer silinir).
+          //  - Düzenleme: yalnız yazarı, yazar alanını değiştirmeden (ör. fotoğraf adresi).
+          //  - Silme: yazarı ya da görev yetkilisi (görev silme, taşıma, konuşma temizleme).
+          function otherTaskMessagePath(bucket, taskId, msgId) {
+            return /databases/$(database)/documents/Santiyeler/$(wsId)/GorevKategorileri/$(projectId)/Kategoriler/$(catId)/$(bucket == 'Aktif' ? 'Tamamlanan' : 'Aktif')/$(taskId)/Mesajlar/$(msgId);
+          }
           match /{status}/{taskId}/Mesajlar/{msgId} {
-            allow read, write: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
+            allow read: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
+            allow create: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan') && (
+              request.resource.data.get('authorEmail', '').lower() == myEmail()
+              || (canAssignRole(myRole())
+                && exists(otherTaskMessagePath(status, taskId, msgId))
+                && get(otherTaskMessagePath(status, taskId, msgId)).data == request.resource.data)
+            );
+            allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
+              && resource.data.get('authorEmail', '').lower() == myEmail()
+              && request.resource.data.get('authorEmail', '') == resource.data.get('authorEmail', '');
+            allow delete: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
+              && (resource.data.get('authorEmail', '').lower() == myEmail() || canAssignRole(myRole()));
           }
         }
       }
