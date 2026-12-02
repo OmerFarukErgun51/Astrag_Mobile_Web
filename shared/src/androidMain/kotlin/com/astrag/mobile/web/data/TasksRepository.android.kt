@@ -12,6 +12,7 @@ import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.storage.FirebaseStorage
@@ -118,6 +119,7 @@ private fun docToTask(doc: DocumentSnapshot): Task? {
         lastMessageByEmail = doc.getString("lastMessageByEmail") ?: "",
         lastMessageByName  = doc.getString("lastMessageByName")  ?: "",
         lastMessageByRole  = doc.getString("lastMessageByRole")  ?: "",
+        conversationEmails = (doc.get("conversationEmails") as? List<*>)?.filterIsInstance<String>().orEmpty(),
         isPending        = doc.metadata.hasPendingWrites(),
         assignees        = (doc.get("assignees") as? List<*>)?.mapNotNull { raw ->
             val m = raw as? Map<*, *> ?: return@mapNotNull null
@@ -176,6 +178,7 @@ private fun taskToMap(task: Task, createdAtVal: Long): Map<String, Any?> {
         "lastMessageByEmail" to task.lastMessageByEmail,
         "lastMessageByName"  to task.lastMessageByName,
         "lastMessageByRole"  to task.lastMessageByRole,
+        "conversationEmails" to task.conversationEmails,
         "assignees"        to task.assignees.map { a ->
             mapOf(
                 "email"            to a.email,
@@ -534,7 +537,8 @@ actual fun rememberTasksRepository(): TasksRepository {
                         "lastMessageAt" to update.timestamp,
                         "lastMessageByEmail" to update.authorEmail,
                         "lastMessageByName" to update.authorName,
-                        "lastMessageByRole" to senderRole
+                        "lastMessageByRole" to senderRole,
+                        "conversationEmails" to FieldValue.arrayUnion(update.authorEmail.lowercase())
                     )
                 )
             },

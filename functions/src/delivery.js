@@ -6,13 +6,26 @@ const { member } = require("./planner");
 const hash = value => createHash("sha256").update(value).digest("hex");
 const invalidTokenCodes = new Set(["messaging/registration-token-not-registered", "messaging/invalid-registration-token"]);
 
-async function deliverPlans({ db, messaging, event, plans }) {
+async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
   for (const plan of plans) {
     for (const recipient of plan.recipients) {
       const profile = await db.doc(`Kullanicilar/${recipient}`).get();
       if (!profile.exists || !member(profile.data(), event.siteId)) continue;
+      // Persist before checking devices. A first login racing with an assignment
+      // can then replay the event instead of losing it when no device exists yet.
+      const pending = db.doc(`PushPending/${hash(`${event.id}|${plan.kind}|${recipient}`)}`);
+      await db.runTransaction(async tx => {
+        const existing = await tx.get(pending);
+        if (!existing.exists) tx.set(pending, {
+          recipient, plan: { ...plan, recipients: [recipient] },
+          event: { id: event.id, siteId: event.siteId, projectId: event.projectId || "", categoryId: event.categoryId || "",
+            sourcePath: event.sourcePath || "", sourceStatus: event.sourceStatus || "", decisionAt: String(event.decisionAt || 0) },
+          expireAt: Timestamp.fromMillis(Date.now() + 86400_000)
+        });
+      });
       const devices = await db.collection("PushCihazlari").where("email", "==", recipient).get();
       for (const device of devices.docs) {
+        if (onlyDeviceId && device.id !== onlyDeviceId) continue;
         const registration = device.data();
         if (registration.enabled !== true || registration.platform !== "android" || typeof registration.token !== "string" || !registration.token) continue;
         const eventId = hash(`${event.id}|${plan.kind}|${recipient}|${device.id}`);

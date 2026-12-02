@@ -48,4 +48,6 @@ test('delivery ledger is server-only', async () => {
   const db = context('first@test.com').firestore();
   await assertFails(setDoc(doc(db, 'PushDeliveryLog', 'forged'), { state: 'sent' }));
   await assertFails(getDoc(doc(db, 'PushDeliveryLog', 'forged')));
+  await assertFails(setDoc(doc(db, 'PushPending', 'forged'), { recipient: 'first@test.com' }));
+  await assertFails(getDoc(doc(db, 'PushPending', 'forged')));
 });

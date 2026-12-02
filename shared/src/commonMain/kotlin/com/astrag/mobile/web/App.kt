@@ -911,11 +911,12 @@ fun App() {
                         // 5. Task chat message from an elevated-tier sender -> "task_message" (ADIM 8/5)
                         if (task.lastMessageAt > 0L &&
                             !task.lastMessageByEmail.equals(cu.email, ignoreCase = true) &&
-                            (task.lastMessageByRole == "manager" || task.lastMessageByRole == "engineer" || task.lastMessageByRole == "foreman")
+                            (task.lastMessageByRole in setOf("boss", "manager", "engineer", "foreman"))
                         ) {
                             val isActiveAssignee = task.assignees.any { it.isActive && it.email.equals(cu.email, ignoreCase = true) } ||
                                 (task.assignees.none { it.isActive } && task.assigneeEmail.equals(cu.email, ignoreCase = true))
-                            if (isActiveAssignee) {
+                            val inConversation = task.creatorEmail.equals(cu.email, ignoreCase = true) || task.conversationEmails.any { it.equals(cu.email, ignoreCase = true) }
+                            if (isActiveAssignee || inConversation) {
                                 val notifId = "task_message_${task.id}_${task.lastMessageAt}"
                                 list.add(
                                     AppNotification(

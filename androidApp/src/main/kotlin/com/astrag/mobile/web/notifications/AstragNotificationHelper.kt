@@ -63,6 +63,7 @@ object AstragNotificationHelper {
                 .setSmallIcon(R.drawable.ic_stat_astrag)
                 .setContentTitle(data["title"] ?: "AstraG")
                 .setContentText(data["body"] ?: "Yeni bir güncelleme var.")
+                .setStyle(NotificationCompat.BigTextStyle().bigText(data["body"] ?: "Yeni bir güncelleme var."))
                 .setAutoCancel(true).setOnlyAlertOnce(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setCategory(if (kind == "task_message") NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_EVENT)

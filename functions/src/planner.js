@@ -49,9 +49,26 @@ function planEvent({ category, before, after, users, siteId, task, bucket }) {
     }
   }
   if (category === "task_message" && task && ["Aktif", "Tamamlanan"].includes(bucket)) {
-    add("task_message", "Görevde yeni mesaj", "Görev konuşmasında yeni bir mesajınız var.", [...assignees(task), email(task.creatorEmail)], after.authorEmail, task.id);
+    const sender = typeof after.authorName === "string" ? after.authorName.trim().slice(0, 80) : "";
+    const preview = typeof after.text === "string" ? after.text.replace(/\s+/g, " ").trim().slice(0, 180) : "";
+    const title = task.title ? `Görev mesajı · ${String(task.title).slice(0, 80)}` : "Görevde yeni mesaj";
+    const body = `${sender ? sender + ': ' : ''}${preview || (after.photoUrl ? 'Fotoğraf gönderdi.' : 'Yeni bir görev mesajı var.')}`;
+    add("task_message", title, body, [...assignees(task), email(task.creatorEmail), ...(task.conversationEmails || [])], after.authorEmail, task.id);
   }
   // No receipt/finance event can produce a phone notification.
   return plans;
 }
-module.exports = { planEvent, member, assignees, email };
+function canReplayPlan(plan, event, source, parentTask, recipient, profile) {
+  if (!source || !member(profile, event.siteId)) return false;
+  if (plan.kind === "leave_request") return source.status === "pending" && canApprove(profile.role, source.role);
+  if (plan.kind === "leave_decision") return String(source.decidedAt || 0) === String(event.decisionAt || 0) &&
+    ["approved", "rejected"].includes(source.status) && (email(source.employeeId ? source.recordedByEmail : source.workerEmail) === recipient || canApprove(profile.role, source.role));
+  const task = parentTask || source;
+  if (plan.kind === "task_assigned") return task.status !== "completed" && assignees(task).includes(recipient);
+  if (plan.kind === "task_urgent" && task.priority !== "urgent") return false;
+  if (plan.kind === "task_blocked" && task.status !== "blocked") return false;
+  if (plan.kind === "task_status" && task.status !== event.sourceStatus) return false;
+  const participants = [...assignees(task), email(task.creatorEmail), ...(task.conversationEmails || [])];
+  return participants.includes(recipient) || (plan.kind !== "task_message" && ["boss", "manager", "engineer"].includes(profile.role));
+}
+module.exports = { planEvent, canReplayPlan, member, assignees, email };

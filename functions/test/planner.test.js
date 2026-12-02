@@ -52,11 +52,17 @@ test("moving completed tasks does not send a second assignment", () => {
   assert.equal(notices[0].kind, "task_completed");
   assert.deepEqual(plan("task", null, task), []);
 });
-test("messages reach task participants, excluding sender and revoked memberships", () => {
-  const [notice] = plan("task_message", { authorEmail: "engineer@test.com", text: "private content" }, null, { task });
+test("messages show sender and preview to task participants, excluding sender and revoked memberships", () => {
+  const [notice] = plan("task_message", { authorEmail: "engineer@test.com", authorName: "Mühendis", text: "Kabloyu kontrol edin." }, null, { task: { ...task, title: "Kablo" } });
   assert.deepEqual(notice.recipients, ["foreman@test.com"]);
-  assert.ok(!notice.body.includes("private content"));
+  assert.equal(notice.body, "Mühendis: Kabloyu kontrol edin.");
+  assert.ok(notice.title.includes("Kablo"));
   assert.deepEqual(plan("task_message", { authorEmail: "engineer@test.com" }, null, { task: { ...task, assigneeEmail: "foreign@test.com" } }), []);
+});
+test("a management user who joined the conversation receives subsequent replies", () => {
+  const [notice] = plan("task_message", { authorEmail: "foreman@test.com", authorName: "Formen", text: "Tamam" }, null,
+    { task: { ...task, conversationEmails: ["manager@test.com", "foreign@test.com"] } });
+  assert.deepEqual(notice.recipients.sort(), ["engineer@test.com", "manager@test.com"]);
 });
 test("foreign buckets and missing task parents are ignored", () => {
   assert.deepEqual(plan("task", task, null, { bucket: "Bogus" }), []);

@@ -9,5 +9,8 @@
       ]
     }
   ],
-  "fieldOverrides": [{ "collectionGroup": "PushDeliveryLog", "fieldPath": "expireAt", "ttl": true, "indexes": [] }]
+  "fieldOverrides": [
+    { "collectionGroup": "PushDeliveryLog", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "PushPending", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+  ]
 }
