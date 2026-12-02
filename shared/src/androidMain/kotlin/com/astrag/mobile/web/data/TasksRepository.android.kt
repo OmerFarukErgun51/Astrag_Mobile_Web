@@ -312,7 +312,7 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── Tüm proje/kategorilerdeki görevleri birleşik dinle ──────────────
             observeAllTasks = { workspaceId, onUpdate ->
-                observeAllTasksImpl(db, workspaceId, onUpdate)
+                AllTasksHub.observe(db, workspaceId, onUpdate)
             },
 
             // ── Görev kaydet (Duruma göre Aktif veya Tamamlanan koleksiyonuna yazar) ──
@@ -743,7 +743,31 @@ private suspend fun deleteProjectTree(db: FirebaseFirestore, workspaceId: String
 // Firestore üst dokümanı silinince alt-koleksiyonu otomatik silmediği/collectionGroup
 // bu projede hiç kullanılmadığı için, mevcut projeler/kategoriler değiştikçe iç içe
 // dinleyicileri dinamik olarak kurup söken üç seviyeli bir yönetim burada tutulur.
-private fun observeAllTasksImpl(db: FirebaseFirestore, workspaceId: String, onUpdate: (List<Task>) -> Unit) {
+private object AllTasksHub {
+    private var workspaceId: String? = null
+    private var stop: (() -> Unit)? = null
+    private var callback: (List<Task>) -> Unit = {}
+    private var last: List<Task>? = null
+
+    fun observe(db: FirebaseFirestore, wsId: String, onUpdate: (List<Task>) -> Unit) {
+        callback = onUpdate
+        if (wsId == workspaceId && stop != null) {
+            last?.let(onUpdate)
+            return
+        }
+        stop?.invoke()
+        last = null
+        workspaceId = wsId
+        stop = observeAllTasksImpl(db, wsId) { tasks ->
+            if (workspaceId == wsId) {
+                last = tasks
+                callback(tasks)
+            }
+        }
+    }
+}
+
+private fun observeAllTasksImpl(db: FirebaseFirestore, workspaceId: String, onUpdate: (List<Task>) -> Unit): () -> Unit {
     val tasksByKey = HashMap<String, List<Task>>()
     val taskListeners = HashMap<String, ListenerRegistration>()
     val catListenersByProject = HashMap<String, ListenerRegistration>()
@@ -802,7 +826,7 @@ private fun observeAllTasksImpl(db: FirebaseFirestore, workspaceId: String, onUp
     }
 
     var knownProjectIds = setOf<String>()
-    db.collection(SANTIYELER).document(workspaceId).collection(GOREV_KATEGORILERI)
+    val projectsReg = db.collection(SANTIYELER).document(workspaceId).collection(GOREV_KATEGORILERI)
         .addSnapshotListener { projSnap, projErr ->
             if (projErr != null || projSnap == null) return@addSnapshotListener
             val currentProjectIds = projSnap.documents.mapNotNull { it.getString("id") }.toSet()
@@ -810,6 +834,14 @@ private fun observeAllTasksImpl(db: FirebaseFirestore, workspaceId: String, onUp
             currentProjectIds.forEach { projId -> listenCategoriesForProject(projId) }
             knownProjectIds = currentProjectIds
         }
+    return {
+        projectsReg.remove()
+        catListenersByProject.values.forEach { it.remove() }
+        catListenersByProject.clear()
+        taskListeners.values.forEach { it.remove() }
+        taskListeners.clear()
+        tasksByKey.clear()
+    }
 }
 
 // ── Yardımcı: bir kullanıcıyı TÜM proje/kategorilerdeki aktif görevlerden çıkarır ────

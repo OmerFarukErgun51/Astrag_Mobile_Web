@@ -334,7 +334,14 @@ actual fun TaskNetworkImage(url: String, modifier: androidx.compose.ui.Modifier)
         } else if (isLoading) {
             androidx.compose.material3.CircularProgressIndicator(modifier = androidx.compose.ui.Modifier.size(24.dp))
         } else {
-            androidx.compose.material3.Text("Resim yüklenemedi", fontSize = 11.sp, color = androidx.compose.ui.graphics.Color.Gray)
+            // http olmayan adres, gönderen telefondaki yerel dosya yoludur: fotoğraf o telefon
+            // internete bağlanınca yüklenecek ve burada otomatik görünecek.
+            val pendingUpload = url.isNotBlank() && !url.startsWith("http")
+            androidx.compose.material3.Text(
+                if (pendingUpload) "Fotoğraf gönderen telefondan yükleniyor…" else "Resim yüklenemedi",
+                fontSize = 11.sp,
+                color = androidx.compose.ui.graphics.Color.Gray
+            )
         }
     }
 }

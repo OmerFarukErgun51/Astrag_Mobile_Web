@@ -598,7 +598,8 @@ fun MainLayout(
                                         refreshKey = refreshTrigger,
                                         targetTaskId = pendingTaskDeepLinkId,
                                         targetTaskAutoOpenSorun = pendingTaskAutoOpenSorun,
-                                        onTargetTaskConsumed = { pendingTaskDeepLinkId = null }
+                                        onTargetTaskConsumed = { pendingTaskDeepLinkId = null },
+                                        workspaceTasks = tasks
                                     )
                                     ScreenTab.SETTINGS -> SettingsScreen(
                                         user = currentUser,

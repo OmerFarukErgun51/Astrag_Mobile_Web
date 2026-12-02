@@ -93,6 +93,7 @@ internal fun statusLabel(s: String, lang: String): String = when (s) {
     "blocked"     -> Localization.t("Sorun Bildirildi", lang)
     "review"      -> Localization.t("Onay Bekliyor", lang)
     "completed"   -> Localization.t("Tamamlandı", lang)
+    "revision"    -> Localization.t("Revize İstendi", lang)
     else          -> s
 }
 
@@ -134,7 +135,10 @@ fun TasksScreen(
     // da otomatik açılır. Diğer görev bildirimlerinde (yeni görev/onay bekliyor/vs.) yalnız karta
     // gidilir, hiçbir diyalog açılmaz.
     targetTaskAutoOpenSorun: Boolean = false,
-    onTargetTaskConsumed: () -> Unit = {}
+    onTargetTaskConsumed: () -> Unit = {},
+    // Şantiyenin TÜM görevleri — App zaten dinliyor; verilirse ekran ikinci bir tam dinleyici
+    // ağacı kurmaz (her yenilemede çoğalan dinleyiciler ve gereksiz okumalar önlenir).
+    workspaceTasks: List<Task>? = null
 ) {
     val repo        = rememberTasksRepository()
     val workspaceId = user.workspaceId
@@ -256,8 +260,14 @@ fun TasksScreen(
     }
 
     // ── Tüm görevler (işçi ve genel liste için) ────────────────────────────────
-    LaunchedEffect(workspaceId, refreshKey) {
-        repo.observeAllTasks(workspaceId) { all: List<Task> -> allTasks = all.filter { it.createdAt >= joinCutoff } }
+    if (workspaceTasks != null) {
+        LaunchedEffect(workspaceTasks, joinCutoff) {
+            allTasks = workspaceTasks.filter { it.createdAt >= joinCutoff }
+        }
+    } else {
+        LaunchedEffect(workspaceId, refreshKey) {
+            repo.observeAllTasks(workspaceId) { all: List<Task> -> allTasks = all.filter { it.createdAt >= joinCutoff } }
+        }
     }
 
     // ── Bildirimden gelen hedef görev: proje/kategori/sekmeyi otomatik ayarla ──
@@ -1332,8 +1342,12 @@ internal fun TaskCard(
                     Button(
                         onClick = {
                             val addedVal = editValue.replace(',', '.').toDoubleOrNull() ?: 0.0
+                            if (addedVal <= 0.0) {
+                                onSnack(Localization.t("Sıfırdan büyük bir miktar girin.", lang))
+                                return@Button
+                            }
                             val (y, m, d) = currentDate()
-                            val today = "$d.$m.$y"
+                            val today = "${d.toString().padStart(2, '0')}.${m.toString().padStart(2, '0')}.$y"
 
                             // Kendi katkısını güncelle, diğerlerini koru
                             val updatedAssignees = if (task.assignees.isNotEmpty()) {
@@ -1355,7 +1369,7 @@ internal fun TaskCard(
                                 task.currentValue + addedVal
 
                             val newStatus = when {
-                                newVal >= task.targetValue -> "review"
+                                task.targetValue > 0.0 && newVal >= task.targetValue -> "review"
                                 newVal > 0.0              -> "in_progress"
                                 else                      -> task.status
                             }
@@ -1669,7 +1683,7 @@ internal fun TaskCard(
                             Button(
                                 onClick = {
                                     val (y, m, d) = currentDate()
-                                    val today = "$d.$m.$y"
+                                    val today = "${d.toString().padStart(2, '0')}.${m.toString().padStart(2, '0')}.$y"
                                     val updated = task.copy(status = "completed", completedAt = today)
                                     repo.updateTask(workspaceId, projectId, categoryId, task, updated) { ok, _ ->
                                         if (ok) {
@@ -1719,7 +1733,7 @@ internal fun TaskCard(
                         Button(
                             onClick = {
                                 val (y, m, d) = currentDate()
-                                val today = "$d.$m.$y"
+                                val today = "${d.toString().padStart(2, '0')}.${m.toString().padStart(2, '0')}.$y"
                                 val updated = task.copy(
                                     status           = if (task.currentValue > 0.0) "in_progress" else "pending",
                                     blockedReason    = "",
@@ -2770,6 +2784,7 @@ private fun CreateTaskDialog(
                 Button(
                     onClick  = {
                         if (title.isBlank() || catId.isBlank() || selectedUsers.isEmpty()) return@Button
+                        if (isNumerical && (targetStr.replace(',', '.').toDoubleOrNull() ?: 0.0) <= 0.0) return@Button
                         val firstUser = selectedUsers.first()
                         val assigneeList = selectedUsers.map { u ->
                             TaskAssignee(
@@ -2802,7 +2817,8 @@ private fun CreateTaskDialog(
                         )
                         onSave(task, catId)
                     },
-                    enabled = title.isNotBlank() && categories.any { it.id == catId } && selectedUsers.isNotEmpty()
+                    enabled = title.isNotBlank() && categories.any { it.id == catId } && selectedUsers.isNotEmpty() &&
+                        (!isNumerical || (targetStr.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0)
                 ) { Text(Localization.t("Kaydet", lang)) }
             }
         }
