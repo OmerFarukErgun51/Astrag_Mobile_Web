@@ -201,7 +201,7 @@ fun App() {
     var refreshTrigger by remember { mutableStateOf(0) }
 
     // Global dinleyiciler: giriş / kurucu tespiti / şantiye listesi.
-    LaunchedEffect(refreshTrigger) {
+    LaunchedEffect(refreshTrigger, currentUser?.email) {
         usersRepo.observeGlobalUsers { registeredUsers = it; usersLoaded = true }
         workspaceRepo.observeWorkspaces { workspaces = it }
         usersRepo.observeMaintenanceMode { active, msg, _, bitisZamani ->

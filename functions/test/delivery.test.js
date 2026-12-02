@@ -23,6 +23,16 @@ test("duplicate trigger events send once, with high priority data-only payload",
   assert.equal(f.sent[0].notification, undefined);
   assert.equal(f.sent[0].data.recipientEmail, "user@test.com");
 });
+test("iOS registrations receive an APNs alert with shared routing data", async () => {
+  const f = fixture();
+  f.rows.get("PushCihazlari/device").platform = "ios";
+  await deliverPlans(f.args);
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.sent[0].android, undefined);
+  assert.equal(f.sent[0].apns.headers["apns-push-type"], "alert");
+  assert.deepEqual(f.sent[0].apns.payload.aps.alert, { title: "Task", body: "New task" });
+  assert.equal(f.sent[0].data.recipientEmail, "user@test.com");
+});
 test("inactive devices and revoked site memberships receive no push", async () => {
   for (const mode of ["disabled", "revoked"]) {
     const f = fixture();
