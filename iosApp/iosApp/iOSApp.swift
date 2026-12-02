@@ -19,9 +19,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         Messaging.messaging().delegate = IosPushDevice.shared
         return true
     }
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        IosPushDevice.shared.refresh()
-    }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
         Messaging.messaging().apnsToken = token
@@ -54,6 +51,9 @@ struct iOSApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                    IosPushDevice.shared.refresh()
+                }
                 .onOpenURL { url in
                     _ = GIDSignIn.sharedInstance.handle(url)
                 }
