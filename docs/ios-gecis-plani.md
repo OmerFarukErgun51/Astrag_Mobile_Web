@@ -1,7 +1,7 @@
 # iOS geçiş planı (Mac'te uygulanacak)
 
 Bu belge, iOS sürümünü Android ile aynı seviyeye getirmek için Mac'te yapılacak işi sırasıyla anlatır.
-Windows'ta iOS derlenemediği için buradaki adımların hiçbiri henüz derlenip denenmedi.
+Windows'ta iOS derlenemediği için iOS istemcisine ait adımlar henüz derlenip denenmedi. Ortak Firebase sunucusunun iOS hazırlığı Windows'ta test edildi; kapsamı son bölümde açıklanıyor.
 
 ## 1. Mevcut durum (2 Aralık 2026)
 
@@ -22,7 +22,7 @@ iOS veri katmanındaki sorunlar:
   - Fotoğraf yükleme `picsum.photos` adresi döndürüyor, fiş fotoğrafı yükleyici `null` döndürüyor.
   - Fiş, görev ve izin dışa aktarma "İndirme simüle edildi" diyor.
   - Personel sistemi "desteklenmiyor" diyor (`PersonnelRepository.ios.kt`).
-  - Telefon bildirimi yok. Sunucu da yalnız Android'e gönderiyor: `functions/src/delivery.js:40` → `registration.platform !== "android"`.
+  - iOS istemcisinde telefon bildirimi yok. Ortak sunucu kodu artık iOS kaydı, görünür APNs uyarısı ve kaçırılan bildirimlerin tekrarı için hazır; canlı dağıtım, APNs ayarı ve iOS istemcisinin uygulanması ayrıca gerekli (bölüm 5).
   - Hava durumu sabit (İstanbul 24,5°), çeviri metnin başına `[EN]` ekliyor.
 - **Eksik izin açıklaması:** `Info.plist` içinde `NSCameraUsageDescription` yok. App Store bu yüzden reddeder.
 
@@ -50,7 +50,7 @@ Platforma özel kalacak küçük parçalar (expect/actual):
 6. **iOS'a özel eksikler:**
    - `Info.plist`: `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, GoogleSignIn için `REVERSED_CLIENT_ID` URL şeması.
    - Dışa aktarma: Excel/PDF dosyasını gerçekten üret, `UIActivityViewController` ile paylaş. Başarı mesajını ancak dosya oluşunca göster.
-   - Telefon bildirimi: Firebase Console'a APNs anahtarını yükle. `functions/src/delivery.js` içindeki `platform !== "android"` kontrolünü iOS'u da kabul edecek şekilde değiştir.
+   - Telefon bildirimi: Bölüm 5'teki Firebase/APNs ayarlarını tamamla; iOS'ta izin, FCM cihaz kaydı ve bildirime dokunma yönlendirmesini uygula. Sunucudaki platform desteği hazır; canlıya alınmış olduğunu ayrıca doğrula.
    - Hava durumu ve çeviri: Ya gerçek uygula ya da ekranda "iOS'ta henüz yok" de. Sahte veri gösterme.
 7. **Doğrulama (Mac ve iPhone):**
    - Temiz kurulumdan gerçek Google hesabıyla giriş.
@@ -134,3 +134,31 @@ SistemAyarlari/bakimModu, SistemDuyurulari, adminAuditLog, SilinenCalisanlar
 ```
 
 Storage: `Santiyeler/{wsId}/...` (fiş: `Fisler/{kategori}/{Ay_Yıl}/{id}.jpg`, görev kanıtı: `GörevKanıtı/...`), `Personeller/{id}/Belgeler/{dosya}.pdf`.
+
+## 5. Firebase tarafı hazır
+
+**Kapsam:** Cihaz kuralı, gönderim ve tekrar gönderim `android`/`ios` destekler. Ortak `buildMessage`, Android'in yalnız `data` içeren yükünü korur. iOS aynı veriye ek olarak görünür APNs `plan.title`/`plan.body`, varsayılan ses, şantiye ile gruplama ve `mutable-content: 1` alır. Öncelik acilde `10`, diğerlerinde `5`; geçerlilik gönderimden itibaren 24 saattir.
+
+**Durum (2 Aralık 2026):** Yerel sunucu/kural testleri geçti; canlı dağıtım yapılmadı. iOS istemcisi değiştirilmedi, gerçek iPhone/APNs teslimatı denenmedi. Aşağıdaki işler henüz gerekli.
+
+### Mac'te iOS kodunu yazarken
+
+- FirebaseMessaging'i bağla, Firebase'i başlat, bildirim iznini iste ve uzaktan bildirim kaydını yap. AppDelegate yönlendirmesi kapalıysa APNs token'ını `Messaging.messaging().apnsToken` alanına ilet.
+- **APNs token'ını değil FCM token'ını** `Messaging.messaging().token` ile al. Token başlangıçta yoksa geldiğinde kaydet; `MessagingDelegate.messaging(_:didReceiveRegistrationToken:)` ile yenilenmesini de işle.
+- Kuruluma ait kalıcı, 32–64 karakterli bir kimlikle `PushCihazlari/{installationId}` belgesini yaz. Alanlar yalnız `email`, `uid`, `token`, `enabled`, `platform`, `updatedAt` olmalı: `platform: "ios"`, `email: <oturumdaki küçük harfli e-posta>`, `uid: <Firebase Auth uid>`, `token: <FCM token>`, `enabled: <bildirim iznine göre bool>`, `updatedAt: FieldValue.serverTimestamp()`. Token boş olamaz ve en fazla 4096 karakterdir; aktif, izin verilen bir kullanıcı rolü gerekir. Token'ı genel kullanıcı profiline yazma.
+- Kayıt yalnız açık Firebase hesabına bağlanmalı; hesap değişince güncelle, çıkışta oturumu kapatmadan sil (`releasePushDevice`). İzin/token değişiminde ve uygulamaya dönüşte yenile.
+- Dokunma yönlendirmesini `PhoneNotificationRoute`/`phoneNotificationTarget` ile aynı yap: `kind`, `workspaceId`, `referenceId`, `projectId`, `categoryId`; ayrıca `schema`, `eventId`, `category`, `recipientEmail` doğrulamalarını koru. Aktif hesap ve Firebase oturumu alıcıyla eşleşmeli. İzinler izin bölümüne, görev mesajları ilgili konuşmaya açılmalı; soğuk açılış hedefini uygulama hazır olana kadar sakla.
+- Arka plandaki APNs uyarısını ikinci bir yerel bildirimle çoğaltma. Ön plan/dokunma için `UNUserNotificationCenterDelegate` uygula. Telefon kapalıyken anlık teslimat olmaz; yeni cihazın 24 saatlik kuyruğu güncel yetki/durumu kontrol eder.
+- Fiş bildirimi yoktur. Geçici `PUSH_NOTIFY_OWN_TASK_EVENTS` ayarını değiştirme; normalde gönderen kendi mesajının alıcılarından çıkarılır.
+
+### Konsolda ve Xcode'da elle yapılacaklar
+
+1. **Bundle ID'yi kesinleştir.** `iosApp/Configuration/Config.xcconfig` içinde değer `com.astrag.mobile.web.AstragUygulama$(TEAM_ID)`. `TEAM_ID` şu an boş; dolayısıyla mevcut çözülmüş değer `com.astrag.mobile.web.AstragUygulama`. Team ID girildiğinde sonuna eklenerek değişir. Gerçek Apple takımını ve Xcode hedefini ayarladıktan sonra Build Settings'teki çözülmüş `PRODUCT_BUNDLE_IDENTIFIER` değerini kontrol et; Firebase'e `$(TEAM_ID)` metnini veya Android paket adını kopyalama.
+2. Firebase Console → `astrag-4768a` → Project Settings → Add app → **iOS** ile bu Bundle ID'yi kaydet. `GoogleService-Info.plist` dosyasını indir, Xcode'da doğru uygulama hedefine/bundle'a ekle.
+3. Apple Developer hesabında APNs Auth Key (`.p8`) oluştur. Firebase Console → Project Settings → Cloud Messaging → ilgili iOS uygulamasına **Key ID ve Team ID ile** yükle. Özel `.p8` anahtarını Git'e koyma.
+4. Xcode → Signing & Capabilities içinde doğru takımı seç; **Push Notifications** ve **Background Modes → Remote notifications** aç. İmzalama profilinin push yetkisini doğrula.
+5. Canlı dağıtımdan sonra gerçek iPhone'da izin, görev, mesaj, sorun/çözülme; ön plan/arka plan, dokunma, çıkış, hesap değişimi ve tek seferlik tekrar gönderimi dene. Android akışını da kontrol et.
+
+### Canlıya alma sınırı
+
+Kullanıcı onayından sonra `firebase.cmd deploy --only firestore:rules --project astrag-4768a` ve `firebase.cmd deploy --only functions --project astrag-4768a` çalıştırılabilir. Fonksiyon dağıtımı dört bildirim fonksiyonu yanında `migrateAccount` hesap taşıma fonksiyonunu da kapsar. Önceki güvenlik görevinden kalan, henüz yayımlanmamış kural değişiklikleri ve kategori bildirimi değişiklikleri dağıtım öncesi ayrıca açıklanmalı; dağıtım diskteki dosyaları kullanır, yalnız bu beş commit'i seçmez. Storage kuralı bu iOS hazırlığında değiştirilmedi. Push kullanıcı tarafından yapılacak.
