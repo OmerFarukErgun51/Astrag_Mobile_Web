@@ -593,6 +593,7 @@ fun App() {
                     workspaceCode = createdWorkspaceCode,
                     onWorkspaceCreated = { name ->
                         workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, error ->
+                            if (ws == null) recordError = error ?: "Şantiye oluşturulamadı."
                             if (ws != null) {
                                 createdWorkspaceName = ws.name
                                 createdWorkspaceCode = ws.inviteCode
@@ -1165,7 +1166,8 @@ fun App() {
                         }
                     },
                     onCreateWorkspace = { name ->
-                        workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, _ ->
+                        workspaceRepo.createWorkspace(name, currentUser!!.email) { ws, error ->
+                            if (ws == null) recordError = error ?: "Şantiye oluşturulamadı."
                             if (ws != null) {
                                 usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "approved") { ok, _ ->
                                     if (ok) {

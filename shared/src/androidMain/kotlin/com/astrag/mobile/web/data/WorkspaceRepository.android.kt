@@ -9,6 +9,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageReference
 import java.util.concurrent.atomic.AtomicInteger
+import com.astrag.mobile.web.domain.isEntityNameTaken
 import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -60,14 +61,31 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     "creatorEmail" to creatorEmail,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-                db.collection(WORKSPACES).document(docId)
-                    .set(data)
-                    .addOnSuccessListener {
-                        onDone(Workspace(docId, displayName, inviteCode, creatorEmail, System.currentTimeMillis()), null)
+                val ref = db.collection(WORKSPACES).document(docId)
+                // Aynı (ya da büyük/küçük harf, boşluk, "/"→"-" farkıyla aynı) adlı şantiye varsa
+                // oluşturma REDDEDİLİR: kimlik addan türediği için set() eskisinin üzerine yazar,
+                // davet kodunu ve kurucuyu değiştirip eski veriyi yeni şantiyeye bağlardı.
+                db.collection(WORKSPACES).get()
+                    .addOnSuccessListener { all ->
+                        val taken = isEntityNameTaken(displayName, all.documents.map { it.id to (it.getString("name") ?: it.id) }) ||
+                            all.documents.any { it.id == docId }
+                        if (taken) {
+                            onDone(null, WORKSPACE_NAME_TAKEN)
+                            return@addOnSuccessListener
+                        }
+                        db.runTransaction { tx ->
+                            if (tx.get(ref).exists()) throw IllegalStateException(WORKSPACE_NAME_TAKEN)
+                            tx.set(ref, data)
+                            null
+                        }
+                            .addOnSuccessListener {
+                                onDone(Workspace(docId, displayName, inviteCode, creatorEmail, System.currentTimeMillis()), null)
+                            }
+                            .addOnFailureListener { e ->
+                                onDone(null, if (e.message?.contains(WORKSPACE_NAME_TAKEN) == true) WORKSPACE_NAME_TAKEN else e.message)
+                            }
                     }
-                    .addOnFailureListener { e ->
-                        onDone(null, e.message)
-                    }
+                    .addOnFailureListener { e -> onDone(null, e.message) }
             },
             getWorkspaceByInviteCode = { code, onResult ->
                 db.collection(WORKSPACES)
@@ -281,6 +299,8 @@ private fun clearWorkspaceReferencesFromAllUsers(db: FirebaseFirestore, workspac
 // /{görev}/Mesajlar (eski kod Aktif/Tamamlanan'ı proje belgesinin hemen altında arıyordu ve hiçbir
 // görevi bulamıyordu). Fiş ay klasörleri "Kasım_2026" biçimindedir; eski "2026-11" biçimi de denenir.
 // Herhangi bir adım hata verirse istisna yükselir ve çağıran şantiye belgesini SİLMEZ.
+
+private const val WORKSPACE_NAME_TAKEN = "Bu isimde bir şantiye zaten var. Farklı bir ad seçin."
 
 private val WORKSPACE_FLAT_COLLECTIONS = listOf("ilerlemeler", "CanliAkis", "Izinler", "BekleyenFisler", "Sayaclar", "Kullanicilar")
 
