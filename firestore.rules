@@ -303,6 +303,49 @@ service cloud.firestore {
         && (canRecordEmployee(wsId, before) || myRole() in ['boss', 'manager'] || amAdmin());
     }
     function financeManager() { return myRole() in ['boss', 'manager'] || amAdmin(); }
+    function accountLeaveApprover(role, ownerRole) {
+      return role in ['boss', 'manager', 'hr', 'engineer'] && rank(role) > rank(ownerRole);
+    }
+    function pendingAccountLeave(data) {
+      return data.get('status', '') == 'pending' && data.get('decidedBy', '') == ''
+        && data.get('decidedByEmail', '') == '' && data.get('decidedByRole', '') == ''
+        && data.get('decidedAt', 0) == 0 && data.get('rejectionReason', '') == '';
+    }
+    function accountLeaveDecision(data, role) {
+      return data.get('status', '') in ['approved', 'rejected']
+        && data.get('decidedByEmail', '').lower() == myEmail() && data.get('decidedByRole', '') == role
+        && data.get('decidedAt', 0) is int && data.get('decidedAt', 0) > 0;
+    }
+    function createAccountLeave(data) {
+      let owner = data.get('workerEmail', '').lower();
+      let ownerRole = get(userDoc(owner)).data.get('role', '');
+      let caller = get(userDoc(myEmail())).data;
+      let role = caller.get('role', '');
+      return caller.get('isActive', true) == true && owner != '' && data.get('role', '') == ownerRole
+        && (owner == myEmail() ? pendingAccountLeave(data)
+          : (accountLeaveApprover(role, ownerRole) && accountLeaveDecision(data, role)));
+    }
+    function updateAccountLeave(before, after) {
+      let owner = before.get('workerEmail', '').lower();
+      let caller = get(userDoc(myEmail())).data;
+      let role = caller.get('role', '');
+      let changed = after.diff(before).affectedKeys();
+      return caller.get('isActive', true) == true && (owner == myEmail()
+        ? (pendingAccountLeave(before) && pendingAccountLeave(after)
+          && changed.hasOnly(['startDate', 'endDate', 'totalDays', 'reason', 'leaveType']))
+        : (accountLeaveApprover(role, get(userDoc(owner)).data.get('role', ''))
+          && accountLeaveDecision(after, role)
+          && changed.hasOnly(['status', 'rejectionReason', 'decidedBy', 'decidedByEmail', 'decidedByRole', 'decidedAt'])
+          && (before.get('status', '') != 'approved'
+            || (before.get('decidedByRole', '') != '' && rank(role) > rank(before.decidedByRole)))));
+    }
+    function deleteAccountLeave(data) {
+      let owner = data.get('workerEmail', '').lower();
+      let caller = get(userDoc(myEmail())).data;
+      return caller.get('isActive', true) == true && (owner == myEmail()
+        ? data.get('status', '') == 'pending'
+        : accountLeaveApprover(caller.get('role', ''), get(userDoc(owner)).data.get('role', '')));
+    }
     function createWorkerReceipt(wsId, data) {
       let person = recordEmployee(data);
       return canRecordEmployee(wsId, data) && data.employeeName == person.name + ' ' + person.surname
@@ -559,34 +602,19 @@ service cloud.firestore {
       match /Izinler/{leaveId} {
         allow read: if signedIn() && memberOf(wsId) && workerRecordReader(wsId, resource.data, 'workerEmail');
 
-        // Oluşturma: çalışan kendi adına 'pending' izin talebi açabilir veya yetkili açabilir
+        // Personal leave follows the same rank matrix as the client; admin is not a role override.
         allow create: if signedIn() && memberOf(wsId) && (isWorkerRecord(request.resource.data)
-          ? createWorkerLeave(wsId, request.resource.data) : (
-          (request.resource.data.get('workerEmail', '').lower() == myEmail()
-            && request.resource.data.get('status', 'pending') == 'pending')
-          || canManageWorkersRole(myRole())
-          || amAdmin()
-        ));
+          ? createWorkerLeave(wsId, request.resource.data) : createAccountLeave(request.resource.data));
 
         // Güncelleme:
         // 1. Yetkili veya admin onay/ret verebilir (ancak müdür hariç kimse kendi talebini onaylayamaz)
         // 2. Talep sahibi kendi bekleyen izninin detaylarını düzenleyebilir (status 'pending' kalmalı)
         allow update: if signedIn() && memberOf(wsId) && ((isWorkerRecord(resource.data) || isWorkerRecord(request.resource.data))
-          ? updateWorkerLeave(wsId, resource.data, request.resource.data) : (
-          (canManageWorkersRole(myRole()) && (resource.data.get('workerEmail', '').lower() != myEmail() || myRole() == 'boss'))
-          || amAdmin()
-          || (resource.data.get('workerEmail', '').lower() == myEmail()
-              && resource.data.get('status', '') == 'pending'
-              && request.resource.data.get('status', '') == 'pending'
-              && request.resource.data.get('decidedBy', '') == '')
-        ));
+          ? updateWorkerLeave(wsId, resource.data, request.resource.data) : updateAccountLeave(resource.data, request.resource.data));
 
         // Silme: Talep sahibi henüz onaylanmamış iznini silebilir; yetkililer veya admin silebilir
-        allow delete: if signedIn() && memberOf(wsId) && (isWorkerRecord(resource.data) ? financeManager() : (
-          (resource.data.get('workerEmail', '').lower() == myEmail() && resource.data.get('status', '') == 'pending')
-          || canManageWorkersRole(myRole())
-          || amAdmin()
-        ));
+        allow delete: if signedIn() && memberOf(wsId)
+          && (isWorkerRecord(resource.data) ? financeManager() : deleteAccountLeave(resource.data));
       }
 
       // ---- Fişler: /Santiyeler/{ws}/Fisler/{kategori}/{Ay_Yıl}/{id} ----
