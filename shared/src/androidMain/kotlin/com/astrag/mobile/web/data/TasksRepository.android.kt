@@ -460,19 +460,12 @@ actual fun rememberTasksRepository(): TasksRepository {
                     "timestamp"   to update.timestamp,
                     "stamp"       to update.stamp
                 )
-                taskMessagesRef(db, workspaceId, projectId, categoryId, taskId, taskStatus).document(update.id)
-                    .set(data)
-                    .addOnSuccessListener {
-                        messageErrorsMap.remove(update.id)
-                        onDone(true, null)
-                    }
-                    .addOnFailureListener { e ->
-                        messageErrorsMap[update.id] = e.message ?: "Gönderilemedi"
-                        onDone(false, e.message)
-                    }
-                // Görev dokümanına son-mesaj özetini de yaz (best-effort, ana onDone'u bloke etmez —
-                // aynı denormalize-index deseni Faz 2/3'te de kullanıldı).
-                taskDocRef(db, workspaceId, projectId, categoryId, taskId, taskStatus).update(
+                // Mesaj ve görevdeki son-mesaj özeti TEK batch'te yazılır: özet ayrı yazıldığında
+                // (ör. İK'nın yetkisi yokken) reddi sessizce kayboluyor, okunmamış göstergesi eksik kalıyordu.
+                val batch = db.batch()
+                batch.set(taskMessagesRef(db, workspaceId, projectId, categoryId, taskId, taskStatus).document(update.id), data)
+                batch.update(
+                    taskDocRef(db, workspaceId, projectId, categoryId, taskId, taskStatus),
                     mapOf(
                         "lastMessageAt" to update.timestamp,
                         "lastMessageByEmail" to update.authorEmail,
@@ -481,6 +474,15 @@ actual fun rememberTasksRepository(): TasksRepository {
                         "conversationEmails" to FieldValue.arrayUnion(update.authorEmail.lowercase())
                     )
                 )
+                batch.commit()
+                    .addOnSuccessListener {
+                        messageErrorsMap.remove(update.id)
+                        onDone(true, null)
+                    }
+                    .addOnFailureListener { e ->
+                        messageErrorsMap[update.id] = e.message ?: "Gönderilemedi"
+                        onDone(false, e.message)
+                    }
             },
 
             newMessageId = { workspaceId, projectId, categoryId, taskId, taskStatus ->

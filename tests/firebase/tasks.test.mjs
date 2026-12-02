@@ -157,3 +157,30 @@ test('approval moves messages unchanged but cannot alter them', async () => {
   await assertFails(completeBatch(dbFor('engineer@test.com'), task(), { m1: { ...message, text: 'sahte' } }));
   await assertSucceeds(completeBatch(dbFor('engineer@test.com'), task(), { m1: message }));
 });
+
+function summary(email, extra = {}) {
+  return { lastMessageAt: 5, lastMessageByEmail: email, lastMessageByName: 'X', lastMessageByRole: 'hr',
+    conversationEmails: [email], ...extra };
+}
+
+test('any member can post a message together with its own task summary', async () => {
+  await seed(task());
+  const db = dbFor('hr@test.com');
+  const batch = writeBatch(db);
+  batch.set(msgRef(db, 'Aktif', 'm1'), { ...message, authorEmail: 'hr@test.com', authorName: 'HR' });
+  batch.update(taskRef(db, 'Aktif'), summary('hr@test.com'));
+  await assertSucceeds(batch.commit());
+});
+
+test('task summary cannot be written in someone else name', async () => {
+  await seed(task());
+  await assertFails(updateDoc(taskRef(dbFor('hr@test.com'), 'Aktif'), summary('engineer@test.com')));
+  await assertFails(updateDoc(taskRef(dbFor('hr@test.com'), 'Aktif'),
+    summary('hr@test.com', { conversationEmails: ['hr@test.com', 'engineer@test.com'] })));
+});
+
+test('summary branch does not open other task fields', async () => {
+  await seed(task());
+  await assertFails(updateDoc(taskRef(dbFor('hr@test.com'), 'Aktif'), { ...summary('hr@test.com'), title: 'Değişti' }));
+});
+

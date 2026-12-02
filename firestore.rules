@@ -709,6 +709,15 @@ service cloud.firestore {
                        'evidencePhotoUrl', 'resolvedByName', 'resolvedByEmail', 'resolvedAt',
                        'blockedReason', 'completedAt', 'revisionNote', 'updatedBy'
                      ])
+                ||
+                // Son-mesaj özeti: sohbete yazan her üye (ör. İK) yalnız kendi adına özeti
+                // günceller ve kendini konuşma listesine ekler (mesajla aynı batch'te).
+                (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                   'lastMessageAt', 'lastMessageByEmail', 'lastMessageByName', 'lastMessageByRole', 'conversationEmails'
+                 ])
+                  && request.resource.data.get('lastMessageByEmail', '').lower() == myEmail()
+                  && request.resource.data.get('conversationEmails', []).toSet()
+                       == resource.data.get('conversationEmails', []).toSet().union([myEmail()].toSet()))
               );
           }
 
