@@ -2,7 +2,7 @@
 const { canReplayPlan } = require("./planner");
 const { deliverPlans } = require("./delivery");
 
-async function replayDevice({ db, messaging, deviceId, registration }) {
+async function replayDevice({ db, messaging, deviceId, registration, notifySender = false }) {
   if (!registration?.enabled || registration.platform !== "android" || !registration.email) return;
   const profile = await db.doc(`Kullanicilar/${registration.email}`).get();
   if (!profile.exists) return;
@@ -20,7 +20,7 @@ async function replayDevice({ db, messaging, deviceId, registration }) {
       const messages = await taskRef.collection("Mesajlar").select("authorEmail").get();
       task = { ...taskSnapshot.data(), conversationEmails: messages.docs.map(doc => doc.get("authorEmail")).filter(Boolean) };
     }
-    if (!canReplayPlan(plan, event, source.data(), task, registration.email, profile.data())) continue;
+    if (!canReplayPlan(plan, event, source.data(), task, registration.email, profile.data(), notifySender)) continue;
     await deliverPlans({ db, messaging, event, plans: [plan], onlyDeviceId: deviceId });
   }
 }

@@ -39,11 +39,13 @@ for (const site of ["Halkalı Metro", "GAÜ Metro", "Şantiye %20"]) test(`task 
   assert.equal(f.logs[0].recipients, 1);
 });
 
-test("a message is queued for the recipient instead of sent to a phone signed into the sender account", async () => {
+test("the sender's signed-in phone receives the message while an offline recipient stays queued", async () => {
   const f = fixture("Halkalı Metro");
+  f.args.notifySender = true;
   f.rows.get("PushCihazlari/phone").email = "engineer@test.com";
   await handleEvent(f.args);
-  assert.equal(f.sent.length, 0);
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.sent[0].data.recipientEmail, "engineer@test.com");
   assert.ok([...f.rows.entries()].some(([path, row]) => path.startsWith("PushPending/") && row.recipient === "manager@test.com"));
 });
 

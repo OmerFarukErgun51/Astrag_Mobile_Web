@@ -1,7 +1,7 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { planEvent, assignees } = require("../src/planner");
+const { planEvent, assignees, canReplayPlan } = require("../src/planner");
 const users = ["boss", "manager", "hr", "engineer", "foreman"].map(role => ({ email: `${role}@test.com`, role, approvedWorkspaceIds: role === "boss" ? "" : "a", isActive: true }));
 users.push({ email: "foreign@test.com", role: "engineer", approvedWorkspaceIds: "b" }, { email: "inactive@test.com", role: "manager", approvedWorkspaceIds: "a", isActive: false });
 const task = { id: "task", status: "pending", priority: "medium", creatorEmail: "engineer@test.com", assigneeEmail: "foreman@test.com" };
@@ -52,7 +52,7 @@ test("moving completed tasks does not send a second assignment", () => {
   assert.equal(notices[0].kind, "task_completed");
   assert.deepEqual(plan("task", null, task), []);
 });
-test("messages show sender and preview to task participants, excluding sender and revoked memberships", () => {
+test("normal messages show sender and preview, excluding sender and revoked memberships", () => {
   const [notice] = plan("task_message", { authorEmail: "engineer@test.com", authorName: "Mühendis", text: "Kabloyu kontrol edin." }, null, { task: { ...task, title: "Kablo" } });
   assert.deepEqual(notice.recipients, ["foreman@test.com"]);
   assert.equal(notice.body, "Mühendis: Kabloyu kontrol edin.");
@@ -63,6 +63,29 @@ test("a management user who joined the conversation receives subsequent replies"
   const [notice] = plan("task_message", { authorEmail: "foreman@test.com", authorName: "Formen", text: "Tamam" }, null,
     { task: { ...task, conversationEmails: ["manager@test.com", "foreign@test.com"] } });
   assert.deepEqual(notice.recipients.sort(), ["engineer@test.com", "manager@test.com"]);
+});
+
+test("a sender who was not previously a task participant gets one copy of their own message", () => {
+  const [notice] = plan("task_message", { authorEmail: "manager@test.com", text: "Kontrol edin." }, null, { task, notifySender: true });
+  assert.deepEqual(notice.recipients.sort(), ["engineer@test.com", "foreman@test.com", "manager@test.com"]);
+  const [own] = plan("task_message", { authorEmail: "engineer@test.com" }, null,
+    { task: { ...task, assigneeEmail: "engineer@test.com", conversationEmails: ["engineer@test.com"] }, notifySender: true });
+  assert.deepEqual(own.recipients, ["engineer@test.com"]);
+});
+
+test("a queued own message follows the sender's next login only while site access remains valid", () => {
+  const plan = { kind: "task_message" }, event = { siteId: "a" }, source = { authorEmail: "manager@test.com" };
+  assert.equal(canReplayPlan(plan, event, source, task, "manager@test.com", users.find(u => u.role === "manager"), true), true);
+  assert.equal(canReplayPlan(plan, event, source, task, "manager@test.com", { role: "manager", approvedWorkspaceIds: "b" }, true), false);
+  assert.equal(canReplayPlan(plan, event, source, { ...task, creatorEmail: "manager@test.com" }, "manager@test.com", users.find(u => u.role === "manager")), false);
+});
+
+test("problem alerts identify the task, reporter and reason and use the urgent channel", () => {
+  const [notice] = plan("task", { ...task, title: "Pano", status: "blocked", blockedReason: "Enerji yok.\nKontrol gerekli.", updatedBy: "foreman@test.com" }, task,
+    { users: users.map(user => user.role === "foreman" ? { ...user, name: "Ali", surname: "Yılmaz" } : user) });
+  assert.equal(notice.title, "Görevde sorun · Pano");
+  assert.equal(notice.body, "Ali Yılmaz: Enerji yok. Kontrol gerekli.");
+  assert.equal(notice.urgent, true);
 });
 test("foreign buckets and missing task parents are ignored", () => {
   assert.deepEqual(plan("task", task, null, { bucket: "Bogus" }), []);

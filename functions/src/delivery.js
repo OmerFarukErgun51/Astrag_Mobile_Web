@@ -19,7 +19,8 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
         if (!existing.exists) tx.set(pending, {
           recipient, plan: { ...plan, recipients: [recipient] },
           event: { id: event.id, siteId: event.siteId, projectId: event.projectId || "", categoryId: event.categoryId || "",
-            sourcePath: event.sourcePath || "", sourceStatus: event.sourceStatus || "", decisionAt: String(event.decisionAt || 0) },
+            sourcePath: event.sourcePath || "", sourceStatus: event.sourceStatus || "", decisionAt: String(event.decisionAt || 0),
+            occurredAt: event.occurredAt || Date.now() },
           expireAt: Timestamp.fromMillis(Date.now() + 86400_000)
         });
       });
@@ -49,7 +50,7 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
             data: { schema: "1", eventId, recipientEmail: recipient, workspaceId: event.siteId,
               category: plan.kind.startsWith("leave_") ? "leave" : "task", kind: plan.kind,
               referenceId: String(plan.referenceId || ""), projectId: event.projectId || "", categoryId: event.categoryId || "",
-              title: plan.title, body: plan.body, urgent: String(plan.urgent) },
+              title: plan.title, body: plan.body, urgent: String(plan.urgent), sentAt: String(event.occurredAt || Date.now()) },
             android: { priority: "high", ttl: 24 * 60 * 60 * 1000, restrictedPackageName: "com.astrag.mobile.web" }
           });
           await log.set({ state: "sent", sentAt: FieldValue.serverTimestamp(), leaseUntil: FieldValue.delete() }, { merge: true });

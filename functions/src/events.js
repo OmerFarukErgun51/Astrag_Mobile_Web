@@ -16,7 +16,7 @@ function sourceContext(path, category) {
   return { wsId: parts[1], projectId: parts[3], categoryId: parts[5], bucket: parts[6], taskId: parts[7] };
 }
 
-async function handleEvent({ db, messaging, event, category, logger }) {
+async function handleEvent({ db, messaging, event, category, logger, notifySender = false }) {
   const afterSnapshot = category === "task_message" ? event.data : event.data?.after;
   if (!afterSnapshot?.exists) return;
   if (Date.now() - Date.parse(event.time) > 24 * 60 * 60 * 1000) return;
@@ -32,11 +32,12 @@ async function handleEvent({ db, messaging, event, category, logger }) {
   const profiles = await db.collection("Kullanicilar").get();
   const users = profiles.docs.map(doc => ({ ...doc.data(), email: doc.id.toLowerCase() }));
   const plans = planEvent({ category, before, after, users, siteId: params.wsId, bucket: params.bucket,
-    task: task ? { ...task, id: params.taskId } : null });
+    task: task ? { ...task, id: params.taskId } : null, notifySender });
   logger.info("Push event planned", { category, plans: plans.length, recipients: plans.reduce((sum, p) => sum + p.recipients.length, 0),
-    pathParamsMatch: Object.keys(params).every(key => params[key] === event.params?.[key]) });
+    pathParamsMatch: Object.keys(params).every(key => params[key] === event.params?.[key]), notifySender });
   await deliverPlans({ db, messaging, event: { id: event.id, siteId: params.wsId, projectId: params.projectId,
-    categoryId: params.categoryId, sourcePath: afterSnapshot.ref.path, sourceStatus: after.status || "", decisionAt: after.decidedAt || 0 }, plans });
+    categoryId: params.categoryId, sourcePath: afterSnapshot.ref.path, sourceStatus: after.status || "", decisionAt: after.decidedAt || 0,
+    occurredAt: Date.parse(event.time) }, plans });
 }
 
 module.exports = { sourceContext, handleEvent };

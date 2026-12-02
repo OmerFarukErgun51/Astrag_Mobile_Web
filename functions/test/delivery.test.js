@@ -84,3 +84,11 @@ test("notifications follow the recipient's signed-in phones and never another ac
   await deliverPlans(f.args);
   assert.equal(f.sent.length, 0);
 });
+
+test("notification timestamps preserve the event time instead of retry or login time", async () => {
+  const f = fixture();
+  f.args.event.occurredAt = Date.now() - 3600_000;
+  await deliverPlans(f.args);
+  assert.equal(f.sent[0].data.sentAt, String(f.args.event.occurredAt));
+  assert.ok([...f.rows.entries()].some(([path, data]) => path.startsWith("PushPending/") && data.event.occurredAt === f.args.event.occurredAt));
+});

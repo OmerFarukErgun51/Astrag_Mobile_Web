@@ -8,6 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.graphics.Color
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -59,14 +63,33 @@ object AstragNotificationHelper {
             val pending = PendingIntent.getActivity(context, eventId.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val channel = if (kind in setOf("task_urgent", "task_blocked") || data["urgent"] == "true") URGENT_CHANNEL
                 else if (kind.startsWith("leave_")) LEAVE_CHANNEL else TASK_CHANNEL
+            val occurredAt = data["sentAt"]?.toLongOrNull()?.takeIf { it > 0L } ?: System.currentTimeMillis()
+            val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(occurredAt))
+            val label = when (kind) {
+                "task_message" -> "Görev mesajı"
+                "task_blocked" -> "Görevde sorun"
+                "task_urgent" -> "Acil görev"
+                "task_completed" -> "Görev tamamlandı"
+                else -> if (kind.startsWith("leave_")) "İzin bildirimi" else "Görev bildirimi"
+            }
             val builder = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_astrag)
                 .setContentTitle(data["title"] ?: "AstraG")
                 .setContentText(data["body"] ?: "Yeni bir güncelleme var.")
                 .setStyle(NotificationCompat.BigTextStyle().bigText(data["body"] ?: "Yeni bir güncelleme var."))
+                .setSubText("$label · $time").setWhen(occurredAt).setShowWhen(true)
+                .setColor(when {
+                    channel == URGENT_CHANNEL -> Color.rgb(198, 40, 40)
+                    kind == "task_completed" -> Color.rgb(46, 125, 50)
+                    else -> Color.rgb(25, 118, 210)
+                })
                 .setAutoCancel(true).setOnlyAlertOnce(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setCategory(if (kind == "task_message") NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_EVENT)
+                .setCategory(when (kind) {
+                    "task_message" -> NotificationCompat.CATEGORY_MESSAGE
+                    "task_blocked" -> NotificationCompat.CATEGORY_ERROR
+                    else -> NotificationCompat.CATEGORY_EVENT
+                })
                 .setPriority(NotificationCompat.PRIORITY_HIGH).setContentIntent(pending)
             try {
                 NotificationManagerCompat.from(context).notify(eventId, eventId.hashCode(), builder.build())
