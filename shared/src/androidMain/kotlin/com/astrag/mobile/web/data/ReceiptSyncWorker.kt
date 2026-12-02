@@ -76,6 +76,7 @@ class ReceiptSyncWorker(
                     .document(id)
                     .update("photoPath", downloadUrl)
                     .await()
+                syncPendingMirrorPhoto(db, workspaceId, id, downloadUrl)
                 
                 // 4. Eski Storage dosyasını sil
                 val oldPathEncoded = photoPath.substringAfter("/o/").substringBefore("?")
@@ -115,11 +116,26 @@ class ReceiptSyncWorker(
                 .document(id)
                 .update("photoPath", downloadUrl)
                 .await()
+            syncPendingMirrorPhoto(db, workspaceId, id, downloadUrl)
 
             return Result.success()
         } catch (e: Exception) {
             e.printStackTrace()
             return Result.retry()
+        }
+    }
+
+    /**
+     * Ödenmemiş fişin "Bekleyen Fişler" aynası da yeni fotoğraf adresini taşısın; aksi halde
+     * ayna cihazdaki yerel dosya yolunda kalıyor ve onay ekranında fotoğraf açılmıyordu.
+     * Ayna yoksa (fiş ödenmiş/silinmiş) dokunulmaz; hata yüklemeyi başarısız saymaz.
+     */
+    private suspend fun syncPendingMirrorPhoto(db: FirebaseFirestore, workspaceId: String, id: String, url: String) {
+        try {
+            val mirror = db.collection("Santiyeler").document(workspaceId).collection("BekleyenFisler").document(id)
+            if (mirror.get().await().exists()) mirror.update("photoPath", url).await()
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 

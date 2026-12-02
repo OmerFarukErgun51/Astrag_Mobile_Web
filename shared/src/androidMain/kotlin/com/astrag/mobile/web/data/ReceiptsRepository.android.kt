@@ -373,15 +373,17 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 cancelReceiptSync(context, workspaceId, id)
 
                 // Firestore belgesini anında sil (yerel veritabanında hemen kaybolur, çevrimdışı-dostu!)
+                // Bekleyen fiş aynası yalnız asıl kayıt silindikten SONRA silinir: asıl silme
+                // reddedilirse fiş "onay bekleyen" listesinden kaybolmasın.
                 receiptDoc(db, workspaceId, category, monthFolder, id).delete()
                     .addOnCompleteListener { task ->
                         if (task.isSuccessful) {
+                            pendingReceiptDoc(db, workspaceId, id).delete()
                             onDone(true, null)
                         } else {
                             onDone(false, task.exception?.message)
                         }
                     }
-                pendingReceiptDoc(db, workspaceId, id).delete()
 
                 // Eğer deleteStorage true ise resmi Storage'dan da arka planda sil. Başarısız olursa
                 // artık ESKİDEN OLDUĞU GİBİ sessizce yutulmuyor — en azından logda görünür kalır
@@ -402,12 +404,14 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     .update(mapOf("paid" to true))
                     .addOnCompleteListener { task ->
                         if (task.isSuccessful) {
+                            // Ayna yalnız ödeme kaydı kabul edildikten SONRA kalkar: ödeme reddedilirse
+                            // fiş onay bekleyen sayaçtan sessizce düşmesin.
+                            pendingReceiptDoc(db, workspaceId, id).delete()
                             onDone(true, null)
                         } else {
                             onDone(false, task.exception?.message)
                         }
                     }
-                pendingReceiptDoc(db, workspaceId, id).delete()
             },
             deleteReceiptsBulk = { workspaceId, receiptsToDelete, onDone ->
                 if (receiptsToDelete.isEmpty()) {
