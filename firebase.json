@@ -1,4 +1,5 @@
 {
+  "functions": [{ "source": "functions", "codebase": "astrag-push", "runtime": "nodejs22", "predeploy": ["npm --prefix \"$RESOURCE_DIR\" run check", "npm --prefix \"$RESOURCE_DIR\" test"] }],
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"

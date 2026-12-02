@@ -8,6 +8,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import androidx.compose.ui.platform.LocalContext
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
@@ -124,6 +125,7 @@ private fun userToData(user: User, createdAt: Any): HashMap<String, Any> = hashM
 
 @Composable
 actual fun rememberUsersRepository(): UsersRepository {
+    val pushContext = LocalContext.current.applicationContext
     val db = remember { FirebaseFirestore.getInstance() }
 
     return remember {
@@ -797,6 +799,9 @@ actual fun rememberUsersRepository(): UsersRepository {
                 batch.commit()
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { err -> onDone(false, err.message) }
+            },
+            syncFcmToken = { email ->
+                PushDeviceManager.bind(pushContext, email)
             }
         )
     }

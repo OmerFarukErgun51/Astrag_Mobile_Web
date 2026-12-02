@@ -386,7 +386,8 @@ actual fun rememberUsersRepository(): UsersRepository = remember {
         },
         reconcilePrimaryAdmin = { winnerEmail, stampWinnerSince, loserEmails, actorEmail, onDone ->
             onDone(true, null)
-        }
+        },
+        syncFcmToken = { _ -> }
     )
 }
 

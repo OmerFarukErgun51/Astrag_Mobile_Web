@@ -22,5 +22,8 @@ class AstragApplication : Application() {
             )
             .build()
         FirebaseFirestore.getInstance().firestoreSettings = settings
+
+        // Bildirim kanalını uygulama açılır açılmaz oluştur
+        com.astrag.mobile.web.notifications.AstragNotificationHelper.createNotificationChannel(this)
     }
 }

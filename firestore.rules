@@ -163,7 +163,23 @@ service cloud.firestore {
         && data.get('status', '') == (wsId in ids(global, 'approvedWorkspaceIds') ? 'approved' : 'pending');
     }
 
-    // Personnel records are not login accounts. Only HR/engineers edit them.
+    // Tokens are private device state, never part of globally readable profiles.
+    match /PushCihazlari/{installationId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if signedIn() && installationId.size() >= 32 && installationId.size() <= 64
+        && request.resource.data.keys().hasOnly(['email', 'uid', 'token', 'enabled', 'platform', 'updatedAt'])
+        && request.resource.data.email == myEmail() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.token is string && request.resource.data.token.size() > 0 && request.resource.data.token.size() <= 4096
+        && request.resource.data.enabled is bool && request.resource.data.platform == 'android'
+        && request.resource.data.updatedAt == request.time
+        && exists(userDoc(myEmail())) && get(userDoc(myEmail())).data.get('isActive', true) == true
+        && myRole() in ['boss', 'manager', 'hr', 'engineer', 'foreman'];
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /PushDeliveryLog/{deliveryId} { allow read, write: if false; }
+    match /PushPending/{pendingId} { allow read, write: if false; }
+
+    // Personnel records are not login accounts. Management roles edit them.
     function personnelEditor(wsId) {
       return signedIn() && (myRole() == 'boss' || (myRole() in ['manager', 'hr', 'engineer'] && memberOf(wsId)))
         && get(userDoc(myEmail())).data.get('isActive', true) == true;

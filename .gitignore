@@ -20,6 +20,8 @@ node_modules/
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+functions/.env
+functions/.env.*
 .superpowers/
 
 # Antigravity yol-gösterici dokümanlar — GitHub'a gitmesin (README hariç)

@@ -23,6 +23,7 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
     val repository = rememberPersonnelRepository()
     var employees by remember(user.email) { mutableStateOf(emptyList<Employee>()) }
     var error by remember(user.email) { mutableStateOf<String?>(null) }
+    var employeesError by remember(user.email) { mutableStateOf<String?>(null) }
     var loading by remember(user.email) { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
     var showArchived by remember { mutableStateOf(false) }
@@ -52,10 +53,11 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
         employees = emptyList()
         loading = true
         error = null
+        employeesError = null
         val stop = repository.observeEmployees(user, {
             employees = it.filter { employee -> canReadPersonnel(user, employee) }
             loading = false
-        }, { error = it; loading = false })
+        }, { error = it; employeesError = it; loading = false })
         onDispose { stop() }
     }
     DisposableEffect(selected?.id, selected?.assignedWorkspaceIds, user.email, user.role, user.isActive, user.approvedWorkspaceIds, refreshKey, detailTab) {
@@ -85,13 +87,17 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
                 Text("İşçiler", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (editableWorkspaces.isNotEmpty()) Button(onClick = { creating = true; error = null }) { Text("İşçi ekle") }
             }
-            Text("${employees.count { !it.archived }} aktif işçi", style = MaterialTheme.typography.bodySmall)
+            Text(when {
+                loading -> "İşçi kayıtları yükleniyor…"
+                employeesError != null -> "İşçi sayısı alınamadı"
+                else -> "${employees.count { !it.archived }} aktif işçi"
+            }, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(query, { query = it }, label = { Text("Ad, meslek, işçi no veya şantiye ara") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(showArchived, { showArchived = it })
                 Text("Arşivlenen işçileri göster")
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            (employeesError ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (loading) CircularProgressIndicator()
             val visible = employees.filter { employee ->
                 (showArchived || !employee.archived) && (query.isBlank() ||
@@ -99,7 +105,7 @@ fun PersonnelScreen(user: User, workspaces: List<Workspace>, users: List<User>, 
                         employee.assignedWorkspaceIds.any { (names[it] ?: it).contains(query, ignoreCase = true) }))
             }
             val groups = groupPersonnelByWorkspace(visible, workspaces, user)
-            if (!loading && visible.isEmpty() && error == null) Text(
+            if (!loading && visible.isEmpty() && employeesError == null && error == null) Text(
                 if (user.role == "foreman") "Size atanmış işçi kaydı bulunmuyor." else "İşçi kaydı bulunmuyor."
             )
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

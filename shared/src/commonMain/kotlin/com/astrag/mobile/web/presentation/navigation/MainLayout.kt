@@ -34,6 +34,7 @@ import com.astrag.mobile.web.presentation.tasks.TasksScreen
 import com.astrag.mobile.web.presentation.settings.SettingsScreen
 import com.astrag.mobile.web.presentation.notifications.NotificationsPanel
 import com.astrag.mobile.web.domain.canManageWorkers
+import com.astrag.mobile.web.domain.roleDisplayName
 import com.astrag.mobile.web.presentation.navigation.Localization
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -126,7 +127,9 @@ fun MainLayout(
     onRefresh: () -> Unit = {},
     // Aşağı çekip yenilemenin ham sayacı — App.kt'nin refreshTrigger'ı. Kendi Firestore
     // dinleyicilerini yöneten alt ekranlara (ör. TasksScreen) iletilir ki onlar da yenilensin.
-    refreshTrigger: Int = 0
+    refreshTrigger: Int = 0,
+    phonePushTarget: com.astrag.mobile.web.domain.PhoneNotificationRoute? = null,
+    onPhonePushHandled: () -> Unit = {}
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
@@ -141,6 +144,18 @@ fun MainLayout(
     // Yalnız gerçek bir sorun bildirimine (task_blocked) tıklanınca true — diğer görev
     // bildirimlerinde (yeni görev/onay bekliyor/vs.) karta gidilir ama hiçbir diyalog açılmaz.
     var pendingTaskAutoOpenSorun by remember { mutableStateOf(false) }
+    LaunchedEffect(phonePushTarget, currentUser.email, currentUser.workspaceId) {
+        val target = phonePushTarget ?: return@LaunchedEffect
+        if (target.recipientEmail.equals(currentUser.email, true) && target.workspaceId == currentUser.workspaceId) {
+            if (target.category == "task" && currentUser.role !in setOf("boss", "hr")) {
+                activeTab = ScreenTab.TASKS
+                pendingTaskDeepLinkId = target.referenceId
+                pendingTaskAutoOpenSorun = target.kind == "task_blocked"
+            } else if (target.category == "leave" && currentUser.role != "boss") activeTab = ScreenTab.LEAVES
+            else showNotifications = true
+            onPhonePushHandled()
+        }
+    }
 
     val isDrawerOpen = drawerState.isOpen
     LaunchedEffect(isDrawerOpen) {
@@ -154,6 +169,14 @@ fun MainLayout(
         if (myWs.isBlank()) emptyList()
         else registeredUsers.filter { it.workspaceIds.split(",").contains(myWs) }
     }
+    val activeWorkspace = workspaces.firstOrNull { it.id == currentUser.workspaceId }
+        ?: currentWorkspace?.takeIf { it.id == currentUser.workspaceId }
+    val activeWorkspaceName = activeWorkspace?.name?.takeIf { it.isNotBlank() }
+        ?: if (currentUser.workspaceId.isBlank()) {
+            if (lang == "en") "No site selected" else "Şantiye seçilmedi"
+        } else {
+            if (lang == "en") "Site information unavailable" else "Şantiye bilgisi bekleniyor"
+        }
     
     val visibleTabs = remember(currentUser.role, currentUser.isAdmin) {
         val r = currentUser.role
@@ -208,33 +231,40 @@ fun MainLayout(
                             .fillMaxHeight()
                             .padding(vertical = 16.dp)
                     ) {
-                        // Title
-                        Text(
-                            text = "AstraG",
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp)
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val badgeWidth = minOf(maxWidth * 0.46f, 120.dp)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "${currentUser.name} ${currentUser.surname}".trim(),
+                                        modifier = Modifier.weight(1f).alignByBaseline(),
+                                        fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                                    )
+                                    Surface(
+                                        modifier = Modifier.widthIn(max = badgeWidth).alignByBaseline(),
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ) {
+                                        Text(activeWorkspaceName, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(5.dp))
                             Text(
-                                text = "${currentUser.name} ${currentUser.surname}".trim(),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = currentUser.email,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = roleDisplayName(currentUser.role, lang),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         // Navigation Items
                         visibleTabs.forEach { tab ->
@@ -361,17 +391,6 @@ fun MainLayout(
                 topBar = {
                     TopAppBar(
                         title = {
-                            val tabTitle = when (activeTab) {
-                                ScreenTab.DASHBOARD -> Localization.t("Ana Menü", lang)
-                                ScreenTab.LEAVES -> Localization.t("İzinler", lang)
-                                ScreenTab.RECEIPTS -> Localization.t("Fişler", lang)
-                                ScreenTab.WORKSPACES -> Localization.t("Şantiyeler", lang)
-                                ScreenTab.PERSONNEL -> Localization.t(tabDisplayTitle(ScreenTab.PERSONNEL, currentUser.role), lang)
-                                ScreenTab.WORKERS -> Localization.t("Çalışanlar", lang)
-                                ScreenTab.TASKS -> Localization.t(tabDisplayTitle(ScreenTab.TASKS, currentUser.role), lang)
-                                ScreenTab.SETTINGS -> Localization.t("Ayarlar", lang)
-                                ScreenTab.ADMIN -> Localization.t("Admin", lang)
-                            }
                             var showTopWsSwitcher by remember { mutableStateOf(false) }
                             val selectableWorkspaces = if (currentUser.role == "manager" || currentUser.role == "boss") {
                                 workspaces
@@ -379,56 +398,45 @@ fun MainLayout(
                                 val ids = currentUser.approvedWorkspaceIds.split(",").filter { it.isNotBlank() }
                                 workspaces.filter { ids.contains(it.id) }
                             }
-                            val activeWs = workspaces.firstOrNull { it.id == currentUser.workspaceId }
-                            val blue = Color(0xFF2196F3)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = tabTitle,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Box(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable(enabled = selectableWorkspaces.isNotEmpty()) {
-                                                showTopWsSwitcher = true
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                    val workspaceMenuWidth = maxWidth
+                                    FilledTonalButton(
+                                        onClick = { showTopWsSwitcher = true },
+                                        enabled = selectableWorkspaces.isNotEmpty(),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                     ) {
                                         Text(
-                                            text = activeWs?.let { "${Localization.t("Şantiye", lang)}: ${it.name}" }
-                                                ?: Localization.t("Şantiye Seç", lang),
-                                            fontSize = 15.sp,
+                                            text = activeWorkspace?.name ?: Localization.t("Şantiye Seç", lang),
+                                            fontSize = 16.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = blue,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
+                                            modifier = Modifier.weight(1f)
                                         )
-                                        if (selectableWorkspaces.size > 1 || activeWs == null) {
+                                        Spacer(Modifier.width(6.dp))
                                             Icon(
                                                 imageVector = Icons.Default.ArrowDropDown,
-                                                contentDescription = "Şantiye seç",
-                                                tint = blue
+                                                contentDescription = Localization.t("Şantiye Seç", lang)
                                             )
-                                        }
                                     }
                                     DropdownMenu(
-                                        expanded = showTopWsSwitcher,
-                                        onDismissRequest = { showTopWsSwitcher = false }
+                                        expanded = showTopWsSwitcher && selectableWorkspaces.isNotEmpty(),
+                                        onDismissRequest = { showTopWsSwitcher = false },
+                                        modifier = Modifier.width(workspaceMenuWidth),
+                                        shape = RoundedCornerShape(12.dp),
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        tonalElevation = 0.dp
                                     ) {
                                         selectableWorkspaces.forEach { ws ->
                                             DropdownMenuItem(
-                                                text = { Text(ws.name) },
+                                                modifier = Modifier.padding(horizontal = 6.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (ws.id == currentUser.workspaceId) MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f) else Color.Transparent),
+                                                text = { Text(ws.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                                colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSecondaryContainer, trailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer),
+                                                trailingIcon = if (ws.id == currentUser.workspaceId) ({ Icon(Icons.Default.Check, contentDescription = if (lang == "en") "Selected" else "Seçili") }) else null,
                                                 onClick = {
                                                     onSwitchWorkspace(ws.id)
                                                     showTopWsSwitcher = false
@@ -436,7 +444,6 @@ fun MainLayout(
                                             )
                                         }
                                     }
-                                }
                             }
                         },
                         navigationIcon = {

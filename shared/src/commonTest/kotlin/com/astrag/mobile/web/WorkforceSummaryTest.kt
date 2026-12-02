@@ -34,4 +34,22 @@ class WorkforceSummaryTest {
         assertEquals(3, director.size)
         assertTrue("manager" in director.first().counts)
     }
+
+    @Test fun selectedSiteUpdatesCountsWithoutIncludingOtherSites() {
+        val manager = account("manager@test.com", "manager")
+        val firstOnly = shared.copy(id = "first-only", workspaceIds = emptyList())
+        val foreman = account("foreman@test.com", "foreman", "a")
+        val workers = listOf(shared, firstOnly)
+        val first = selectedWorkspaceWorkforce(manager, sites, listOf(foreman), workers)!!
+        assertEquals("a", first.workspaceId)
+        assertEquals(2, first.counts["worker"])
+        assertEquals(1, first.counts["foreman"])
+        val second = selectedWorkspaceWorkforce(manager.copy(workspaceId = "b"), sites, listOf(foreman), workers)!!
+        assertEquals("b", second.workspaceId)
+        assertEquals(1, second.counts["worker"])
+        assertEquals(0, second.counts["foreman"])
+        assertNull(selectedWorkspaceWorkforce(manager.copy(workspaceId = "c"), sites, listOf(foreman), workers))
+        assertNull(selectedWorkspaceWorkforce(manager.copy(workspaceId = ""), sites, listOf(foreman), workers))
+        assertNull(selectedWorkspaceWorkforce(manager.copy(workspaceId = "missing"), sites, listOf(foreman), workers))
+    }
 }
