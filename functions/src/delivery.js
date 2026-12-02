@@ -69,7 +69,7 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
           // Re-read the binding immediately before sending to avoid an old account/device match.
           const fresh = await device.ref.get();
           const current = fresh.data();
-          if (!current || current.email !== recipient || current.token !== registration.token || current.enabled !== true) {
+          if (!current || current.email !== recipient || current.token !== registration.token || current.platform !== registration.platform || current.enabled !== true) {
             await log.set({ state: "discarded", leaseUntil: FieldValue.delete() }, { merge: true }); continue;
           }
           const payloadData = { schema: "1", eventId, recipientEmail: recipient, workspaceId: event.siteId,

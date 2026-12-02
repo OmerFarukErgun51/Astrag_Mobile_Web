@@ -21,8 +21,7 @@ actual fun rememberGoogleAuthClient(
             if (customSignIn != null) {
                 customSignIn(onResult)
             } else {
-                // Fallback to mock
-                onResult(AuthUser("mock_uid", "test@astrag.com", "Test Kullanıcı"), null)
+                onResult(null, "Google giriş bağlantısı hazır değil.")
             }
         }
     )

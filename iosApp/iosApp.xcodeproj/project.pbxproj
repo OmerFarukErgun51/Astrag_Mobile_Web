@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A70400000000000000000008 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = A70400000000000000000009 /* FirebaseMessaging */; };
+		A70400000000000000000006 /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = A70400000000000000000007 /* FirebaseStorage */; };
+		A70400000000000000000004 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = A70400000000000000000005 /* FirebaseFunctions */; };
+		A70400000000000000000002 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A70400000000000000000003 /* GoogleSignIn */; };
 		1C81D6F669B7BB6D2FFCCEB3 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 16D66C9411832E1B7D572C76 /* FirebaseCore */; };
 		2ECACC695940F13A4EDFB2D7 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = F7F4335A9FA704A52EB0C58D /* GoogleService-Info.plist */; };
 		445C052442747365B7CB2124 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 617043448F4869026C2F0BB4 /* FirebaseAuth */; };
@@ -23,6 +27,8 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				"GoogleService-Info.plist",
+				Astrag.entitlements,
 			);
 			target = 320ECD560CB9ED53E2E61C14 /* iosApp */;
 		};
@@ -52,6 +58,10 @@
 				1C81D6F669B7BB6D2FFCCEB3 /* FirebaseCore in Frameworks */,
 				445C052442747365B7CB2124 /* FirebaseAuth in Frameworks */,
 				B7C4F6137AC8345E71E92063 /* FirebaseFirestore in Frameworks */,
+				A70400000000000000000008 /* FirebaseMessaging in Frameworks */,
+				A70400000000000000000006 /* FirebaseStorage in Frameworks */,
+				A70400000000000000000004 /* FirebaseFunctions in Frameworks */,
+				A70400000000000000000002 /* GoogleSignIn in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -100,6 +110,10 @@
 				16D66C9411832E1B7D572C76 /* FirebaseCore */,
 				617043448F4869026C2F0BB4 /* FirebaseAuth */,
 				84FCD721953CC33D9035BCCD /* FirebaseFirestore */,
+				A70400000000000000000009 /* FirebaseMessaging */,
+				A70400000000000000000007 /* FirebaseStorage */,
+				A70400000000000000000005 /* FirebaseFunctions */,
+				A70400000000000000000003 /* GoogleSignIn */,
 			);
 			productName = iosApp;
 			productReference = 73811736D329FF22BAA34555 /* AstragUygulama.app */;
@@ -117,6 +131,9 @@
 				TargetAttributes = {
 					320ECD560CB9ED53E2E61C14 = {
 						CreatedOnToolsVersion = 16.2;
+						SystemCapabilities = {
+							com.apple.Push = {enabled = 1; };
+						};
 					};
 				};
 			};
@@ -131,6 +148,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				7C4F1707FE80007C7DCEAE3C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				A70400000000000000000001 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 97E0D5BF10BB1001663A071E /* Products */;
@@ -259,6 +277,9 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = iosApp/Astrag.entitlements;
+				ASTRAG_APS_ENVIRONMENT = production;
+				KOTLIN_FRAMEWORK_BUILD_TYPE = release;
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
 				DEVELOPMENT_TEAM = "${TEAM_ID}";
 				ENABLE_PREVIEWS = YES;
@@ -273,8 +294,15 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
 				OTHER_LDFLAGS = (
+					"$(inherited)",
 					"-ObjC",
+					"-framework",
+					Shared,
 				);
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -290,6 +318,9 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = iosApp/Astrag.entitlements;
+				ASTRAG_APS_ENVIRONMENT = development;
+				KOTLIN_FRAMEWORK_BUILD_TYPE = debug;
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
 				DEVELOPMENT_TEAM = "${TEAM_ID}";
 				ENABLE_PREVIEWS = YES;
@@ -304,8 +335,15 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
 				OTHER_LDFLAGS = (
+					"$(inherited)",
 					"-ObjC",
+					"-framework",
+					Shared,
 				);
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -395,6 +433,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		A70400000000000000000001 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 8.0.0;
+			};
+		};
 		7C4F1707FE80007C7DCEAE3C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
@@ -406,6 +452,26 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		A70400000000000000000009 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7C4F1707FE80007C7DCEAE3C;
+			productName = FirebaseMessaging;
+		};
+		A70400000000000000000007 /* FirebaseStorage */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7C4F1707FE80007C7DCEAE3C;
+			productName = FirebaseStorage;
+		};
+		A70400000000000000000005 /* FirebaseFunctions */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7C4F1707FE80007C7DCEAE3C;
+			productName = FirebaseFunctions;
+		};
+		A70400000000000000000003 /* GoogleSignIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A70400000000000000000001;
+			productName = GoogleSignIn;
+		};
 		16D66C9411832E1B7D572C76 /* FirebaseCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 7C4F1707FE80007C7DCEAE3C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
