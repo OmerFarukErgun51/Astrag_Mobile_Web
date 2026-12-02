@@ -3,7 +3,7 @@ const { canReplayPlan } = require("./planner");
 const { deliverPlans } = require("./delivery");
 
 async function replayDevice({ db, messaging, deviceId, registration, notifySender = false }) {
-  if (!registration?.enabled || registration.platform !== "android" || !registration.email) return;
+  if (!registration?.enabled || !["android", "ios"].includes(registration.platform) || !registration.email) return;
   const profile = await db.doc(`Kullanicilar/${registration.email}`).get();
   if (!profile.exists) return;
   const pending = await db.collection("PushPending").where("recipient", "==", registration.email).get();
