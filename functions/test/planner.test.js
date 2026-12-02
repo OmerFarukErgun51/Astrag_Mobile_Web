@@ -87,6 +87,20 @@ test("problem alerts identify the task, reporter and reason and use the urgent c
   assert.equal(notice.body, "Ali Yılmaz: Enerji yok. Kontrol gerekli.");
   assert.equal(notice.urgent, true);
 });
+
+test("test mode includes the problem reporter once; normal mode excludes their own report", () => {
+  const after = { ...task, status: "blocked", blockedReason: "Pano arızalı.", updatedBy: "manager@test.com" };
+  const [normal] = plan("task", after, task);
+  assert.ok(!normal.recipients.includes("manager@test.com"));
+  const [testing] = plan("task", after, task, { notifySender: true });
+  assert.equal(testing.kind, "task_blocked");
+  assert.equal(testing.urgent, true);
+  assert.equal(testing.recipients.filter(e => e === "manager@test.com").length, 1);
+  assert.ok(normal.recipients.every(e => testing.recipients.includes(e)));
+  assert.equal(canReplayPlan(testing, { siteId: "a" }, after, null, "manager@test.com", users.find(u => u.role === "manager"), true), true);
+  assert.equal(canReplayPlan(testing, { siteId: "a" }, after, null, "manager@test.com", users.find(u => u.role === "manager")), false);
+  assert.equal(canReplayPlan(testing, { siteId: "a" }, { ...after, status: "pending" }, null, "manager@test.com", users.find(u => u.role === "manager"), true), false);
+});
 test("foreign buckets and missing task parents are ignored", () => {
   assert.deepEqual(plan("task", task, null, { bucket: "Bogus" }), []);
   assert.deepEqual(plan("task_message", { text: "x" }), []);

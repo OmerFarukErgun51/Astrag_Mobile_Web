@@ -9,7 +9,7 @@ const { replayDevice } = require("./replay");
 const logger = require("firebase-functions/logger");
 initializeApp();
 const db = getFirestore();
-const notifySender = process.env.PUSH_NOTIFY_OWN_TASK_MESSAGES === "true";
+const notifySender = process.env.PUSH_NOTIFY_OWN_TASK_EVENTS === "true";
 const taskPath = "Santiyeler/{wsId}/GorevKategorileri/{projectId}/Kategoriler/{categoryId}/{bucket}/{taskId}";
 const options = document => ({ document, region: "europe-west1", retry: true, maxInstances: 3, memory: "256MiB", timeoutSeconds: 120 });
 

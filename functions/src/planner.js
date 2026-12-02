@@ -17,9 +17,10 @@ function planEvent({ category, before, after, users, siteId, task, bucket, notif
   const allowed = new Set(members.map(user => email(user.email)));
   const plans = [];
   function add(kind, title, body, recipients, actor, referenceId, urgent = false) {
-    const targets = [...new Set(recipients.map(email))].filter(target => target &&
-      ((notifySender && kind === "task_message") || target !== email(actor)) && allowed.has(target));
-    if (targets.length) plans.push({ kind, title, body, recipients: targets, referenceId, urgent });
+    const ownTest = notifySender && ["task_message", "task_blocked"].includes(kind);
+    const targets = [...new Set([...recipients, ...(ownTest ? [actor] : [])].map(email))].filter(target => target &&
+      (ownTest || target !== email(actor)) && allowed.has(target));
+    if (targets.length) plans.push({ kind, title, body, recipients: targets, referenceId, urgent, actorEmail: email(actor) });
   }
   if (category === "leave") {
     const contact = after.employeeId ? email(after.recordedByEmail) : email(after.workerEmail);
@@ -71,6 +72,9 @@ function canReplayPlan(plan, event, source, parentTask, recipient, profile, noti
   if (plan.kind === "leave_decision") return String(source.decidedAt || 0) === String(event.decisionAt || 0) &&
     ["approved", "rejected"].includes(source.status) && (email(source.employeeId ? source.recordedByEmail : source.workerEmail) === recipient || canApprove(profile.role, source.role));
   const task = parentTask || source;
+  if (plan.kind === "task_blocked" && email(plan.actorEmail || source.updatedBy) === recipient) {
+    return notifySender && task.status === "blocked";
+  }
   if (plan.kind === "task_assigned") return task.status !== "completed" && assignees(task).includes(recipient);
   if (plan.kind === "task_urgent" && task.priority !== "urgent") return false;
   if (plan.kind === "task_blocked" && task.status !== "blocked") return false;
