@@ -1319,16 +1319,32 @@ internal fun TaskCard(
             }
 
             // ── Görevi Veren ─────────────────────────────────────────────
-            // Yalnız görevi ALAN kişiye gösterilir: kim tarafından verildiğini bilsin.
-            if (isAssignee && task.creatorName.isNotBlank()) {
+            // Everyone who can view the task sees who assigned it, including self-assignment.
+            if (task.creatorEmail.isNotBlank() || task.creatorName.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
+                val creatorIsMe = task.creatorEmail.equals(currentUser.email, ignoreCase = true)
+                val creator = if (creatorIsMe) Localization.t("Sen", lang)
+                    else task.creatorName.ifBlank { task.creatorEmail }
                 val creatorRoleLabel = if (task.creatorRole.isNotBlank()) " (${roleDisplayName(task.creatorRole, lang)})" else ""
                 Text(
-                    text     = "👤 ${Localization.t("Veren", lang)}: ${task.creatorName}$creatorRoleLabel",
+                    text     = "${Localization.t("Görev Veren", lang)}: $creator$creatorRoleLabel",
                     fontSize = 12.sp,
                     color    = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+            val activePeople = task.assignees.filter { it.isActive }
+            val assignedNames = if (activePeople.isNotEmpty()) activePeople.joinToString(", ") {
+                if (it.email.equals(currentUser.email, ignoreCase = true)) Localization.t("Sen", lang)
+                else it.name.ifBlank { it.email }
+            } else if (task.assigneeEmail.equals(currentUser.email, ignoreCase = true)) Localization.t("Sen", lang)
+            else task.assigneeName.ifBlank { task.assigneeEmail }
+            if (assignedNames.isNotBlank()) {
+                Text(
+                    text = "${Localization.t("Atanan", lang)}: $assignedNames",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
