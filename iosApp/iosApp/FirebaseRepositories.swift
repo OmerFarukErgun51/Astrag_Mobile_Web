@@ -106,7 +106,7 @@ class FirebaseRepositories {
             saveUser: { [weak self] user, onDone in
                 guard let self = self else { return }
                 let data = self.userToData(user, isServerTimestamp: true)
-                self.db.collection(self.KULLANICILAR).document(user.email.lowercased()).setData(data) { err in
+                self.db.collection(self.KULLANICILAR).document(user.email.lowercased()).setData(data, merge: true) { err in
                     if let err = err {
                         onDone(KotlinBoolean(value: false), err.localizedDescription)
                     } else {

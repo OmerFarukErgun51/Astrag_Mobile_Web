@@ -137,7 +137,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                 // Kayıt her zaman GLOBAL /Kullanıcılar altına yazılır (şantiye kopyası katılınca oluşur).
                 val data = userToData(user, FieldValue.serverTimestamp())
                 db.collection(KULLANICILAR).document(user.email.lowercase())
-                    .set(data)
+                    .set(data, com.google.firebase.firestore.SetOptions.merge())
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },

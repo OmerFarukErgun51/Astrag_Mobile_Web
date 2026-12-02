@@ -159,3 +159,20 @@ test('an iOS registration does not allow images in immutable personnel PDF stora
   await assertFails(uploadBytes(object('hr@test.com', path), bytes, { contentType: 'application/pdf' }));
   await assertFails(deleteObject(object('hr@test.com', path)));
 });
+
+test('a verified account migration preserves access to its old upload ownership without letting another member claim it', async () => {
+  await admin(db => updateDoc(doc(db, 'Kullanicilar', 'hr@test.com'), { previousEmails: ['old@test.com'] }));
+  await admin(db => setDoc(doc(db, 'UploadIdentities', 'uid-hr@test.com'), { email: 'hr@test.com', previousEmails: ['old@test.com'] }));
+  await env.withSecurityRulesDisabled(c => uploadBytes(ref(c.storage(), chat), bytes, metadata('old@test.com')));
+  await assertFails(upload('engineer@test.com', chat));
+  await assertSucceeds(upload('hr@test.com', chat));
+  await assertFails(upload('hr@test.com', chat, 'unrelated@test.com'));
+  await assertFails(upload('old@test.com', chat));
+});
+
+test('old public profile fields cannot confer ownership over another users task photo', async () => {
+  await admin(db => updateDoc(doc(db, 'Kullanicilar', 'hr@test.com'), { previousEmails: ['victim@test.com'] }));
+  await env.withSecurityRulesDisabled(c => uploadBytes(ref(c.storage(), chat), bytes, metadata('victim@test.com')));
+  await assertFails(upload('hr@test.com', chat));
+  await assertFails(setDoc(doc(ctx('hr@test.com').firestore(), 'UploadIdentities', 'uid-hr@test.com'), { email: 'hr@test.com', previousEmails: ['victim@test.com'] }));
+});

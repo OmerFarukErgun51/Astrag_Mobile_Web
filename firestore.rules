@@ -487,6 +487,7 @@ service cloud.firestore {
         && request.resource.data.get('isAdmin', false) == false
         && request.resource.data.get('isPrimaryAdmin', false) == false
         && request.resource.data.get('primaryAdminSince', 0) == 0
+        && request.resource.data.get('previousEmails', []) == []
         && request.resource.data.get('workspaceId', '') == ''
         && request.resource.data.get('workspaceIds', '') == ''
         && request.resource.data.get('approvedWorkspaceIds', '') == ''
@@ -510,7 +511,8 @@ service cloud.firestore {
         (email == myEmail() && safeOwnProfileUpdate())
         ||
         (email != myEmail() && managedIdentityUpdate(resource.data, request.resource.data))
-      ) && (request.resource.data.get('role', '') != 'worker'
+      ) && request.resource.data.get('previousEmails', []) == resource.data.get('previousEmails', [])
+        && (request.resource.data.get('role', '') != 'worker'
         || resource.data.get('role', '') == 'worker') && !(
         request.resource.data.get('isAdmin', false) == true
         && request.resource.data.get('role', '') in ['foreman', 'worker']

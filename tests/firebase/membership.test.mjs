@@ -65,7 +65,7 @@ test('new account can register with no approved memberships', async () => {
 for (const patch of [
   { approvedWorkspaceIds: 'b' }, { workspaceIds: 'b', workspaceId: 'b', status: 'approved' },
   { isAdmin: true }, { isPrimaryAdmin: true }, { primaryAdminSince: 123 },
-  { role: 'boss' }, { bannedWorkspaces: { a: 'forged' } },
+  { role: 'boss' }, { bannedWorkspaces: { a: 'forged' } }, { previousEmails: ['other@test.com'] },
   { approvedByEmail: { a: 'manager@test.com' } }, { workspaceJoinedAt: { a: 1 } }
 ]) {
   test(`registration rejects protected fields ${JSON.stringify(patch)}`, async () => {
@@ -73,6 +73,14 @@ for (const patch of [
     await assertFails(setDoc(userRef(dbFor(email), email), { ...profile(email), ...patch }));
   });
 }
+
+test('verified previous emails are server-only and survive ordinary merged profile edits', async () => {
+  const db = dbFor('member@test.com');
+  await env.withSecurityRulesDisabled(ctx => updateDoc(userRef(ctx.firestore(), 'member@test.com'), { previousEmails: ['old@test.com'] }));
+  await assertSucceeds(setDoc(userRef(db, 'member@test.com'), { name: 'Updated' }, { merge: true }));
+  await assertFails(updateDoc(userRef(db, 'member@test.com'), { previousEmails: ['victim@test.com'] }));
+  await assertFails(updateDoc(userRef(dbFor('admin@test.com'), 'member@test.com'), { previousEmails: ['victim@test.com'] }));
+});
 
 for (const email of ['member@test.com', 'foreman@test.com', 'hr@test.com', 'manager@test.com']) {
   test(`${email} cannot approve itself in another manager's workspace`, async () => {

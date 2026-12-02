@@ -82,8 +82,15 @@ service firebase.storage {
         && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf');
     }
     function ownUpload() { return request.resource.metadata.get('uploadedBy', '') == myEmail(); }
+    function ownsFileEmail(email) {
+      let identity = /databases/(default)/documents/UploadIdentities/$(request.auth.uid);
+      return email == myEmail() || (firestore.exists(identity) && firestore.get(identity).data.email == myEmail()
+        && email in firestore.get(identity).data.previousEmails);
+    }
     function sameUploadOwner() {
-      return request.resource.metadata.get('uploadedBy', '') == resource.metadata.get('uploadedBy', myEmail());
+      let owner = resource.metadata.get('uploadedBy', myEmail());
+      return request.resource.metadata.get('uploadedBy', '') == owner
+        || (request.resource.metadata.get('uploadedBy', '') == myEmail() && ownsFileEmail(owner));
     }
     // Only two distinct Firestore reads: caller and the receipt whose path is in the object key.
     function unpaidReceiptOwner(wsId, category, month, fileName) {
@@ -92,9 +99,16 @@ service firebase.storage {
       return fileName == receiptId + '.jpg' && receipt.get('paid', false) == false
         && receipt.get('uploaderEmail', '').lower() == myEmail();
     }
+    function sameReceiptOwner(wsId, category, month, fileName) {
+      let owner = resource.metadata.get('uploadedBy', myEmail());
+      let receiptId = fileName.split('[.]')[0];
+      let receipt = firestore.get(/databases/(default)/documents/Santiyeler/$(wsId)/Fisler/$(category)/$(month)/$(receiptId)).data;
+      return request.resource.metadata.get('uploadedBy', '') == owner
+        || (ownUpload() && fileName == receiptId + '.jpg' && receipt.get('uploaderEmail', '').lower() == myEmail());
+    }
     match /Santiyeler/{workspaceId}/Fisler/{category}/{month}/{fileName} {
       allow create, update: if siteMember(workspaceId) && validSiteFile()
-        && (resource == null ? ownUpload() : sameUploadOwner())
+        && (resource == null ? ownUpload() : sameReceiptOwner(workspaceId, category, month, fileName))
         && (financeRole() || unpaidReceiptOwner(workspaceId, category, month, fileName));
       allow delete: if siteMember(workspaceId)
         && (financeRole() || unpaidReceiptOwner(workspaceId, category, month, fileName));
@@ -104,14 +118,14 @@ service firebase.storage {
       allow create, update: if media == 'GörevKanıtı' && folder in ['sorunlar', 'tamamlanan_görevler']
         && siteMember(workspaceId) && validSiteFile()
         && (resource == null ? ownUpload() : (sameUploadOwner()
-          && (resource.metadata.get('uploadedBy', '') == myEmail() || taskManager())));
+          && (ownsFileEmail(resource.metadata.get('uploadedBy', '')) || taskManager())));
       allow delete: if media == 'GörevKanıtı' && folder in ['sorunlar', 'tamamlanan_görevler']
         && siteMember(workspaceId) && taskManager();
     }
     match /Santiyeler/{workspaceId}/{media}/ilerlemeler/{project}/{category}/{task}/{fileName} {
       allow create, update: if media == 'GörevKanıtı' && siteMember(workspaceId) && validSiteFile()
         && (resource == null ? ownUpload() : (sameUploadOwner()
-          && (resource.metadata.get('uploadedBy', '') == myEmail() || taskManager())));
+          && (ownsFileEmail(resource.metadata.get('uploadedBy', '')) || taskManager())));
       allow delete: if media == 'GörevKanıtı' && siteMember(workspaceId) && taskManager();
     }
     // Older evidence objects can still be cleaned up by task managers; new uploads use project paths.

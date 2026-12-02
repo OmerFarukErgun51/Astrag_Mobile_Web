@@ -32,7 +32,7 @@ exports.pushDeviceReady = onDocumentWritten(options("PushCihazlari/{deviceId}"),
   await replayDevice({ db, messaging: getMessaging(), deviceId: event.params.deviceId, registration: after, notifySender });
 });
 
-exports.migrateAccount = onCall({ region: "europe-west1", maxInstances: 3, memory: "256MiB" }, async request => {
+exports.migrateAccount = onCall({ region: "europe-west1", maxInstances: 3, memory: "256MiB", timeoutSeconds: 180 }, async request => {
   try {
     return await migrateAccount({ db, auth: getAuth(), caller: request.auth, oldIdToken: request.data?.oldIdToken });
   } catch (e) {
