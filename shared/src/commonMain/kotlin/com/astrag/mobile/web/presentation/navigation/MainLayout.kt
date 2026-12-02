@@ -144,6 +144,10 @@ fun MainLayout(
     // Yalnız gerçek bir sorun bildirimine (task_blocked) tıklanınca true — diğer görev
     // bildirimlerinde (yeni görev/onay bekliyor/vs.) karta gidilir ama hiçbir diyalog açılmaz.
     var pendingTaskAutoOpenSorun by remember { mutableStateOf(false) }
+    var pendingTaskAutoOpenMessages by remember { mutableStateOf(false) }
+    var pendingTaskProjectId by remember { mutableStateOf<String?>(null) }
+    var pendingTaskCategoryId by remember { mutableStateOf<String?>(null) }
+    var pendingTaskEventId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(phonePushTarget, currentUser.email, currentUser.workspaceId) {
         val target = phonePushTarget ?: return@LaunchedEffect
         if (target.recipientEmail.equals(currentUser.email, true) && target.workspaceId == currentUser.workspaceId) {
@@ -151,6 +155,10 @@ fun MainLayout(
                 activeTab = ScreenTab.TASKS
                 pendingTaskDeepLinkId = target.referenceId
                 pendingTaskAutoOpenSorun = target.kind == "task_blocked"
+                pendingTaskAutoOpenMessages = target.kind == "task_message"
+                pendingTaskProjectId = target.projectId
+                pendingTaskCategoryId = target.categoryId
+                pendingTaskEventId = target.eventId
             } else if (target.category == "leave" && currentUser.role != "boss") activeTab = ScreenTab.LEAVES
             else showNotifications = true
             onPhonePushHandled()
@@ -598,6 +606,10 @@ fun MainLayout(
                                         refreshKey = refreshTrigger,
                                         targetTaskId = pendingTaskDeepLinkId,
                                         targetTaskAutoOpenSorun = pendingTaskAutoOpenSorun,
+                                        targetTaskAutoOpenMessages = pendingTaskAutoOpenMessages,
+                                        targetTaskProjectId = pendingTaskProjectId,
+                                        targetTaskCategoryId = pendingTaskCategoryId,
+                                        targetTaskEventId = pendingTaskEventId,
                                         onTargetTaskConsumed = { pendingTaskDeepLinkId = null },
                                         workspaceTasks = tasks
                                     )
@@ -660,6 +672,10 @@ fun MainLayout(
                         if (n.category == "task") {
                             pendingTaskDeepLinkId = n.leaveId
                             pendingTaskAutoOpenSorun = n.kind == "task_blocked"
+                            pendingTaskAutoOpenMessages = n.kind == "task_message"
+                            pendingTaskProjectId = null
+                            pendingTaskCategoryId = null
+                            pendingTaskEventId = n.id
                         }
                     }
                     onReadNotifications(setOf(n.id))

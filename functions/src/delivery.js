@@ -7,6 +7,12 @@ const hash = value => createHash("sha256").update(value).digest("hex");
 const invalidTokenCodes = new Set(["messaging/registration-token-not-registered", "messaging/invalid-registration-token"]);
 
 async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
+  if (!plans.length) return;
+  const workspace = event.workspaceName ? null : await db.doc(`Santiyeler/${event.siteId}`).get();
+  const project = !event.projectName && event.projectId ? await db.doc(`Santiyeler/${event.siteId}/GorevKategorileri/${event.projectId}`).get() : null;
+  const displayName = (value, fallback) => typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim().slice(0, 160) : fallback;
+  const workspaceName = displayName(event.workspaceName || workspace?.data()?.name, event.siteId);
+  const projectName = displayName(event.projectName || project?.data()?.name, event.projectId || "");
   for (const plan of plans) {
     for (const recipient of plan.recipients) {
       const profile = await db.doc(`Kullanicilar/${recipient}`).get();
@@ -20,7 +26,7 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
           recipient, plan: { ...plan, recipients: [recipient] },
           event: { id: event.id, siteId: event.siteId, projectId: event.projectId || "", categoryId: event.categoryId || "",
             sourcePath: event.sourcePath || "", sourceStatus: event.sourceStatus || "", decisionAt: String(event.decisionAt || 0),
-            occurredAt: event.occurredAt || Date.now() },
+            occurredAt: event.occurredAt || Date.now(), workspaceName, projectName },
           expireAt: Timestamp.fromMillis(Date.now() + 86400_000)
         });
       });
@@ -50,7 +56,8 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
             data: { schema: "1", eventId, recipientEmail: recipient, workspaceId: event.siteId,
               category: plan.kind.startsWith("leave_") ? "leave" : "task", kind: plan.kind,
               referenceId: String(plan.referenceId || ""), projectId: event.projectId || "", categoryId: event.categoryId || "",
-              title: plan.title, body: plan.body, urgent: String(plan.urgent), sentAt: String(event.occurredAt || Date.now()) },
+              title: plan.title, body: plan.body, urgent: String(plan.urgent), sentAt: String(event.occurredAt || Date.now()),
+              workspaceName, projectName, taskTitle: plan.taskTitle || "" },
             android: { priority: "high", ttl: 24 * 60 * 60 * 1000, restrictedPackageName: "com.astrag.mobile.web" }
           });
           await log.set({ state: "sent", sentAt: FieldValue.serverTimestamp(), leaseUntil: FieldValue.delete() }, { merge: true });

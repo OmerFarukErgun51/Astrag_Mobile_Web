@@ -97,6 +97,19 @@ fun App() {
     var pushSessionBound by remember { mutableStateOf(false) }
     val phonePushRoute by com.astrag.mobile.web.domain.PhoneNotificationRouter.route.collectAsState()
     var pendingPhonePush by remember { mutableStateOf<com.astrag.mobile.web.domain.PhoneNotificationRoute?>(null) }
+    // A verified notification tap can restore the still-authenticated account
+    // after a cold start, before switching workspace and opening its destination.
+    LaunchedEffect(phonePushRoute?.eventId) {
+        val target = phonePushRoute ?: return@LaunchedEffect
+        if (currentUser == null) {
+            usersRepo.getUser(target.recipientEmail) { account, error ->
+                if (error == null && account != null && account.isActive && account.role in setOf("boss", "manager", "engineer", "hr", "foreman") &&
+                    currentUser == null && com.astrag.mobile.web.domain.PhoneNotificationRouter.route.value?.eventId == target.eventId) {
+                    currentUser = account
+                }
+            }
+        }
+    }
     LaunchedEffect(currentUser?.email, currentUser?.role, currentUser?.isActive) {
         val account = currentUser
         if (account != null && account.isActive && account.role in setOf("boss", "manager", "engineer", "hr", "foreman")) {

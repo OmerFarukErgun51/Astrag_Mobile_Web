@@ -21,6 +21,7 @@ import com.astrag.mobile.web.MainActivity
 import com.astrag.mobile.web.R
 import com.astrag.mobile.web.data.PushDeviceManager
 import com.astrag.mobile.web.domain.phoneNotificationTarget
+import com.astrag.mobile.web.domain.phoneNotificationText
 import com.google.firebase.auth.FirebaseAuth
 
 object AstragNotificationHelper {
@@ -66,28 +67,21 @@ object AstragNotificationHelper {
             val channel = if (kind in setOf("task_urgent", "task_blocked") || data["urgent"] == "true") URGENT_CHANNEL
                 else if (kind.startsWith("leave_")) LEAVE_CHANNEL else TASK_CHANNEL
             val occurredAt = data["sentAt"]?.toLongOrNull()?.takeIf { it > 0L } ?: System.currentTimeMillis()
-            val label = when (kind) {
-                "task_message" -> "Görev mesajı"
-                "task_blocked" -> "Görevde sorun"
-                "task_urgent" -> "Acil görev"
-                "task_completed" -> "Görev tamamlandı"
-                "task_resolved" -> "Sorun çözüldü"
-                else -> if (kind.startsWith("leave_")) "İzin bildirimi" else "Görev bildirimi"
-            }
             val emphasisColor = when (kind) {
                 "task_blocked", "task_urgent" -> Color.rgb(183, 28, 28)
                 "task_resolved", "task_completed" -> Color.rgb(27, 94, 32)
                 else -> null
             }
-            val title = emphasizedText(data["title"] ?: "AstraG", emphasisColor)
-            val body = emphasizedText(data["body"] ?: "Yeni bir güncelleme var.", emphasisColor)
+            val content = phoneNotificationText(data)
+            val title = emphasizedText(content.title, emphasisColor)
+            val body = emphasizedText(content.body, emphasisColor)
             val builder = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_astrag)
                 .setColor(Color.rgb(255, 27, 2))
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setSubText(label).setWhen(occurredAt).setShowWhen(true)
+                .setWhen(occurredAt).setShowWhen(true)
                 .setAutoCancel(true).setOnlyAlertOnce(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setCategory(when (kind) {

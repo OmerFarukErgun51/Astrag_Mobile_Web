@@ -14,8 +14,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
 import com.astrag.mobile.web.notifications.AstragNotificationHelper
 import com.astrag.mobile.web.data.PushDeviceManager
-import com.astrag.mobile.web.domain.PhoneNotificationRoute
 import com.astrag.mobile.web.domain.PhoneNotificationRouter
+import com.astrag.mobile.web.domain.phoneNotificationTarget
+import com.google.firebase.auth.FirebaseAuth
 
 class MainActivity : ComponentActivity() {
 
@@ -51,13 +52,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handlePushIntent(intent: Intent?) {
         if (intent?.getBooleanExtra("astragPush", false) != true) return
-        val recipient = intent.getStringExtra("recipientEmail").orEmpty()
-        if (recipient.isBlank() || recipient != PushDeviceManager.activeEmail(this)) return
-        PhoneNotificationRouter.open(PhoneNotificationRoute(
-            intent.getStringExtra("eventId").orEmpty(), recipient,
-            intent.getStringExtra("workspaceId").orEmpty(), intent.getStringExtra("category").orEmpty(),
-            intent.getStringExtra("kind").orEmpty(), intent.getStringExtra("referenceId").orEmpty()
-        ))
+        val data = listOf("schema", "eventId", "recipientEmail", "workspaceId", "category", "kind", "referenceId", "projectId", "categoryId")
+            .associateWith { intent.getStringExtra(it).orEmpty() }
+        val target = phoneNotificationTarget(data, PushDeviceManager.activeEmail(this), FirebaseAuth.getInstance().currentUser?.email) ?: return
+        PhoneNotificationRouter.open(target)
         intent.removeExtra("astragPush")
     }
 
