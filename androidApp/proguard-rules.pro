@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Çökme raporlarında satır numaraları okunabilsin.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

@@ -43,7 +43,9 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Yayın paketi küçültülür ve kod karıştırılır (APK boyutu düşer, kod kolay okunmaz).
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
