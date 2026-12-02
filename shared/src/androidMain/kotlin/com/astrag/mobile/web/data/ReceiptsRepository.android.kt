@@ -129,6 +129,75 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
         val receiptErrorsMap = androidx.compose.runtime.mutableStateMapOf<String, String>()
         var pendingListener: ListenerRegistration? = null
 
+        // Fişi kendi ay/kategori konumuna yazar, ödenmemişse bekleyen fiş aynasını günceller ve
+        // fotoğraf yükleme işini kuyruğa alır. onWritten: sunucu yazımı kabul edince null, aksi halde hata.
+        fun persistReceipt(workspaceId: String, workspaceName: String, receipt: Receipt, onWritten: (Exception?) -> Unit) {
+            val monthFolder = receiptMonthFolder(receipt.date)
+            val isLocal = receipt.photoPath.isNotBlank() &&
+                    !receipt.photoPath.startsWith("http://") &&
+                    !receipt.photoPath.startsWith("https://")
+
+            val createdAtVal = if (receipt.createdAt == 0L) System.currentTimeMillis() else receipt.createdAt
+            val data = hashMapOf(
+                "id" to receipt.id,
+                "category" to receipt.category,
+                "date" to receipt.date,
+                "amount" to receipt.amount,
+                "uploadedBy" to receipt.uploadedBy,
+                "uploaderEmail" to receipt.uploaderEmail,
+                "uploaderRole" to receipt.uploaderRole,
+                "employeeId" to receipt.employeeId,
+                "employeeName" to receipt.employeeName,
+                "vendor" to receipt.vendor,
+                "photoPath" to receipt.photoPath,
+                "paid" to receipt.paid,
+                "createdAt" to createdAtVal
+            )
+
+            val docRef = receiptDoc(db, workspaceId, receipt.category, monthFolder, receipt.id)
+            docRef.set(data)
+                .addOnSuccessListener {
+                    receiptErrorsMap.remove(receipt.id)
+                    syncPendingReceiptMirror(db, workspaceId, receipt, createdAtVal)
+                    onWritten(null)
+                }
+                .addOnFailureListener { e ->
+                    receiptErrorsMap[receipt.id] = e.message ?: "Kaydedilemedi"
+                    onWritten(e)
+                }
+
+            if (receipt.photoPath.isNotBlank()) {
+                val workManager = WorkManager.getInstance(context)
+                val syncData = workDataOf(
+                    "id" to receipt.id,
+                    "workspaceId" to workspaceId,
+                    "workspaceName" to workspaceName,
+                    "category" to receipt.category,
+                    "date" to receipt.date,
+                    "photoPath" to receipt.photoPath
+                )
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+
+                val workRequest = OneTimeWorkRequestBuilder<ReceiptSyncWorker>()
+                    .setInputData(syncData)
+                    .setConstraints(constraints)
+                    .setBackoffCriteria(
+                        androidx.work.BackoffPolicy.EXPONENTIAL,
+                        10,
+                        TimeUnit.SECONDS
+                    )
+                    .build()
+
+                workManager.enqueueUniqueWork(
+                    "sync_${receipt.id}",
+                    ExistingWorkPolicy.REPLACE,
+                    workRequest
+                )
+            }
+        }
+
         ReceiptsRepository(
             getNextReceiptId = { workspaceId, onResult ->
                 val counterRef = db.collection(SANTIYELER).document(workspaceId)
@@ -148,65 +217,22 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 }
             },
             saveReceipt = { workspaceId, workspaceName, receipt, onDone ->
-                val monthFolder = receiptMonthFolder(receipt.date)
-                val isLocal = receipt.photoPath.isNotBlank() &&
-                        !receipt.photoPath.startsWith("http://") &&
-                        !receipt.photoPath.startsWith("https://")
-
-                val createdAtVal = if (receipt.createdAt == 0L) System.currentTimeMillis() else receipt.createdAt
-                val data = hashMapOf(
-                    "id" to receipt.id,
-                    "category" to receipt.category,
-                    "date" to receipt.date,
-                    "amount" to receipt.amount,
-                    "uploadedBy" to receipt.uploadedBy,
-                    "uploaderEmail" to receipt.uploaderEmail,
-                    "uploaderRole" to receipt.uploaderRole,
-                    "employeeId" to receipt.employeeId,
-                    "employeeName" to receipt.employeeName,
-                    "vendor" to receipt.vendor,
-                    "photoPath" to receipt.photoPath,
-                    "paid" to receipt.paid,
-                    "createdAt" to createdAtVal
-                )
-
-                val docRef = receiptDoc(db, workspaceId, receipt.category, monthFolder, receipt.id)
-                docRef.set(data)
-                    .addOnSuccessListener { receiptErrorsMap.remove(receipt.id); syncPendingReceiptMirror(db, workspaceId, receipt, createdAtVal) }
-                    .addOnFailureListener { e -> receiptErrorsMap[receipt.id] = e.message ?: "Kaydedilemedi" }
-
-                // Arayüze anında yanıt vermek için onDone callback'ini hemen tetikliyoruz (offline-safe)
+                persistReceipt(workspaceId, workspaceName, receipt) { }
+                // Arayüze anında yanıt (çevrimdışı-dostu); yazım hatası receiptErrors'a düşer.
                 onDone(true, null)
-
-                if (receipt.photoPath.isNotBlank()) {
-                    val workManager = WorkManager.getInstance(context)
-                    val syncData = workDataOf(
-                        "id" to receipt.id,
-                        "workspaceId" to workspaceId,
-                        "workspaceName" to workspaceName,
-                        "category" to receipt.category,
-                        "date" to receipt.date,
-                        "photoPath" to receipt.photoPath
-                    )
-                    val constraints = Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-
-                    val workRequest = OneTimeWorkRequestBuilder<ReceiptSyncWorker>()
-                        .setInputData(syncData)
-                        .setConstraints(constraints)
-                        .setBackoffCriteria(
-                            androidx.work.BackoffPolicy.EXPONENTIAL,
-                            10,
-                            TimeUnit.SECONDS
-                        )
-                        .build()
-
-                    workManager.enqueueUniqueWork(
-                        "sync_${receipt.id}",
-                        ExistingWorkPolicy.REPLACE,
-                        workRequest
-                    )
+            },
+            moveReceipt = { workspaceId, workspaceName, original, updated, onDone ->
+                val oldRef = receiptDoc(db, workspaceId, original.category, receiptMonthFolder(original.date), original.id)
+                persistReceipt(workspaceId, workspaceName, updated) { error ->
+                    if (error != null) {
+                        onDone(false, error.message)
+                        return@persistReceipt
+                    }
+                    // Bekleyen fiş aynası kimliğe bağlı ve az önce yeni konuma göre yazıldı:
+                    // burada yalnız eski fiş belgesi silinir (deleteReceipt aynayı da silerdi).
+                    oldRef.delete()
+                        .addOnSuccessListener { onDone(true, null) }
+                        .addOnFailureListener { e -> onDone(false, "Fiş yeni yerine kaydedildi ama eski kaydı silinemedi: ${e.message}") }
                 }
             },
             observeReceiptsForMonth = { workspaceId, monthFolder, onReceipts ->

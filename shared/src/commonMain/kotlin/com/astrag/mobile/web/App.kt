@@ -1048,12 +1048,15 @@ fun App() {
                             if (newFolder != selReceiptMonthFolder) {
                                 receipts = receipts.filterNot { it.id == u.id }
                             }
-                            // Eski konumun silinmesi (deleteReceipt) o kaydın "onay bekleyen" aynasını da
-                            // siler — saveReceipt'in AYNI aynayı yeni duruma göre yeniden yazması bununla
-                            // yarışırsa (sırasız tamamlanırsa) ayna boşta kalabilir. Bu yüzden silme işlemi
-                            // TAMAMLANMADAN saveReceipt tetiklenmez.
-                            receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", original.id, original.category, oldFolder ?: "", false) { _, _ ->
-                                receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { _, _ -> }
+                            // Önce yeni konuma yazılır, sunucu kabul edince eski kayıt silinir:
+                            // hata durumunda fiş kaybolmaz, eski yerinde kalır.
+                            receiptsRepo.moveReceipt(
+                                currentUser?.workspaceId ?: "",
+                                currentWorkspace?.name ?: currentUser?.workspaceId ?: "",
+                                original,
+                                u
+                            ) { ok, err ->
+                                if (!ok) recordError = err ?: "Fiş taşınamadı."
                             }
                         } else {
                             receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { _, _ -> }
