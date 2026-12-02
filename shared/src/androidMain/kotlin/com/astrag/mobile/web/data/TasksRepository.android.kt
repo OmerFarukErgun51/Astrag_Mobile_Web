@@ -314,6 +314,7 @@ actual fun rememberTasksRepository(): TasksRepository {
             observeAllTasks = { workspaceId, onUpdate ->
                 AllTasksHub.observe(db, workspaceId, onUpdate)
             },
+            stopObservingAllTasks = { AllTasksHub.stop() },
 
             // ── Görev kaydet (Duruma göre Aktif veya Tamamlanan koleksiyonuna yazar) ──
             saveTask = { workspaceId, projectId, categoryId, task, onDone ->
@@ -748,6 +749,14 @@ private object AllTasksHub {
     private var stop: (() -> Unit)? = null
     private var callback: (List<Task>) -> Unit = {}
     private var last: List<Task>? = null
+
+    fun stop() {
+        stop?.invoke()
+        stop = null
+        workspaceId = null
+        last = null
+        callback = {}
+    }
 
     fun observe(db: FirebaseFirestore, wsId: String, onUpdate: (List<Task>) -> Unit) {
         callback = onUpdate

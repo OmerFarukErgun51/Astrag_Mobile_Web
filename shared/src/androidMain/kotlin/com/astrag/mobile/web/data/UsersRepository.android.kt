@@ -129,6 +129,7 @@ actual fun rememberUsersRepository(): UsersRepository {
     val db = remember { FirebaseFirestore.getInstance() }
 
     return remember {
+        val slots = ListenerSlots()
         UsersRepository(
             saveUser = { user, onDone ->
                 // Kayıt her zaman GLOBAL /Kullanıcılar altına yazılır (şantiye kopyası katılınca oluşur).
@@ -140,16 +141,16 @@ actual fun rememberUsersRepository(): UsersRepository {
             },
             observeUsers = { workspaceId, onUsers ->
                 // Aktif şantiyenin üyeleri: /Şantiyeler/{workspaceId}/Kullanıcılar
-                db.collection(SANTIYELER).document(workspaceId).collection(KULLANICILAR)
+                slots.put("users", db.collection(SANTIYELER).document(workspaceId).collection(KULLANICILAR)
                     .addSnapshotListener { snapshot, error ->
                         if (error != null || snapshot == null) {
                             return@addSnapshotListener
                         }
                         onUsers(snapshot.documents.mapNotNull { docToUser(it) })
-                    }
+                    })
             },
             observeGlobalUsers = { onUsers ->
-                db.collection(KULLANICILAR).addSnapshotListener { snapshot, error ->
+                slots.put("globalUsers", db.collection(KULLANICILAR).addSnapshotListener { snapshot, error ->
                     // Geçici hata/null'da listeyi SİLME: son bilinen durumu koru.
                     if (error != null || snapshot == null) {
                         return@addSnapshotListener
@@ -177,7 +178,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                         } else null
                     }
                     onUsers(list)
-                }
+                })
             },
             setStatus = { email, status, onDone ->
                 db.collection(KULLANICILAR).document(email.lowercase())
@@ -542,7 +543,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                  .addOnFailureListener { e -> onDone(false, e.message) }
             },
             observeAuditLog = { limit, onEntries ->
-                db.collection(ADMIN_AUDIT_LOG)
+                slots.put("auditLog", db.collection(ADMIN_AUDIT_LOG)
                     .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
                     .limit(limit.toLong())
                     .addSnapshotListener { snapshot, error ->
@@ -558,17 +559,17 @@ actual fun rememberUsersRepository(): UsersRepository {
                                 timestampMillis = doc.getTimestamp("timestamp")?.toDate()?.time ?: 0L
                             )
                         })
-                    }
+                    })
             },
             observeMaintenanceMode = { onUpdate ->
-                db.collection("SistemAyarlari").document("bakimModu")
+                slots.put("maintenance", db.collection("SistemAyarlari").document("bakimModu")
                     .addSnapshotListener { snap, _ ->
                         val active = snap?.getBoolean("aktif") ?: false
                         val message = snap?.getString("mesaj") ?: ""
                         val primary = snap?.getString("primaryAdminEmail") ?: "omer.f.ergun51@gmail.com"
                         val bitisZamani = snap?.getLong("bitisZamani") ?: 0L
                         onUpdate(active, message, primary, bitisZamani)
-                    }
+                    })
             },
             setMaintenanceMode = { aktif, mesaj, bitisZamani, adminEmail, onDone ->
                 val data = hashMapOf(
@@ -597,7 +598,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                     .addOnFailureListener { err -> onDone(false, err.message) }
             },
             observeAnnouncements = { onUpdate ->
-                db.collection("SistemDuyurulari")
+                slots.put("announcements", db.collection("SistemDuyurulari")
                     .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
                     .addSnapshotListener { snapshot, error ->
                         if (error != null || snapshot == null) return@addSnapshotListener
@@ -610,7 +611,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                                 timestamp = doc.getLong("timestamp") ?: 0L
                             )
                         })
-                    }
+                    })
             },
             sendAnnouncement = { title, message, adminEmail, onDone ->
                 val docRef = db.collection("SistemDuyurulari").document()

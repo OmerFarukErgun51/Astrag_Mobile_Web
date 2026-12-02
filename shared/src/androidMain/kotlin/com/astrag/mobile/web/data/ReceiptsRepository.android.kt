@@ -352,6 +352,10 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     activeRegs.add(reg)
                 }
             },
+            stopObservingPendingReceipts = {
+                pendingListener?.remove()
+                pendingListener = null
+            },
             observePendingReceipts = { workspaceId, onReceipts ->
                 pendingListener?.remove()
                 pendingListener = observeWorkerRecords(db, db.collection(SANTIYELER).document(workspaceId).collection(BEKLEYEN_FISLER), workspaceId, "uploaderEmail") { documents, err ->

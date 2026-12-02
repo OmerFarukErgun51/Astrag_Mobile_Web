@@ -44,6 +44,7 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
     val db = remember { FirebaseFirestore.getInstance() }
 
     return remember(db) {
+        val slots = ListenerSlots()
         WorkspaceRepository(
             createWorkspace = { name, creatorEmail, onDone ->
                 // Doküman kimliği = şantiyenin adı (ilk oluşturmada sabitlenir, sonradan değişmez).
@@ -118,12 +119,12 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     }
             },
             observeWorkspaces = { onUpdate ->
-                db.collection(WORKSPACES)
+                slots.put("workspaces", db.collection(WORKSPACES)
                     .addSnapshotListener { snapshot, error ->
                         if (error != null || snapshot == null) return@addSnapshotListener
                         val list = snapshot.documents.mapNotNull { docToWorkspace(it) }
                         onUpdate(list)
-                    }
+                    })
             },
             deleteWorkspace = { id, name, onDone ->
                 // Sıra: önce Firestore alt verisi (bir adım başarısız olursa DURULUR ve şantiye

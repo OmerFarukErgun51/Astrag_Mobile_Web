@@ -29,6 +29,7 @@ actual fun rememberActivityRepository(): ActivityRepository {
     val db = remember { FirebaseFirestore.getInstance() }
 
     return remember {
+        val slots = ListenerSlots()
         ActivityRepository(
             logActivity = { workspaceId, event, onDone ->
                 val data = hashMapOf(
@@ -46,13 +47,14 @@ actual fun rememberActivityRepository(): ActivityRepository {
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
+            stopObservingActivity = { slots.stop("activity") },
             observeActivity = { workspaceId, onEvents ->
-                db.collection(SANTIYELER).document(workspaceId).collection(CANLI_AKIS)
+                slots.put("activity", db.collection(SANTIYELER).document(workspaceId).collection(CANLI_AKIS)
                     .addSnapshotListener { snap, err ->
                         // Geçici hata/null'da mevcut durumu koru (boş liste yayma).
                         if (err != null || snap == null) return@addSnapshotListener
                         onEvents(snap.documents.mapNotNull { docToEvent(it) })
-                    }
+                    })
             },
             purgeOldEvents = { workspaceId, todayKey ->
                 // Gün bitince: bugüne ait OLMAYAN, HEDEFSİZ (genel akış) olayları sil. Hedefli

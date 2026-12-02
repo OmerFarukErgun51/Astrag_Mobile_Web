@@ -11,7 +11,9 @@ class LeavesRepository(
     // getNextReceiptId ile aynı desen — nextLeaveId(existing) istemcide yüklü listeye bakarak
     // "en büyük + 1" hesaplıyordu; farklı şantiyeler/cihazlar aynı "sıradaki" numarayı bulup
     // ÇAKIŞABİLİYORDU, çünkü observeLeaves tek bir şantiyeyle sınırlı).
-    val getNextLeaveId: (workspaceId: String, onResult: (String) -> Unit) -> Unit
+    val getNextLeaveId: (workspaceId: String, onResult: (String) -> Unit) -> Unit,
+    // Şantiye bırakılınca / oturum kapanınca izin dinleyicisini durdurur.
+    val stopObservingLeaves: () -> Unit = {}
 )
 
 @Composable

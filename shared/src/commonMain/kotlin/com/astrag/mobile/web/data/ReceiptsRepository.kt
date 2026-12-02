@@ -51,7 +51,9 @@ class ReceiptsRepository(
             if (!ok) onDone(false, err)
             else deleteReceipt(workspaceId, original.id, original.category, receiptMonthFolderOf(original.date), false, onDone)
         }
-    }
+    },
+    // Şantiye bırakılınca / oturum kapanınca bekleyen fiş dinleyicisini durdurur.
+    val stopObservingPendingReceipts: () -> Unit = {}
 )
 
 private fun receiptMonthFolderOf(date: String): String =

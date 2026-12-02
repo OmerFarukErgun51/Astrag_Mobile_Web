@@ -62,6 +62,10 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
+            stopObservingLeaves = {
+                activeListener?.remove()
+                activeListener = null
+            },
             observeLeaves = { workspaceId, onLeaves ->
                 activeListener?.remove()
                 activeListener = observeWorkerRecords(db, db.collection(SANTIYELER).document(workspaceId).collection(IZINLER), workspaceId, "workerEmail") { documents, error ->

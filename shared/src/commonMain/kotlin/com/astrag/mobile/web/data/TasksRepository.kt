@@ -142,7 +142,9 @@ class TasksRepository(
         onDone: (Boolean, String?) -> Unit
     ) -> Unit = { workspaceId, projectId, categoryId, _, updated, onDone ->
         saveTask(workspaceId, projectId, categoryId, updated, onDone)
-    }
+    },
+    // Şantiye bırakılınca / oturum kapanınca tüm-görevler dinleyicisini durdurur.
+    val stopObservingAllTasks: () -> Unit = {}
 )
 
 @Composable

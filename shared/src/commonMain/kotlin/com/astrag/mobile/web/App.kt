@@ -311,6 +311,12 @@ fun App() {
                 currentWorkspace = ws
             }
         } else {
+            // Şantiye bırakıldı / onay kalktı / oturum kapandı: eski şantiyenin dinleyicileri
+            // DURDURULUR (eskiden açık kalıp boşaltılan listeleri yeniden dolduruyordu).
+            leavesRepo.stopObservingLeaves()
+            activityRepo.stopObservingActivity()
+            tasksRepo.stopObservingAllTasks()
+            receiptsRepo.stopObservingPendingReceipts()
             currentWorkspace = null
             leaveRequests = emptyList()
             activityEventsRaw = emptyList()
