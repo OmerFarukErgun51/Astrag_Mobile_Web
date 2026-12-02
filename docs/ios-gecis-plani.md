@@ -96,6 +96,7 @@ Ortak koda taşırken (ya da Swift'i düzeltirken) bunların her biri aynen koru
 **Kullanıcı ve oturum** (`UsersRepository.android.kt`, `App.kt`)
 - **Onay şantiyesi:** Onay, açıkça verilen şantiyeye yazılır (`approveUserInWorkspace`). Genel `status` alanı yalnız hedef kişinin aktif şantiyesiyse değişir. Kişi kartındaki bekleme durumu `isPendingInWorkspace` ile hesaplanır (ortak kodda).
 - **Çıkış sırası:** Önce telefon bildirim kaydı silinir (`releasePushDevice`, oturum gerektirir), bitince Firebase oturumu kapanır (`signOutFromFirebase`). iOS kancası hazır: `IosAuthRegistry.signOut` ve `currentEmail` (`FirebaseRepositories.swift`).
+- **Hesap değiştirme sunucuda yapılır:** Yeni Google girişinden ÖNCE açık oturumun ID token'ı alınır (`prepareAccountSwitch`; iOS kancası `IosAuthRegistry.prepareSwitch`, `Auth.auth().currentUser?.getIDTokenForcingRefresh(true)` ile doldurulmalı), girişten sonra `migrateAccount` callable fonksiyonu (`europe-west1`) `{ oldIdToken }` ile çağrılır. İstemci artık `Kullanicilar` belgelerini kendisi taşımaz.
 - **Bildirimden geri yükleme:** Bildirime dokununca oturum, yalnız Firebase'de aynı hesap açıksa geri yüklenir (`signedInAuthEmail`).
 - **Sahte tarih yok:** Eksik onay veya kayıt tarihi buluta uydurulup yazılmaz. Eski izinlerde eksik `createdAt` yalnız ekranda, başlangıç tarihinden türetilir.
 

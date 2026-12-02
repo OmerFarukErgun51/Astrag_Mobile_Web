@@ -1,5 +1,7 @@
 package com.astrag.mobile.web.data
 
+import com.astrag.mobile.web.presentation.auth.AccountSwitchSession
+import com.google.firebase.functions.FirebaseFunctions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.astrag.mobile.web.domain.model.User
@@ -224,58 +226,21 @@ actual fun rememberUsersRepository(): UsersRepository {
                     .addOnSuccessListener { doc -> onResult(docToUser(doc), null) }
                     .addOnFailureListener { e -> onResult(null, e.message ?: "read_failed") }
             },
-            migrateUser = { oldEmail, newUser, onDone ->
-                val oldId = oldEmail.lowercase()
-                val newId = newUser.email.lowercase()
-                // Eski kaydı oku (kayıt tarihini korumak için), sonra yeni dokümanı yaz.
-                db.collection(KULLANICILAR).document(oldId).get()
-                    .addOnSuccessListener { oldDoc ->
-                        val createdAt: Any = oldDoc.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()
-                        val data = userToData(newUser, createdAt)
-                        db.collection(KULLANICILAR).document(newId)
-                            .set(data)
-                            .addOnSuccessListener {
-                                // Üye olduğu HER şantiyenin Kullanıcılar alt-koleksiyon kopyasını da
-                                // yeni e-postaya taşı — aksi halde yeni hesap o şantiyelerde hiç
-                                // görünmez, eski hesabın kopyası da yetim kalırdı.
-                                val workspaceIds = newUser.workspaceIds.split(",").filter { it.isNotBlank() }
-
-                                fun finishDeleteOld() {
-                                    db.collection(KULLANICILAR).document(oldId)
-                                        .delete()
-                                        .addOnSuccessListener { onDone(true, null) }
-                                        .addOnFailureListener { e -> onDone(false, e.message) }
-                                }
-
-                                if (workspaceIds.isEmpty()) {
-                                    finishDeleteOld()
-                                    return@addOnSuccessListener
-                                }
-
-                                val remaining = AtomicInteger(workspaceIds.size)
-                                fun wsDone() { if (remaining.decrementAndGet() <= 0) finishDeleteOld() }
-
-                                workspaceIds.forEach { wsId ->
-                                    val oldProfileRef = db.collection(SANTIYELER).document(wsId)
-                                        .collection(KULLANICILAR).document(oldId)
-                                    val newProfileRef = db.collection(SANTIYELER).document(wsId)
-                                        .collection(KULLANICILAR).document(newId)
-                                    oldProfileRef.get().addOnSuccessListener { oldProfile ->
-                                        // Eski kopya varsa onu taşı; yoksa (hiç oluşmamışsa) güncel
-                                        // veriden sıfırdan oluştur — alt-koleksiyon her zaman dolu kalsın.
-                                        val profile = if (oldProfile.exists()) HashMap(oldProfile.data ?: hashMapOf()) else HashMap(data)
-                                        profile["email"] = newUser.email
-                                        newProfileRef.set(profile)
-                                            .addOnCompleteListener {
-                                                if (oldProfile.exists()) oldProfileRef.delete().addOnCompleteListener { wsDone() }
-                                                else wsDone()
-                                            }
-                                    }.addOnFailureListener { wsDone() }
-                                }
-                            }
-                            .addOnFailureListener { e -> onDone(false, e.message) }
-                    }
-                    .addOnFailureListener { e -> onDone(false, e.message) }
+            migrateUser = { _, _, onDone ->
+                // Taşıma sunucuda yapılır (functions/src/migrate.js): yeni hesap bu oturumla, eski
+                // hesap değiştirmeden önce saklanan token'la doğrulanır; profil, şantiye üye kopyaları
+                // ve eski cihaz kayıtları tek işlemde taşınır. İstemci kurallar gereği rolü/onayları
+                // yeni belgeye yazamıyor, eski belgeyi de silemiyordu.
+                val oldIdToken = AccountSwitchSession.take()
+                if (oldIdToken == null) {
+                    onDone(false, "Eski hesabın oturumu doğrulanamadı. Tekrar deneyin.")
+                } else {
+                    FirebaseFunctions.getInstance("europe-west1")
+                        .getHttpsCallable("migrateAccount")
+                        .call(mapOf("oldIdToken" to oldIdToken))
+                        .addOnSuccessListener { onDone(true, null) }
+                        .addOnFailureListener { e -> onDone(false, e.message ?: "Hesap taşınamadı.") }
+                }
             },
             updateUserWorkspace = { email, workspaceId, status, onDone ->
                 val userRef = db.collection(KULLANICILAR).document(email.lowercase())

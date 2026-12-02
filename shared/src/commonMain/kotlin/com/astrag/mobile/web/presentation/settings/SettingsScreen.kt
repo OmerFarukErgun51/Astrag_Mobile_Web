@@ -1,5 +1,6 @@
 package com.astrag.mobile.web.presentation.settings
 
+import com.astrag.mobile.web.presentation.auth.prepareAccountSwitch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -295,7 +296,7 @@ fun SettingsScreen(
                         onClick = {
                             viewModel.setStatus(null)
                             viewModel.setSwitching(true)
-                            googleAuth.signIn()
+                            prepareAccountSwitch { googleAuth.signIn() }
                         },
                         enabled = !state.switching && !state.deleting,
                         modifier = Modifier.weight(1f),

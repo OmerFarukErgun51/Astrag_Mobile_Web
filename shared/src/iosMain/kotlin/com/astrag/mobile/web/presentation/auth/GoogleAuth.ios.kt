@@ -7,6 +7,8 @@ object IosAuthRegistry {
     var signIn: ((onResult: (AuthUser?, String?) -> Unit) -> Unit)? = null
     var signOut: (() -> Unit)? = null
     var currentEmail: (() -> String?)? = null
+    // Hesap değiştirmeden önce açık oturumun ID token'ını saklar (sunucu taşıması için), sonra devam eder.
+    var prepareSwitch: ((onReady: () -> Unit) -> Unit)? = null
 }
 
 @Composable

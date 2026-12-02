@@ -8,3 +8,8 @@ actual fun signOutFromFirebase() {
 
 actual fun signedInAuthEmail(): String? =
     IosAuthRegistry.currentEmail?.invoke()?.lowercase()?.ifBlank { null }
+
+actual fun prepareAccountSwitch(onReady: () -> Unit) {
+    val hook = IosAuthRegistry.prepareSwitch
+    if (hook == null) onReady() else hook(onReady)
+}

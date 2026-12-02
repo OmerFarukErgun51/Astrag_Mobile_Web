@@ -4,6 +4,9 @@ const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 const { onDocumentWritten, onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { getAuth } = require("firebase-admin/auth");
+const { migrateAccount, MigrationError } = require("./migrate");
 const { handleEvent } = require("./events");
 const { replayDevice } = require("./replay");
 const logger = require("firebase-functions/logger");
@@ -25,4 +28,14 @@ exports.pushDeviceReady = onDocumentWritten(options("PushCihazlari/{deviceId}"),
   const before = event.data.before.exists ? event.data.before.data() : null;
   if (!after.enabled || (before?.enabled && before.email === after.email && before.token === after.token)) return;
   await replayDevice({ db, messaging: getMessaging(), deviceId: event.params.deviceId, registration: after, notifySender });
+});
+
+exports.migrateAccount = onCall({ region: "europe-west1", maxInstances: 3, memory: "256MiB" }, async request => {
+  try {
+    return await migrateAccount({ db, auth: getAuth(), caller: request.auth, oldIdToken: request.data?.oldIdToken });
+  } catch (e) {
+    if (e instanceof MigrationError) throw new HttpsError(e.code, e.message);
+    logger.error("migrateAccount failed", e);
+    throw new HttpsError("internal", "Hesap taşınamadı.");
+  }
 });
