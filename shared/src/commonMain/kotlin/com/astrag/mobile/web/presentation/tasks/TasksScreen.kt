@@ -982,7 +982,10 @@ fun TasksScreen(
                                 canAssign   = canAssign,
                                 workspaceUsers = workspaceUsers,
                                 onDelete    = { t ->
-                                    repo.deleteTask(workspaceId, t.projectId, t.categoryId, t.id) { _, _ -> }
+                                    repo.deleteTask(workspaceId, t.projectId, t.categoryId, t.id) { ok, err ->
+                                        snackMessage = if (ok) Localization.t("Görev silindi.", lang)
+                                        else "${Localization.t("Görev silinemedi:", lang)} $err"
+                                    }
                                 },
                                 onSnack     = { snackMessage = it },
                                 onLogActivity = onLogActivity,

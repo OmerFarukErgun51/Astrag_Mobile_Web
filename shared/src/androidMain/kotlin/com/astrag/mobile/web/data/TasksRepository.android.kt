@@ -23,6 +23,9 @@ import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 // Firestore koleksiyon sabitleri — gerçek iç içe klasör yapısı:
 //   /Şantiyeler/{workspaceId}/GörevKategorileri/{projectId}                                   ← PROJE belgesi
@@ -200,7 +203,14 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── Proje sil (altındaki TÜM kategorileri ve görevlerini cascade siler) ──
             deleteProject = { workspaceId, projectId, onDone ->
-                deleteProjectAndAll(db, workspaceId, projectId, onDone)
+                deletionScope.launch {
+                    try {
+                        deleteProjectTree(db, workspaceId, projectId)
+                        onDone(true, null)
+                    } catch (e: Exception) {
+                        onDone(false, e.message)
+                    }
+                }
             },
 
             // ── Proje yeniden adlandır (ID SABİT kalır — yalnız name alanı güncellenir;
@@ -250,7 +260,14 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── Kategori VE tüm görevlerini sil ─────────────────────────────
             deleteCategory = { workspaceId, projectId, categoryId, onDone ->
-                deleteCategoryAndAllTasks(db, workspaceId, projectId, categoryId, onDone)
+                deletionScope.launch {
+                    try {
+                        deleteCategoryTree(db, workspaceId, projectId, categoryId)
+                        onDone(true, null)
+                    } catch (e: Exception) {
+                        onDone(false, e.message)
+                    }
+                }
             },
 
             // ── Kategori yeniden adlandır (ID SABİT kalır — aynı gerekçe: altındaki
@@ -335,49 +352,18 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── Görev sil (Hem Aktif hem Tamamlanan koleksiyonundan siler) ────────
             deleteTask = { workspaceId, projectId, categoryId, taskId, onDone ->
-                val refCat = categoryRef(db, workspaceId, projectId, categoryId)
-                val storage = FirebaseStorage.getInstance()
-
-                // Kayıtlı bir download-URL'sini Storage'dan sil — geçersiz/zaten silinmiş bir
-                // URL, görev silme işlemini ASLA engellemesin (best-effort, sessizce yutulur).
-                fun deleteStorageUrl(url: String) {
-                    if (url.isBlank()) return
+                deletionScope.launch {
                     try {
-                        storage.getReferenceFromUrl(url).delete()
-                    } catch (e: Exception) {
-                        // Görmezden gel — url biçimi bozuksa bile silme akışı devam etsin
-                    }
-                }
-
-                // Storage'daki kanıt fotoğrafını ve sohbetteki tüm fotoğrafları topla ve sil.
-                // Firestore silme işlemini BEKLETMEZ — paralel, en-iyi-çaba (best-effort) temizlik.
-                listOf(AKTIF_GOVERLER, TAMAMLANAN_GOVERLER).forEach { coll ->
-                    val taskDocRefLocal = refCat.collection(coll).document(taskId)
-                    taskDocRefLocal.get().addOnSuccessListener { doc ->
-                        if (doc.exists()) {
-                            deleteStorageUrl(doc.getString("evidencePhotoUrl") ?: "")
+                        val refCat = categoryRef(db, workspaceId, projectId, categoryId)
+                        listOf(AKTIF_GOVERLER, TAMAMLANAN_GOVERLER).forEach { coll ->
+                            val doc = refCat.collection(coll).document(taskId).get().await()
+                            if (doc.exists()) deleteTaskTree(db, workspaceId, projectId, categoryId, doc)
                         }
-                    }
-                    taskDocRefLocal.collection(MESAJLAR).get().addOnSuccessListener { snap ->
-                        snap.documents.forEach { msgDoc ->
-                            deleteStorageUrl(msgDoc.getString("photoUrl") ?: "")
-                        }
-                    }
-                }
-
-                val batch = db.batch()
-                batch.delete(refCat.collection(AKTIF_GOVERLER).document(taskId))
-                batch.delete(refCat.collection(TAMAMLANAN_GOVERLER).document(taskId))
-                batch.commit()
-                    .addOnSuccessListener {
-                        // Görev silinince altındaki Mesajlar alt-koleksiyonu otomatik silinmez
-                        // (Firestore üst dokümanı silmek alt-koleksiyonu silmez) — her iki olası
-                        // konumdan (Aktif ve Tamamlanan) elle temizlenir.
-                        deleteTaskMessages(db, refCat, AKTIF_GOVERLER, taskId)
-                        deleteTaskMessages(db, refCat, TAMAMLANAN_GOVERLER, taskId)
                         onDone(true, null)
+                    } catch (e: Exception) {
+                        onDone(false, e.message)
                     }
-                    .addOnFailureListener { e -> onDone(false, e.message) }
+                }
             },
 
             // ── Kanıt fotoğrafı yükle (offline-güvenli kuyruk) ─────────────────
@@ -502,17 +488,16 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── İlerleme Günlüğü: tüm konuşmayı sil (yalnız yetkili — UI kontrol eder) ──
             clearTaskConversation = { workspaceId, projectId, categoryId, taskId, taskStatus, onDone ->
-                val msgsRef = taskMessagesRef(db, workspaceId, projectId, categoryId, taskId, taskStatus)
-                msgsRef.get()
-                    .addOnSuccessListener { snap ->
-                        if (snap.isEmpty) { onDone(true, null); return@addOnSuccessListener }
-                        val batch = db.batch()
-                        snap.documents.forEach { batch.delete(it.reference) }
-                        batch.commit()
-                            .addOnSuccessListener { onDone(true, null) }
-                            .addOnFailureListener { e -> onDone(false, e.message) }
+                deletionScope.launch {
+                    try {
+                        val msgs = taskMessagesRef(db, workspaceId, projectId, categoryId, taskId, taskStatus).get().await()
+                        msgs.documents.forEach { deleteStorageUrl(it.getString("photoUrl").orEmpty()) }
+                        deleteInChunks(db, msgs.documents.map { it.reference })
+                        onDone(true, null)
+                    } catch (e: Exception) {
+                        onDone(false, e.message)
                     }
-                    .addOnFailureListener { e -> onDone(false, e.message) }
+                }
             },
 
             // ── İlerleme fotoğrafı yükle (offline-güvenli kuyruk) ────────────────
@@ -688,102 +673,70 @@ private fun migrateTaskMessages(
     }
 }
 
-// ── Yardımcı: Bir kategoriyi VE altındaki (Aktif+Tamamlanan) tüm görevlerini, kanıt/sohbet
-// fotoğrafları dahil kalıcı olarak siler. Storage temizliği best-effort'tur (Firestore silme
-// işlemini bekletmez) — deleteTask'taki aynı desen, tek görev yerine kategorinin TÜM görevleri için. ──
-private fun deleteCategoryAndAllTasks(
+// ── Yardımcı: silme ───────────────────────────────────────────────────────────
+// Sıra her zaman ALTTAN ÜSTE: önce mesajlar, sonra görev, sonra kategori, en son proje. Bir adım
+// başarısız olursa üst kayıt silinmez; kullanıcı ekranda hâlâ görür ve yeniden deneyebilir
+// (eskiden üst kayıt yine silindiği için altındakiler hiçbir ekranda görünmeyen sahipsiz kayıt
+// olarak kalıyordu). Firestore bir batch'te en fazla 500 işlem kabul eder; parçalara bölünür.
+private val deletionScope = MainScope()
+
+private suspend fun deleteInChunks(db: FirebaseFirestore, refs: List<DocumentReference>) {
+    refs.chunked(450).forEach { chunk ->
+        val batch = db.batch()
+        chunk.forEach { batch.delete(it) }
+        batch.commit().await()
+    }
+}
+
+/** Storage'daki bir dosyayı en-iyi-çaba siler; yerel yol veya bozuk adres silmeyi engellemez. */
+private fun deleteStorageUrl(url: String) {
+    if (!url.startsWith("http") && !url.startsWith("gs://")) return
+    try {
+        FirebaseStorage.getInstance().getReferenceFromUrl(url).delete()
+    } catch (e: Exception) {
+        // Görmezden gel — silme akışı devam etsin
+    }
+}
+
+private suspend fun deleteTaskTree(
     db: FirebaseFirestore,
     workspaceId: String,
     projectId: String,
     categoryId: String,
-    onDone: (Boolean, String?) -> Unit
+    taskDoc: DocumentSnapshot
 ) {
-    val refCat = categoryRef(db, workspaceId, projectId, categoryId)
-    val storage = FirebaseStorage.getInstance()
-
-    fun deleteStorageUrl(url: String) {
-        if (url.isBlank()) return
+    val taskId = taskDoc.id
+    deleteStorageUrl(taskDoc.getString("evidencePhotoUrl").orEmpty())
+    // Kanıt fotoğrafları sabit yollarda: alan boşalmış olsa da dosya kalmasın.
+    listOf("sorunlar", "tamamlanan_görevler").forEach { sub ->
         try {
-            storage.getReferenceFromUrl(url).delete()
-        } catch (e: Exception) {
-            // Görmezden gel — url biçimi bozuksa bile silme akışı devam etsin
+            FirebaseStorage.getInstance().reference
+                .child("$SANTIYELER/$workspaceId/$GOREV_KANITI/$sub/$projectId/$categoryId/$taskId.jpg")
+                .delete()
+        } catch (e: Exception) { }
+    }
+    val msgs = taskDoc.reference.collection(MESAJLAR).get().await()
+    msgs.documents.forEach { deleteStorageUrl(it.getString("photoUrl").orEmpty()) }
+    deleteInChunks(db, msgs.documents.map { it.reference })
+    taskDoc.reference.delete().await()
+}
+
+private suspend fun deleteCategoryTree(db: FirebaseFirestore, workspaceId: String, projectId: String, categoryId: String) {
+    val refCat = categoryRef(db, workspaceId, projectId, categoryId)
+    listOf(AKTIF_GOVERLER, TAMAMLANAN_GOVERLER).forEach { coll ->
+        refCat.collection(coll).get().await().documents.forEach { doc ->
+            deleteTaskTree(db, workspaceId, projectId, categoryId, doc)
         }
     }
-
-    refCat.collection(AKTIF_GOVERLER).get().addOnSuccessListener { activeSnap ->
-        refCat.collection(TAMAMLANAN_GOVERLER).get().addOnSuccessListener { completedSnap ->
-            val allTaskDocs = activeSnap.documents + completedSnap.documents
-
-            // Storage'daki kanıt fotoğrafları ve sohbet mesajlarındaki fotoğraflar — best-effort.
-            allTaskDocs.forEach { doc ->
-                deleteStorageUrl(doc.getString("evidencePhotoUrl") ?: "")
-                doc.reference.collection(MESAJLAR).get().addOnSuccessListener { msgsSnap ->
-                    if (msgsSnap.isEmpty) return@addOnSuccessListener
-                    msgsSnap.documents.forEach { msgDoc -> deleteStorageUrl(msgDoc.getString("photoUrl") ?: "") }
-                    val msgBatch = db.batch()
-                    msgsSnap.documents.forEach { msgBatch.delete(it.reference) }
-                    msgBatch.commit()
-                }
-            }
-
-            val batch = db.batch()
-            allTaskDocs.forEach { batch.delete(it.reference) }
-            batch.delete(refCat)
-            batch.commit()
-                .addOnSuccessListener { onDone(true, null) }
-                .addOnFailureListener { e -> onDone(false, e.message) }
-        }.addOnFailureListener { e -> onDone(false, e.message) }
-    }.addOnFailureListener { e -> onDone(false, e.message) }
+    refCat.delete().await()
 }
 
-// ── Yardımcı: Bir projeyi VE altındaki TÜM kategorileri/görevlerini kalıcı olarak siler. ──
-private fun deleteProjectAndAll(
-    db: FirebaseFirestore,
-    workspaceId: String,
-    projectId: String,
-    onDone: (Boolean, String?) -> Unit
-) {
+private suspend fun deleteProjectTree(db: FirebaseFirestore, workspaceId: String, projectId: String) {
     val projRef = projectRef(db, workspaceId, projectId)
-    projRef.collection(KATEGORILER).get().addOnSuccessListener { catsSnap ->
-        val catIds = catsSnap.documents.mapNotNull { it.getString("id") ?: it.id.ifBlank { null } }
-        if (catIds.isEmpty()) {
-            projRef.delete()
-                .addOnSuccessListener { onDone(true, null) }
-                .addOnFailureListener { e -> onDone(false, e.message) }
-            return@addOnSuccessListener
-        }
-
-        var remaining = catIds.size
-        var anyFailed = false
-        catIds.forEach { catId ->
-            deleteCategoryAndAllTasks(db, workspaceId, projectId, catId) { ok, _ ->
-                if (!ok) anyFailed = true
-                remaining--
-                if (remaining <= 0) {
-                    projRef.delete()
-                        .addOnSuccessListener { onDone(!anyFailed, if (anyFailed) "Bazı kategoriler silinemedi" else null) }
-                        .addOnFailureListener { e -> onDone(false, e.message) }
-                }
-            }
-        }
-    }.addOnFailureListener { e -> onDone(false, e.message) }
-}
-
-// ── Yardımcı: Bir görevin belirli koleksiyondaki (Aktif/Tamamlanan) Mesajlar'ını sil ──
-private fun deleteTaskMessages(
-    db: FirebaseFirestore,
-    catRef: DocumentReference,
-    coll: String,
-    taskId: String
-) {
-    val msgsRef = catRef.collection(coll).document(taskId).collection(MESAJLAR)
-    msgsRef.get()
-        .addOnSuccessListener { snap ->
-            if (snap.isEmpty) return@addOnSuccessListener
-            val batch = db.batch()
-            snap.documents.forEach { batch.delete(it.reference) }
-            batch.commit()
-        }
+    projRef.collection(KATEGORILER).get().await().documents.forEach { cat ->
+        deleteCategoryTree(db, workspaceId, projectId, cat.getString("id") ?: cat.id)
+    }
+    projRef.delete().await()
 }
 
 // ── Yardımcı: TÜM proje/kategorilerdeki görevleri birleşik dinler ────────────
