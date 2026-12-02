@@ -124,6 +124,23 @@ service cloud.firestore {
       let sites = identitySites(data);
       return sites.size() > 0 && ids(get(userDoc(myEmail())).data, 'approvedWorkspaceIds').hasAll(sites);
     }
+    function revokingManagedSite(before, after, caller) {
+      let removed = ids(before, 'approvedWorkspaceIds').removeAll(ids(after, 'approvedWorkspaceIds'));
+      let ws = removed.size() == 1 ? removed[0] : '';
+      return ws != '' && ws in ids(caller, 'approvedWorkspaceIds')
+        && after.diff(before).affectedKeys().hasOnly(['workspaceId', 'workspaceIds', 'approvedWorkspaceIds', 'status',
+          'bannedWorkspaces', 'workspaceJoinedAt', 'approvedByEmail', 'pendingSinceMillis'])
+        && ids(after, 'approvedWorkspaceIds').toSet() == ids(before, 'approvedWorkspaceIds').toSet().difference([ws].toSet())
+        && ids(after, 'workspaceIds').toSet() == ids(before, 'workspaceIds').toSet().difference([ws].toSet())
+        && after.get('bannedWorkspaces', {}).diff(before.get('bannedWorkspaces', {})).affectedKeys().hasOnly([ws])
+        && after.get('workspaceJoinedAt', {}).diff(before.get('workspaceJoinedAt', {})).affectedKeys().hasOnly([ws])
+        && after.get('approvedByEmail', {}).diff(before.get('approvedByEmail', {})).affectedKeys().hasOnly([ws])
+        && after.get('pendingSinceMillis', {}).diff(before.get('pendingSinceMillis', {})).affectedKeys().hasOnly([ws])
+        && (before.get('workspaceId', '') == ws
+          ? ((after.get('workspaceId', '') == '' && after.get('status', '') == '')
+            || (after.get('workspaceId', '') in ids(after, 'approvedWorkspaceIds') && after.get('status', '') == 'approved'))
+          : (after.get('workspaceId', '') == before.get('workspaceId', '') && after.get('status', '') == before.get('status', '')));
+    }
     function managedIdentityUpdate(before, after) {
       let caller = get(userDoc(myEmail())).data;
       let role = caller.get('role', '');
@@ -131,9 +148,9 @@ service cloud.firestore {
       let outside = sites.removeAll(ids(caller, 'approvedWorkspaceIds'));
       return canManageWorkersRole(role) && rank(role) > rank(before.get('role', ''))
         && rank(after.get('role', '')) < rank(role)
-        && (role == 'boss' || (sites.size() > 0 && (outside.size() == 0
-          || (outside.toSet().size() == 1 && amWorkspaceCreator(outside[0])))))
-        && authorizedMembershipChange(before, after)
+        && (((role == 'boss' || (sites.size() > 0 && (outside.size() == 0
+          || (outside.toSet().size() == 1 && amWorkspaceCreator(outside[0]))))) && authorizedMembershipChange(before, after))
+          || revokingManagedSite(before, after, caller))
         && after.get('isAdmin', false) == before.get('isAdmin', false);
     }
 

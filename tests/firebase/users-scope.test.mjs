@@ -49,6 +49,21 @@ test('sharing just one site does not grant authority over a multi-site global id
   await assertFails(updateDoc(user(db, 'shared@test.com'), { role: 'engineer' }));
   await assertFails(deleteDoc(user(db, 'shared@test.com')));
 });
+
+test('site managers can revoke just their own membership without editing another site', async () => {
+  const db = dbFor('manager@test.com');
+  await assertSucceeds(updateDoc(user(db, 'shared@test.com'), {
+    workspaceIds: 'b', approvedWorkspaceIds: 'b', workspaceId: 'b', status: 'approved', 'bannedWorkspaces.a': 'Removed'
+  }));
+});
+
+test('a site revocation cannot change another site ban, role or unrelated profile fields', async () => {
+  const db = dbFor('manager@test.com');
+  const revoke = { workspaceIds: 'b', approvedWorkspaceIds: 'b', workspaceId: 'b', status: 'approved' };
+  for (const extra of [{ 'bannedWorkspaces.b': 'Forged' }, { role: '' }, { name: 'Forged' }]) {
+    await assertFails(updateDoc(user(db, 'shared@test.com'), { ...revoke, ...extra }));
+  }
+});
 test('a manager authorized in every target site can manage shared identities', async () => {
   await env.withSecurityRulesDisabled(ctx => updateDoc(user(ctx.firestore(), 'manager@test.com'), profile('manager', 'a,b')));
   const db = dbFor('manager@test.com');

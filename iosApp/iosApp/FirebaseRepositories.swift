@@ -206,19 +206,27 @@ class FirebaseRepositories {
             removeUserFromWorkspace: { [weak self] email, workspaceId, reason, onDone in
                 guard let self = self else { return }
                 let ref = self.db.collection(self.KULLANICILAR).document(email.lowercased())
-                var updates: [String: Any] = [
-                    "workspaceId": "",
-                    "status": ""
-                ]
-                if !reason.isEmpty {
-                    updates["bannedWorkspaces.\(workspaceId)"] = reason
-                }
-                ref.updateData(updates) { err in
-                    if let err = err {
-                        onDone(KotlinBoolean(value: false), err.localizedDescription)
-                    } else {
-                        onDone(KotlinBoolean(value: true), nil)
+                self.db.runTransaction({ transaction, errorPointer in
+                    do {
+                        guard let user = self.docToUser(doc: try transaction.getDocument(ref)) else {
+                            throw self.taskMoveError("Kullanıcı bulunamadı.")
+                        }
+                        let cleared = Shared.WorkspaceMembershipKt.removeWorkspaceReference(user: user, workspaceId: workspaceId)
+                        let status = user.workspaceId == workspaceId
+                            ? (cleared.workspaceId.isEmpty ? "" : "approved") : user.workspaceStatus
+                        var updates: [AnyHashable: Any] = ["workspaceId": cleared.workspaceId, "workspaceIds": cleared.workspaceIds,
+                                                          "approvedWorkspaceIds": cleared.approvedWorkspaceIds, "status": status]
+                        if !reason.isEmpty { updates[FieldPath(["bannedWorkspaces", workspaceId])] = reason }
+                        transaction.updateData(updates, forDocument: ref)
+                        transaction.deleteDocument(self.db.collection(self.SANTIYELER).document(workspaceId)
+                            .collection(self.KULLANICILAR).document(email.lowercased()))
+                        return nil
+                    } catch {
+                        errorPointer?.pointee = error as NSError
+                        return nil
                     }
+                }) { _, error in
+                    onDone(KotlinBoolean(value: error == nil), error?.localizedDescription)
                 }
             },
             removeUserFromAllWorkspaces: { [weak self] email, reason, onDone in
