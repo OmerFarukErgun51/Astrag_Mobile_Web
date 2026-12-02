@@ -3,6 +3,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
+import { clearStorage } from './helpers.mjs';
 
 setLogLevel('silent');
 const projectId = 'demo-astrag-security';
@@ -30,7 +31,7 @@ const pdfRecord = (patch = {}) => ({ employeeId: 'employeeA', groupId: 'pdfA', p
   storagePath: 'Personeller/employeeA/Belgeler/pdfA.pdf', fileName: 'certificate.pdf', sizeBytes: 16, uploadedBy: 'hr@test.com', createdAt: baseDate, status: 'ready', archived: false, ...patch });
 const contextFor = email => env.authenticatedContext(`uid-${email}`, { email, email_verified: true });
 const dbFor = email => contextFor(email).firestore();
-const storageFor = email => contextFor(email).storage(`gs://${projectId}.appspot.com`);
+const storageFor = email => contextFor(email).storage();
 const sitesFor = data => data?.workspaceIds ?? (data?.workspaceId ? [data.workspaceId] : []);
 const eventData = (email, before, after) => ({ actorEmail: email, action: before ? 'updated' : 'created', createdAt: serverTimestamp(),
   workspaceId: after.workspaceId, foremanEmail: after.foremanEmail, archived: after.archived,
@@ -63,7 +64,7 @@ before(async () => {
 });
 after(async () => { if (env) await env.cleanup(); });
 beforeEach(async () => {
-  await env.clearStorage();
+  await clearStorage(env);
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
@@ -76,7 +77,7 @@ beforeEach(async () => {
     batch.set(employeeRef(db, 'employeeArchived'), employee({ archived: true }));
     batch.set(documentRef(db), pdfRecord());
     await batch.commit();
-    await uploadBytes(ref(context.storage(`gs://${projectId}.appspot.com`), 'Personeller/employeeA/Belgeler/pdfA.pdf'), new TextEncoder().encode('%PDF-1.4\nfixture'), { contentType: 'application/pdf' });
+    await uploadBytes(ref(context.storage(), 'Personeller/employeeA/Belgeler/pdfA.pdf'), new TextEncoder().encode('%PDF-1.4\nfixture'), { contentType: 'application/pdf' });
   });
 });
 
@@ -302,6 +303,17 @@ const workerLeave = (email, patch = {}) => ({ id: 'crewLeave', employeeId: 'empl
   status: 'approved', rejectionReason: '', decidedBy: 'Test', decidedByEmail: email, decidedByRole: accounts[email].role, decidedAt: 123, createdAt: 123, ...patch });
 const workerReceipt = (email, patch = {}) => ({ id: 'workerReceipt', employeeId: 'employeeA', employeeName: 'Ali Yılmaz', category: 'fuel', date: '26.11.2026',
   amount: 100, vendor: 'İşletme', uploadedBy: 'Test', uploaderEmail: email, uploaderRole: accounts[email].role, photoPath: '', paid: false, createdAt: 123, ...patch });
+
+test('worker receipt and pending mirror can be saved atomically for first upload and edits', async () => {
+  const db = dbFor('foreman@test.com');
+  for (const amount of [100, 120]) {
+    const receipt = workerReceipt('foreman@test.com', { amount });
+    const batch = writeBatch(db);
+    batch.set(crewReceiptRef(db), receipt);
+    batch.set(crewMirrorRef(db), { ...receipt, monthFolder: 'Kasim_2026' });
+    await assertSucceeds(batch.commit());
+  }
+});
 
 for (const email of ['foreman@test.com', 'engineer@test.com', 'hr@test.com']) {
   test(`${email} can grant worker leave and upload an attributed receipt`, async () => {

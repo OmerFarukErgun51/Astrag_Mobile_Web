@@ -80,6 +80,26 @@ test('foreman cannot approve a task it created and works on', async () => {
   await assertFails(completeBatch(dbFor('foreman@test.com'), task()));
 });
 
+test('foreman cannot remove itself and then approve its own task', async () => {
+  await seed(task());
+  await assertFails(updateDoc(taskRef(dbFor('foreman@test.com'), 'Aktif'), {
+    activeAssigneeEmails: [], assigneeEmail: '', assignees: []
+  }));
+  await assertFails(completeBatch(dbFor('foreman@test.com'), task({ activeAssigneeEmails: [] })));
+});
+
+test('engineer can remove an assigned foreman', async () => {
+  await seed(task());
+  await assertSucceeds(updateDoc(taskRef(dbFor('engineer@test.com'), 'Aktif'), { activeAssigneeEmails: [] }));
+});
+
+test('foreman can remove another assignee while keeping itself assigned', async () => {
+  await seed(task({ activeAssigneeEmails: ['foreman@test.com', 'foreman2@test.com'] }));
+  await assertSucceeds(updateDoc(taskRef(dbFor('foreman@test.com'), 'Aktif'), {
+    activeAssigneeEmails: ['foreman@test.com']
+  }));
+});
+
 test('engineer can approve a task under review', async () => {
   await seed(task());
   await assertSucceeds(completeBatch(dbFor('engineer@test.com'), task()));

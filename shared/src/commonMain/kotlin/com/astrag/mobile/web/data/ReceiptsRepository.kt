@@ -36,28 +36,9 @@ class ReceiptsRepository(
     // Kayıt anında bir yazma BAŞARISIZ olursa buraya (fiş id -> hata mesajı) yazılır; başarılı
     // bir sonraki yazımda temizlenir. Firestore'a YAZILMAZ (ADIM 29).
     val receiptErrors: Map<String, String>,
-    // Kategori veya tarih (ay klasörü) değişen fişi yeni yerine taşır: ÖNCE yeni konuma yazılır,
-    // sunucu kabul edince eski kayıt silinir. Yazma başarısız olursa eski kayıt yerinde kalır
-    // (eskiden önce silinip sonra yazıldığı için hata durumunda fiş kayboluyordu). Varsayılan
-    // (taşıma desteği henüz olmayan platformlar) aynı güvenli sırayı saveReceipt/deleteReceipt ile kurar.
-    val moveReceipt: (
-        workspaceId: String,
-        workspaceName: String,
-        original: Receipt,
-        updated: Receipt,
-        onDone: (Boolean, String?) -> Unit
-    ) -> Unit = { workspaceId, workspaceName, original, updated, onDone ->
-        saveReceipt(workspaceId, workspaceName, updated) { ok, err ->
-            if (!ok) onDone(false, err)
-            else deleteReceipt(workspaceId, original.id, original.category, receiptMonthFolderOf(original.date), false, onDone)
-        }
-    },
     // Şantiye bırakılınca / oturum kapanınca bekleyen fiş dinleyicisini durdurur.
     val stopObservingPendingReceipts: () -> Unit = {}
 )
-
-private fun receiptMonthFolderOf(date: String): String =
-    com.astrag.mobile.web.presentation.receipts.receiptMonthFolder(date)
 
 @Composable
 expect fun rememberReceiptsRepository(): ReceiptsRepository

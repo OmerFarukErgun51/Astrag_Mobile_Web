@@ -10,6 +10,9 @@ import androidx.work.WorkerParameters
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
+import com.google.firebase.storage.StorageException
+import com.google.firebase.storage.StorageReference
+import com.google.firebase.auth.FirebaseAuth
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.tasks.await
@@ -18,8 +21,20 @@ import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
 // Fiş/görev fotoğrafları JPEG olarak sıkıştırılıp yüklenir. Storage kuralı contentType'ın resim
 // olmasını şart koştuğundan (image/ ön eki) yüklemede bu metadata verilmeli; aksi halde Firebase
 // application/octet-stream atar ve yükleme reddedilir.
-internal fun jpegMetadata(): StorageMetadata =
-    StorageMetadata.Builder().setContentType("image/jpeg").build()
+// Preserve object ownership on retries and replacements by an authorized manager.
+internal suspend fun StorageReference.uploadOwnedJpeg(bytes: ByteArray) {
+    val caller = FirebaseAuth.getInstance().currentUser?.email?.lowercase()
+        ?: error("Fotoğraf yüklemek için oturum açın.")
+    val owner = try {
+        metadata.await().getCustomMetadata("uploadedBy") ?: caller
+    } catch (error: StorageException) {
+        if (error.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw error
+        caller
+    }
+    val uploadMetadata = StorageMetadata.Builder().setContentType("image/jpeg")
+        .setCustomMetadata("uploadedBy", owner).build()
+    putBytes(bytes, uploadMetadata).await()
+}
 
 class ReceiptSyncWorker(
     appContext: Context,
@@ -63,7 +78,7 @@ class ReceiptSyncWorker(
                 val storageRef = FirebaseStorage.getInstance().reference.child(expectedStoragePath)
                 // Storage kuralları contentType'ın image/* olmasını şart koşar; metadata verilmezse
                 // Firebase varsayılan olarak application/octet-stream atar ve yükleme reddedilir.
-                storageRef.putBytes(imageBytes, jpegMetadata()).await()
+                storageRef.uploadOwnedJpeg(imageBytes)
                 val downloadUrl = storageRef.downloadUrl.await().toString()
                 
                 // 3. Firestore'daki yeni dokümanın photoPath alanını yeni URL ile güncelle
@@ -82,6 +97,13 @@ class ReceiptSyncWorker(
                 val oldPathEncoded = photoPath.substringAfter("/o/").substringBefore("?")
                 val oldPath = android.net.Uri.decode(oldPathEncoded)
                 FirebaseStorage.getInstance().reference.child(oldPath).delete().await()
+                // Keep the old receipt until Storage has checked its uploader and payment state.
+                val oldParts = oldPath.split('/')
+                if (oldParts.size == 6 && oldParts[0] == "Santiyeler" && oldParts[1] == workspaceId
+                    && oldParts[2] == "Fisler" && oldParts[5] == "$id.jpg") {
+                    db.collection("Santiyeler").document(workspaceId).collection("Fisler")
+                        .document(oldParts[3]).collection(oldParts[4]).document(id).delete().await()
+                }
                 
                 return Result.success()
             } catch (e: Exception) {
@@ -101,7 +123,7 @@ class ReceiptSyncWorker(
             
             // 2. Firebase Storage'a yükle
             val storageRef = FirebaseStorage.getInstance().reference.child(expectedStoragePath)
-            storageRef.putBytes(compressedBytes, jpegMetadata()).await()
+            storageRef.uploadOwnedJpeg(compressedBytes)
             
             // 3. İndirme URL'sini al
             val downloadUrl = storageRef.downloadUrl.await().toString()

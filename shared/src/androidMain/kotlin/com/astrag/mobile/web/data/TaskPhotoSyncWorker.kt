@@ -95,7 +95,7 @@ class TaskPhotoSyncWorker(
             val storageRef = FirebaseStorage.getInstance().reference.child(storagePath)
             // Storage kuralı contentType image/* şart koşar (bkz. jpegMetadata) — metadata'sız
             // putBytes application/octet-stream olarak yüklenir ve reddedilir.
-            storageRef.putBytes(compressedBytes, jpegMetadata()).await()
+            storageRef.uploadOwnedJpeg(compressedBytes)
             val downloadUrl = storageRef.downloadUrl.await().toString()
 
             targetDoc.set(mapOf(targetField to downloadUrl), SetOptions.merge())

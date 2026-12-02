@@ -69,14 +69,60 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
-    match /Santiyeler/{workspaceId}/{allPaths=**} {
-      allow read: if isBoss() || isApprovedMember(workspaceId);
-      // Yükleme (create) ve güncelleme: Maksimum 10MB boyut sınırı ve yalnız resim/PDF türleri
-      allow create, update: if (isBoss() || isApprovedMember(workspaceId))
-        && request.resource.size < 10 * 1024 * 1024
+    function siteMember(wsId) {
+      let user = myUserDoc();
+      return signedIn() && user.get('isActive', true) == true
+        && (user.get('role', '') == 'boss' || (user.get('role', '') != 'worker'
+          && wsId in user.get('approvedWorkspaceIds', '').split(',')));
+    }
+    function financeRole() { return myUserDoc().get('role', '') in ['boss', 'manager']; }
+    function taskManager() { return myUserDoc().get('role', '') in ['boss', 'manager', 'engineer', 'foreman']; }
+    function validSiteFile() {
+      return request.resource.size > 0 && request.resource.size < 10 * 1024 * 1024
         && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf');
-      // Silme: Onaylı şantiye üyesi veya Müdür
-      allow delete: if isBoss() || isApprovedMember(workspaceId);
+    }
+    function ownUpload() { return request.resource.metadata.get('uploadedBy', '') == myEmail(); }
+    function sameUploadOwner() {
+      return request.resource.metadata.get('uploadedBy', '') == resource.metadata.get('uploadedBy', myEmail());
+    }
+    // Only two distinct Firestore reads: caller and the receipt whose path is in the object key.
+    function unpaidReceiptOwner(wsId, category, month, fileName) {
+      let receiptId = fileName.split('[.]')[0];
+      let receipt = firestore.get(/databases/(default)/documents/Santiyeler/$(wsId)/Fisler/$(category)/$(month)/$(receiptId)).data;
+      return fileName == receiptId + '.jpg' && receipt.get('paid', false) == false
+        && receipt.get('uploaderEmail', '').lower() == myEmail();
+    }
+    match /Santiyeler/{workspaceId}/Fisler/{category}/{month}/{fileName} {
+      allow create, update: if siteMember(workspaceId) && validSiteFile()
+        && (resource == null ? ownUpload() : sameUploadOwner())
+        && (financeRole() || unpaidReceiptOwner(workspaceId, category, month, fileName));
+      allow delete: if siteMember(workspaceId)
+        && (financeRole() || unpaidReceiptOwner(workspaceId, category, month, fileName));
+    }
+    // A wildcard is necessary because the actual legacy Android folder name contains Turkish characters.
+    match /Santiyeler/{workspaceId}/{media}/{folder}/{project}/{category}/{fileName} {
+      allow create, update: if media == 'GörevKanıtı' && folder in ['sorunlar', 'tamamlanan_görevler']
+        && siteMember(workspaceId) && validSiteFile()
+        && (resource == null ? ownUpload() : (sameUploadOwner()
+          && (resource.metadata.get('uploadedBy', '') == myEmail() || taskManager())));
+      allow delete: if media == 'GörevKanıtı' && folder in ['sorunlar', 'tamamlanan_görevler']
+        && siteMember(workspaceId) && taskManager();
+    }
+    match /Santiyeler/{workspaceId}/{media}/ilerlemeler/{project}/{category}/{task}/{fileName} {
+      allow create, update: if media == 'GörevKanıtı' && siteMember(workspaceId) && validSiteFile()
+        && (resource == null ? ownUpload() : (sameUploadOwner()
+          && (resource.metadata.get('uploadedBy', '') == myEmail() || taskManager())));
+      allow delete: if media == 'GörevKanıtı' && siteMember(workspaceId) && taskManager();
+    }
+    // Older evidence objects can still be cleaned up by task managers; new uploads use project paths.
+    match /Santiyeler/{workspaceId}/{media}/{category}/{fileName} {
+      allow create, update: if media == 'GörevKanıtı' && resource != null && siteMember(workspaceId) && taskManager()
+        && validSiteFile() && sameUploadOwner();
+      allow delete: if media == 'GörevKanıtı' && siteMember(workspaceId) && taskManager();
+    }
+    match /Santiyeler/{workspaceId}/{allPaths=**} {
+      allow read: if siteMember(workspaceId);
+      // No broad write grant: overlapping matches must not bypass object-specific ownership.
     }
   }
 }

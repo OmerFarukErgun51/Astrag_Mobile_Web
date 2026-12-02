@@ -1066,15 +1066,13 @@ fun App() {
                             if (newFolder != selReceiptMonthFolder) {
                                 receipts = receipts.filterNot { it.id == u.id }
                             }
-                            // Önce yeni konuma yazılır, sunucu kabul edince eski kayıt silinir:
-                            // hata durumunda fiş kaybolmaz, eski yerinde kalır.
-                            receiptsRepo.moveReceipt(
-                                currentUser?.workspaceId ?: "",
-                                currentWorkspace?.name ?: currentUser?.workspaceId ?: "",
-                                original,
-                                u
-                            ) { ok, err ->
-                                if (!ok) recordError = err ?: "Fiş taşınamadı."
+                            val workspaceId = currentUser?.workspaceId ?: ""
+                            // Preserve the source receipt until its photo has been copied and authorized for deletion.
+                            val relocatingPhoto = u.photoPath == original.photoPath && u.photoPath.startsWith("http")
+                            receiptsRepo.saveReceipt(workspaceId, currentWorkspace?.name ?: workspaceId, u) { saved, _ ->
+                                if (saved && !relocatingPhoto) {
+                                    receiptsRepo.deleteReceipt(workspaceId, original.id, original.category, oldFolder ?: "", true) { _, _ -> }
+                                }
                             }
                         } else {
                             receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { _, _ -> }
