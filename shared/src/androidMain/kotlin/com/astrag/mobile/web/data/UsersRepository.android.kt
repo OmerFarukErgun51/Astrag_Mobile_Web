@@ -186,65 +186,7 @@ actual fun rememberUsersRepository(): UsersRepository {
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
             approveUser = { email, role, approverEmail, onDone ->
-                val docRef = db.collection(KULLANICILAR).document(email.lowercase())
-                docRef.get().addOnSuccessListener { doc ->
-                    if (doc.exists()) {
-                        val activeWorkspaceId = doc.getString("workspaceId") ?: ""
-                        val currentApprovedWorkspaceIds = doc.getString("approvedWorkspaceIds") ?: ""
-                        val isNewJoin = activeWorkspaceId.isNotBlank() &&
-                            !currentApprovedWorkspaceIds.split(",").contains(activeWorkspaceId)
-
-                        val newApprovedWorkspaceIds = currentApprovedWorkspaceIds.split(",").filter { it.isNotBlank() }.toMutableList()
-                        if (isNewJoin) {
-                            newApprovedWorkspaceIds.add(activeWorkspaceId)
-                        }
-
-                        val updates = hashMapOf<String, Any>(
-                            "status" to "approved",
-                            "role" to role,
-                            "approvedAt" to FieldValue.serverTimestamp(),
-                            "approvedWorkspaceIds" to newApprovedWorkspaceIds.distinct().joinToString(",")
-                        )
-                        if (isNewJoin) {
-                            // Bu şantiyeye ONAYLANDIĞI an — Canlı Akış'ta bu andan önceki olayları
-                            // gizlemek için kullanılır (bkz. User.workspaceJoinedAt).
-                            updates["workspaceJoinedAt.$activeWorkspaceId"] = System.currentTimeMillis()
-                        }
-                        if (activeWorkspaceId.isNotBlank() && approverEmail.isNotBlank()) {
-                            updates["approvedByEmail.$activeWorkspaceId"] = approverEmail.lowercase()
-                        }
-                        // KÖK NEDEN (2026-08-11): global doküman güncellemesi ile şantiye alt-koleksiyon
-                        // kopyası ayrı, bağımsız (transaction OLMAYAN) iki yazıydı; alt-koleksiyon yazması
-                        // hiçbir başarı/hata dinleyicisi olmadan "fire and forget" yapılıyordu. Global yazı
-                        // başarılı olup alt-koleksiyon yazması sessizce (ör. kurallar/ağ) başarısız olabiliyor,
-                        // kimse fark etmiyordu — kullanıcı uygulamada/global koleksiyonda doğru görünürken
-                        // şantiyenin Kullanıcılar alt-koleksiyonu hiç oluşmuyordu. Artık TEK bir atomik
-                        // transaction: biri başarısız olursa ikisi de başarısız olur, onDone(false,...) döner.
-                        db.runTransaction { txn ->
-                            txn.update(docRef, updates)
-                            if (activeWorkspaceId.isNotBlank()) {
-                                val profile = HashMap(doc.data ?: hashMapOf())
-                                profile["status"] = "approved"
-                                profile["role"] = role
-                                if (approverEmail.isNotBlank()) {
-                                    @Suppress("UNCHECKED_CAST")
-                                    val existingMap = (profile["approvedByEmail"] as? Map<String, Any>)?.toMutableMap() ?: mutableMapOf()
-                                    existingMap[activeWorkspaceId] = approverEmail.lowercase()
-                                    profile["approvedByEmail"] = existingMap
-                                }
-                                val profileRef = db.collection(SANTIYELER).document(activeWorkspaceId)
-                                    .collection(KULLANICILAR).document(email.lowercase())
-                                txn.set(profileRef, profile)
-                            }
-                            null
-                        }.addOnSuccessListener { onDone(true, null) }
-                         .addOnFailureListener { e -> onDone(false, e.message) }
-                    } else {
-                        onDone(false, "User not found")
-                    }
-                }.addOnFailureListener { e ->
-                    onDone(false, e.message)
-                }
+                approveUserInto(db, email, role, approverEmail, targetWorkspaceId = null, onDone = onDone)
             },
             deleteUser = { email, onDone ->
                 // KÖK NEDEN (kullanıcı bildirimi: "hesabı sildim ama Firestore'da hâlâ duruyor"):
@@ -805,7 +747,74 @@ actual fun rememberUsersRepository(): UsersRepository {
             },
             releasePushDevice = { onDone ->
                 PushDeviceManager.bind(pushContext, "", onDone)
+            },
+            approveUserInWorkspace = { email, role, approverEmail, workspaceId, onDone ->
+                approveUserInto(db, email, role, approverEmail, targetWorkspaceId = workspaceId, onDone = onDone)
             }
         )
     }
+}
+
+/**
+ * Kişiyi bir şantiyede onaylar. [targetWorkspaceId] null ise (eski çağrılar) kişinin aktif
+ * şantiyesi kullanılır. Genel "status" alanı yalnız hedef, kişinin AKTİF şantiyesiyse "approved"
+ * yapılır — başka bir şantiyedeki onay aktif şantiyenin bekleme durumunu bozmasın.
+ * Global belge ve şantiye üye aynası tek transaction'da yazılır.
+ */
+private fun approveUserInto(
+    db: FirebaseFirestore,
+    email: String,
+    role: String,
+    approverEmail: String,
+    targetWorkspaceId: String?,
+    onDone: (Boolean, String?) -> Unit
+) {
+    val docRef = db.collection(KULLANICILAR).document(email.lowercase())
+    docRef.get().addOnSuccessListener { doc ->
+        if (!doc.exists()) { onDone(false, "User not found"); return@addOnSuccessListener }
+        val activeWorkspaceId = doc.getString("workspaceId") ?: ""
+        val target = targetWorkspaceId ?: activeWorkspaceId
+        val requested = (doc.getString("workspaceIds") ?: "").split(",").filter { it.isNotBlank() }
+        if (target.isNotBlank() && target != activeWorkspaceId && target !in requested) {
+            onDone(false, "Bu kişinin bu şantiye için bir başvurusu yok.")
+            return@addOnSuccessListener
+        }
+        val currentApproved = (doc.getString("approvedWorkspaceIds") ?: "").split(",").filter { it.isNotBlank() }
+        val isNewJoin = target.isNotBlank() && target !in currentApproved
+        val newApproved = (currentApproved + listOfNotNull(target.takeIf { isNewJoin })).distinct()
+
+        val updates = hashMapOf<String, Any>(
+            "role" to role,
+            "approvedAt" to FieldValue.serverTimestamp(),
+            "approvedWorkspaceIds" to newApproved.joinToString(",")
+        )
+        if (target == activeWorkspaceId) updates["status"] = "approved"
+        if (isNewJoin) {
+            // Bu şantiyeye ONAYLANDIĞI an — Canlı Akış'ta bu andan önceki olayları gizlemek için.
+            updates["workspaceJoinedAt.$target"] = System.currentTimeMillis()
+        }
+        if (target.isNotBlank() && approverEmail.isNotBlank()) {
+            updates["approvedByEmail.$target"] = approverEmail.lowercase()
+        }
+        db.runTransaction { txn ->
+            txn.update(docRef, updates)
+            if (target.isNotBlank()) {
+                val profile = HashMap(doc.data ?: hashMapOf())
+                profile["status"] = "approved"
+                profile["role"] = role
+                profile["workspaceId"] = target
+                if (approverEmail.isNotBlank()) {
+                    @Suppress("UNCHECKED_CAST")
+                    val existingMap = (profile["approvedByEmail"] as? Map<String, Any>)?.toMutableMap() ?: mutableMapOf()
+                    existingMap[target] = approverEmail.lowercase()
+                    profile["approvedByEmail"] = existingMap
+                }
+                val profileRef = db.collection(SANTIYELER).document(target)
+                    .collection(KULLANICILAR).document(email.lowercase())
+                txn.set(profileRef, profile)
+            }
+            null
+        }.addOnSuccessListener { onDone(true, null) }
+            .addOnFailureListener { e -> onDone(false, e.message) }
+    }.addOnFailureListener { e -> onDone(false, e.message) }
 }

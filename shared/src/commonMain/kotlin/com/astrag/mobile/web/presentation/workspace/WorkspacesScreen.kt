@@ -1,5 +1,6 @@
 package com.astrag.mobile.web.presentation.workspace
 
+import com.astrag.mobile.web.domain.isPendingInWorkspace
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,7 +85,7 @@ fun WorkspacesScreen(
     onAddUserToWorkspace: (User, String, String, String) -> Unit, // (user, workspaceId, role, note)
     onRemoveUserFromWorkspace: (User, String, String) -> Unit, // (user, workspaceId, reason)
     getRemovalReason: (String, (String?) -> Unit) -> Unit = { _, onResult -> onResult(null) },
-    onApproveUser: (User, String) -> Unit, // (user, role)
+    onApproveUser: (User, String, String) -> Unit, // (user, role, workspaceId)
     onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> } // (id, name, inviteCode)
 ) {
     val viewModel = rememberWorkspacesViewModel(user, workspaces)
@@ -426,7 +427,7 @@ private fun WorkspaceDetailCatalog(
     onAddUserToWorkspace: (User, String, String, String) -> Unit,
     onRemoveUserFromWorkspace: (User, String, String) -> Unit,
     getRemovalReason: (String, (String?) -> Unit) -> Unit = { _, onResult -> onResult(null) },
-    onApproveUser: (User, String) -> Unit,
+    onApproveUser: (User, String, String) -> Unit,
     onUpdateWorkspace: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -680,7 +681,7 @@ private fun WorkspaceDetailCatalog(
                         workspaceId = workspace.id,
                         lang = lang,
                         getRemovalReason = getRemovalReason,
-                        onApprove = onApproveUser,
+                        onApprove = { u, r -> onApproveUser(u, r, workspace.id) },
                         onRemove = { u, reason -> onRemoveUserFromWorkspace(u, workspace.id, reason) }
                     )
                 }
@@ -719,7 +720,7 @@ private fun PersonCard(
     onApprove: (User, String) -> Unit,
     onRemove: (User, String) -> Unit
 ) {
-    val isPending = person.workspaceStatus == "pending"
+    val isPending = isPendingInWorkspace(person, workspaceId)
     var showConfirm by remember { mutableStateOf(false) }
     var selectedRole by remember { mutableStateOf<String?>(null) }
     var removeReason by remember { mutableStateOf("") }

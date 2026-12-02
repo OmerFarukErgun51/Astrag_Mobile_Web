@@ -1102,7 +1102,9 @@ fun App() {
                     onAddUserToWorkspace = { person, workspaceId, role, note ->
                         usersRepo.updateUserWorkspace(person.email, workspaceId, "approved") { ok, _ ->
                             if (ok) {
-                                usersRepo.approveUser(person.email, role, currentUser!!.email) { _, _ -> }
+                                usersRepo.approveUserInWorkspace(person.email, role, currentUser!!.email, workspaceId) { ok, err ->
+                                    if (!ok) recordError = err ?: "Onay kaydedilemedi."
+                                }
                                 val noteSuffix = if (note.isNotBlank()) " — Not: $note" else ""
                                 if (role == "manager") {
                                     logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız$noteSuffix", currentUser!!.email, person.email)
@@ -1169,8 +1171,9 @@ fun App() {
                             }
                         }
                     },
-                    onApproveUser = { person, role ->
-                        usersRepo.approveUser(person.email, role, currentUser!!.email) { ok, _ ->
+                    onApproveUser = { person, role, workspaceId ->
+                        usersRepo.approveUserInWorkspace(person.email, role, currentUser!!.email, workspaceId) { ok, err ->
+                            if (!ok) recordError = err ?: "Onay kaydedilemedi."
                             if (ok) {
                                 if (role == "manager") {
                                     logActivity("manager_assigned", "${currentWorkspace?.name ?: "Şantiye"} şantiyesine Yönetici olarak atandınız", currentUser!!.email, person.email)

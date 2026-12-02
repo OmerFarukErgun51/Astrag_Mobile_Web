@@ -12,6 +12,14 @@ data class WorkspaceMembershipUpdate(
 private fun csvList(csv: String): List<String> = csv.split(",").filter { it.isNotBlank() }
 
 /**
+ * Kişi [workspaceId] şantiyesinde onay bekliyor mu? Genel workspaceStatus alanı yalnız kişinin
+ * AKTİF şantiyesini anlatır; başka bir şantiyenin detayında o alana bakmak yanlış sonuç verir
+ * (ör. A'da onaylı kişi B'de bekliyorken onay düğmesi hiç görünmüyordu).
+ */
+fun isPendingInWorkspace(user: User, workspaceId: String): Boolean =
+    workspaceId in csvList(user.workspaceIds) && workspaceId !in csvList(user.approvedWorkspaceIds)
+
+/**
  * Kullanıcı bir şantiyeye katılım isteği gönderdiğinde ya da bir yetkili onu onayladığında
  * workspaceId/workspaceIds/approvedWorkspaceIds alanlarının alacağı yeni değerleri hesaplar.
  * status == "approved" ise approvedWorkspaceIds'e de eklenir; "pending" ise yalnız workspaceIds'e

@@ -86,7 +86,7 @@ fun MainLayout(
     // Bir e-postanın daha önce Çalışanlardan TAMAMEN silinip silinmediğini ve gerekçesini okur
     // (bkz. UsersRepository.getRemovalReason) — onay bekleyen bir başvuruda gösterilir.
     getRemovalReason: (String, (String?) -> Unit) -> Unit,
-    onApproveUser: (User, String) -> Unit,
+    onApproveUser: (User, String, String) -> Unit,
     onCreateWorkspace: (String) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
     onUpdateWorkspace: (String, String, String) -> Unit,

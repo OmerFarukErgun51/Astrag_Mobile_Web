@@ -81,7 +81,11 @@ class UsersRepository(
     val syncFcmToken: (email: String) -> Unit,
     // Çıkışta bu telefonun bildirim kaydını kaldırır ve İŞ BİTİNCE onDone'u çağırır. Kayıt silme
     // Firebase oturumu gerektirdiğinden oturum ancak bundan sonra kapatılmalı.
-    val releasePushDevice: (onDone: () -> Unit) -> Unit = { onDone -> syncFcmToken(""); onDone() }
+    val releasePushDevice: (onDone: () -> Unit) -> Unit = { onDone -> syncFcmToken(""); onDone() },
+    // Kişiyi AÇIKÇA verilen şantiyede onaylar (approveUser kişinin o an aktif şantiyesini
+    // kullanıyordu; yetkilinin baktığı şantiye farklıysa yanlış şantiye onaylanıyordu).
+    val approveUserInWorkspace: (email: String, role: String, approverEmail: String, workspaceId: String, onDone: (Boolean, String?) -> Unit) -> Unit =
+        { email, role, approverEmail, _, onDone -> approveUser(email, role, approverEmail, onDone) }
 )
 
 @Composable
