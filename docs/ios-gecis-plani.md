@@ -5,68 +5,21 @@ Windows'ta iOS derlenemediği için iOS istemcisine ait adımlar henüz derlenip
 
 ## 1. Mevcut durum (2 Aralık 2026)
 
-**Ortak kod iOS'ta da geçerli.** Ekranlar ve iş kuralları `shared/src/commonMain` içinde. Görev onayı (`canApproveTask`), ad tekrarı kontrolü, liste anahtarları, durum etiketleri, `changedTaskFields` ve `mergeContribution` gibi düzeltmeler iOS'a kendiliğinden geçer.
+Android ve iOS ortak ekranları ve iş kurallarını kullanır; Firebase veri katmanları hâlâ ayrıdır. Mac tarafındaki iOS entegrasyonu main dalına birleştirildi. Swift kodunda ASCII koleksiyon adları, gerçek Google girişi, dosya yükleme, personel bağlantıları ve telefon bildirimi kaydı bulunuyor. Eski sahte uygulama ve eksik özellik listesi mevcut kodun durumunu göstermediği için kaldırıldı.
 
-**Veri katmanı iki ayrı kopya.**
+Windows'ta Android debug/release ve ortak testler doğrulandı. Swift/Xcode derlemesi, Apple imzalama ve gerçek iPhone teslimatı bu ortamda doğrulanamaz. Yeni iOS düzeltmeleri Mac'te aşağıdaki sırayla denenmeli.
 
-| Platform | Veri katmanı | Durum |
-|---|---|---|
-| Android | `shared/src/androidMain/.../data/*.android.kt` (Firebase Android SDK) | Güncel |
-| iOS | `iosApp/iosApp/FirebaseRepositories.swift` (2.016 satır Swift). Kotlin'e `IosRepositoryRegistry` ile bağlanıyor | Çok geride |
+## 2. Mac'te doğrulama sırası
 
-iOS veri katmanındaki sorunlar:
-- **Yanlış koleksiyonlar:** Türkçe karakterli koleksiyon adları kullanıyor (`Şantiyeler`, `Kullanıcılar`, `İzinler`, `CanlıAkış`, `GörevKategorileri`, `Fişler`). Android ve kurallar ASCII adlar kullanıyor. Sonuç: iOS, Android'in verisini görmüyor.
-- **Derlenmiyor:** Swift kurucuları güncel Kotlin arayüzlerinin gerisinde. Örneğin `UsersRepository`'de `reconcilePrimaryAdmin` ve `syncFcmToken` eksik. Kotlin'deki varsayılan parametreler Swift'ten görünmediği için şu yeni parametreler de geçilmeli: `updateTask`, `releasePushDevice`, `approveUserInWorkspace`, `stopObserving*`.
-- **Sahte giriş:** Google girişi gerçek oturum açmıyor (`mock_ios_uid`). GoogleSignIn paketi Xcode'a bağlı değil.
-- **Sahte veya eksik özellikler:**
-  - Fotoğraf yükleme `picsum.photos` adresi döndürüyor, fiş fotoğrafı yükleyici `null` döndürüyor.
-  - Fiş, görev ve izin dışa aktarma "İndirme simüle edildi" diyor.
-  - Personel sistemi "desteklenmiyor" diyor (`PersonnelRepository.ios.kt`).
-  - iOS istemcisinde telefon bildirimi yok. Ortak sunucu iOS kaydı, görünür APNs uyarısı ve kaçırılan bildirimlerin tekrarı için canlıya alındı; APNs ayarı ve iOS istemcisinin uygulanması ayrıca gerekli (bölüm 5).
-  - Hava durumu sabit (İstanbul 24,5°), çeviri metnin başına `[EN]` ekliyor.
-- **Eksik izin açıklaması:** `Info.plist` içinde `NSCameraUsageDescription` yok. App Store bu yüzden reddeder.
+1. main dalını güncelle; JDK ve Xcode araçlarını proje sürümleriyle eşleştir. Ortak iOS framework'ünü ve uygulamayı derle. Yeni `IosReceiptPhotoQueue.swift`, Xcode'un senkronize iosApp grubuna dahildir.
+2. Gerçek Firebase/Google oturumuyla giriş ve çıkışı dene. Firebase plist, URL şeması, Bundle ID, Team ve provisioning profilini doğrula.
+3. İki şantiyeli hesabı bir şantiyeden çıkar; diğer şantiye kalsın, çıkarılan şantiyenin verisi okunamasın.
+4. Çok mesajlı görevi tamamla/geri aç; geçmiş mesajlar çoğalmasın veya tekrar bildirim üretmesin. Eşzamanlı katkı güncellemesini dene; transaction hatası eski veriyi sunucuya yazmamalı.
+5. Fiş fotoğrafını zayıf ağda yükle; başarısız yükleme yerel kuyrukta kalmalı. Uygulamaya dönünce veya ağ gelince tekrar yüklenmeli; farklı hesap aynı kuyruğu yüklememeli.
+6. Canlı sunucu güncellendikten sonra şantiye silme ve hesap taşıma işlemlerini test verileriyle doğrula. Yeni istemcide şantiye silme `deleteWorkspace` callable fonksiyonuna bağlıdır.
+7. Bildirimleri gerçek iPhone'da ön plan, arka plan, uygulamaya dönüş ve bildirime dokunma durumlarında dene. APNs anahtarı ve imzalama ayrıca gereklidir.
 
-## 2. Önerilen yol: veri katmanını ortak koda taşımak
-
-Swift kopyasını Android'e yetiştirmek yerine veri katmanı bir kez `commonMain`'de yazılır. Kütüphane olarak [GitLive firebase-kotlin-sdk](https://github.com/GitLiveApp/firebase-kotlin-sdk) kullanılır (Kotlin Multiplatform Firebase). Android ve iOS aynı kodu çalıştırır, bundan sonraki her düzeltme iki platforma birden gider.
-
-Platforma özel kalacak küçük parçalar (expect/actual):
-- **Fotoğraf yükleme kuyruğu:** Android'de WorkManager (`ReceiptSyncWorker`, `TaskPhotoSyncWorker`). iOS'ta uygulama açıkken yükle, başarısızsa yerel kuyrukta tutup açılışta tekrar dene.
-- **Telefon bildirimi kaydı:** Android'de `PushDeviceManager`. iOS'ta APNs + FCM token, `PushCihazlari` belgesi `platform: "ios"`.
-- **Google girişi:** Android'de Credential Manager / GoogleSignIn. iOS'ta GoogleSignIn-iOS.
-- **Diğerleri:** Kamera, OCR (iOS'ta Vision zaten var), dosya paylaşımı, ağ durumu.
-
-### Adımlar
-
-1. **Mac hazırlığı:** Xcode (güncel), JDK 17, Android Studio veya IntelliJ, Claude Code. Projeyi `git clone`, `local.properties` dosyasını oluştur, `./gradlew :shared:compileKotlinIosSimulatorArm64` çalıştır.
-2. **GitLive bağımlılıkları:** `gradle/libs.versions.toml` ve `shared/build.gradle.kts` içinde `commonMain`'e `dev.gitlive:firebase-auth`, `firebase-firestore` ve `firebase-storage` eklenir (güncel sürüm). iOS tarafında Firebase iOS SDK Xcode'a SPM ile bağlı olmalı. FirebaseAuth zaten bağlı; FirebaseFirestore, FirebaseStorage, FirebaseMessaging ve GoogleSignIn ürünlerini ekle.
-3. **Depoları tek tek ortak koda taşı.** Sıra: Workspace → Users → Leaves → Activity → Receipts → Tasks → Personnel. Her biri için:
-   - `androidMain/.../XRepository.android.kt` içindeki mantığı `commonMain/.../XRepository.common.kt` içine GitLive API'siyle yaz (`Firebase.firestore.collection(...)`, `snapshots` Flow'u, `runTransaction`, `batch`).
-   - `rememberXRepository()` artık `expect/actual` değil, ortak olsun.
-   - Android'de derle, unit testleri ve kural testlerini çalıştır, telefonda o ekranı dene. Sonra commit'le.
-   - Mantığı **birebir** koru: aşağıdaki "Korunması gereken davranışlar" listesine bak.
-4. **Platforma özel parçalar:** Fotoğraf kuyruğu, bildirim kaydı ve Google girişi için `expect/actual`. Android'deki mevcut sınıfları `actual` olarak kullan.
-5. **Swift'i sadeleştir:** `FirebaseRepositories.swift` içinde yalnız `FirebaseApp.configure()`, GoogleSignIn sunumu ve APNs kaydı kalsın. `IosRepositoryRegistry` ve `IosDatabase` (bellek içi sahte veri) silinsin.
-6. **iOS'a özel eksikler:**
-   - `Info.plist`: `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, GoogleSignIn için `REVERSED_CLIENT_ID` URL şeması.
-   - Dışa aktarma: Excel/PDF dosyasını gerçekten üret, `UIActivityViewController` ile paylaş. Başarı mesajını ancak dosya oluşunca göster.
-   - Telefon bildirimi: Bölüm 5'teki Firebase/APNs ayarlarını tamamla; iOS'ta izin, FCM cihaz kaydı ve bildirime dokunma yönlendirmesini uygula. Sunucudaki platform desteği hazır; canlıya alınmış olduğunu ayrıca doğrula.
-   - Hava durumu ve çeviri: Ya gerçek uygula ya da ekranda "iOS'ta henüz yok" de. Sahte veri gösterme.
-7. **Doğrulama (Mac ve iPhone):**
-   - Temiz kurulumdan gerçek Google hesabıyla giriş.
-   - Android'de girilen şantiye, görev, izin ve fişin iPhone'da görünmesi ve tersi.
-   - Fotoğraf çekip yükleme, Android'de görünmesi.
-   - Görev onay akışı: formen kendi işini onaylayamamalı.
-   - Çıkış yapınca bildirimin gelmemesi.
-   - Excel/PDF paylaşımı.
-   - TestFlight'a yükleme (Apple Developer hesabı gerekli, yıllık 99 $).
-
-### Hızlı yol (zaman çok azsa)
-
-GitLive'a geçmeden yalnız Swift'i düzeltmek de mümkün, ama her Android değişikliğinin Swift'te tekrar yazılması gerekir ve iki taraf yine kopar. Gerekirse:
-1. Swift'teki koleksiyon sabitlerini ASCII adlara çevir.
-2. Swift kurucularına eksik tüm parametreleri ekle.
-3. Aşağıdaki listeyi Swift'te tek tek uygula.
+Veri katmanlarını ileride ortak koda taşımak ayrı bir mimari çalışmadır; bu düzeltme kapsamında yeni bir Firebase kütüphanesine geçilmedi.
 
 ## 3. Korunması gereken davranışlar (Android'de yapılan düzeltmeler)
 
@@ -74,8 +27,8 @@ Ortak koda taşırken (ya da Swift'i düzeltirken) bunların her biri aynen koru
 
 **Görevler** (`TasksRepository.android.kt`)
 - **Rastgele kimlik:** Yeni görev, proje ve kategori Firestore'un rastgele kimliğini alır. Ad, kimlik olarak kullanılmaz.
-- **Kısmi güncelleme:** `updateTask` yalnız değişen alanları yazar (`changedTaskFields`, ortak kodda). Katkı (ilerleme) değişikliği transaction içinde sunucudaki listeye fark olarak eklenir (`mergeContribution`). Transaction başarısızsa düz güncellemeye düşer.
-- **Atomik taşıma:** Aktif↔Tamamlanan taşımada görev ve mesajları **aynı batch'te** taşınır (`moveTask`). Batch başına 240 mesaj, fazlası ek batch'lerle.
+- **Kısmi güncelleme:** `updateTask` yalnız değişen alanları yazar (`changedTaskFields`, ortak kodda). Katkı (ilerleme) değişikliği transaction içinde sunucudaki listeye fark olarak eklenir (`mergeContribution`). Transaction başarısızsa hata döner; eski katkı listesini düz güncellemeyle yazmaz.
+- **Güvenli taşıma:** Aktif↔Tamamlanan taşımada kaynak görev kilitlenir. Mesajlar 8 kayıtlık gruplarla önce hedefe kopyalanır (`_movedFrom` kaynağı belirtir); görev son transaction ile taşınır, eski mesajlar sonra temizlenir. Kopyalanan geçmiş mesajlar bildirim üretmez. Hatalar kullanıcıya döner; kilit sahibi ve zaman aşımı kuralları korunur.
 - **Güvenli silme:** Alttan üste silinir: mesajlar → görev → kategori → proje. Hata olursa üst kayıt silinmez. Batch başına 450 işlem. Kanıt fotoğrafının iki sabit yolu da silinir (`deleteTaskTree`).
 - **Tek dinleyici ağacı:** Tüm görevler şantiye başına tek dinleyici ağacıyla izlenir (`AllTasksHub`). Şantiye değişince eski ağaç kapanır, `stopObservingAllTasks` ile durur.
 - **Doğru durum:** Şantiyeden çıkarılan kişi için `activeAssigneeEmails` alanı da güncellenir.
@@ -83,7 +36,7 @@ Ortak koda taşırken (ya da Swift'i düzeltirken) bunların her biri aynen koru
 
 **Şantiye** (`WorkspaceRepository.android.kt`)
 - **Ad tekrarı:** Aynı veya benzer adlı şantiye oluşturulamaz (`isEntityNameTaken` + transaction).
-- **Tam silme:** Silme tüm ağacı temizler: görev projeleri, `Fisler/{kategori}/{Ay_Yıl}` (2024'ten gelecek yıla tüm aylar, eski `yyyy-MM` biçimi de), `ilerlemeler`, `CanliAkis`, `Izinler`, `BekleyenFisler`, `Sayaclar`, `Kullanicilar`. Sonra Storage klasörü, en son şantiye belgesi. Bir adım başarısız olursa şantiye belgesi silinmez.
+- **Tam silme:** Android ve iOS, `europe-west1` içindeki `deleteWorkspace` sunucu fonksiyonunu çağırır. Sunucu gerçek alt koleksiyonları (belgesiz eski ay klasörleri dahil) dolaşır; sabit yıl/ay listesi kullanmaz. Eski istemci davranışı yerine sunucu tüm ağacı temizler: görev projeleri, `Fisler/{kategori}/{Ay_Yıl}` (2024'ten gelecek yıla tüm aylar, eski `yyyy-MM` biçimi de), `ilerlemeler`, `CanliAkis`, `Izinler`, `BekleyenFisler`, `Sayaclar`, `Kullanicilar`. Sonra Storage klasörü, en son şantiye belgesi. Bir adım başarısız olursa şantiye belgesi silinmez.
 
 **Fişler** (`ReceiptsRepository.android.kt`, Codex'in son sürümü)
 - **Tek seferde yazma:** Fiş ve bekleyen fiş aynası (`BekleyenFisler`) **aynı batch'te** yazılır.
@@ -139,7 +92,7 @@ Storage: `Santiyeler/{wsId}/...` (fiş: `Fisler/{kategori}/{Ay_Yıl}/{id}.jpg`, 
 
 **Kapsam:** Cihaz kuralı, gönderim ve tekrar gönderim `android`/`ios` destekler. Ortak `buildMessage`, Android'in yalnız `data` içeren yükünü korur. iOS aynı veriye ek olarak görünür APNs `plan.title`/`plan.body`, varsayılan ses, şantiye ile gruplama ve `mutable-content: 1` alır. Öncelik acilde `10`, diğerlerinde `5`; geçerlilik gönderimden itibaren 24 saattir.
 
-**Durum (2 Aralık 2026):** Kullanıcı onayıyla Firestore kuralları ve fonksiyonlar `astrag-4768a` projesine yayımlandı. Dört bildirim fonksiyonu ve `migrateAccount`, `europe-west1` bölgesinde `ACTIVE`; canlı Firestore kuralları yerel dosyayla eşleşiyor. 198 kural ve 58 sunucu testi geçti; dağıtım öncesi 58 test yeniden çalıştı. `migrateAccount` oturumsuz isteği `401 UNAUTHENTICATED` ile reddediyor. iOS istemcisi bu görevde değiştirilmedi, gerçek iPhone/APNs teslimatı henüz denenmedi. Önceki canlı kurallar ve dağıtım kaydı: [Firebase yedeği](firebase-backup-ios-20261202-173114/README.md).
+**İlk dağıtım kaydı (2 Aralık 2026, sonraki denetim düzeltmelerinden önce):** Kullanıcı onayıyla Firestore kuralları ve fonksiyonlar `astrag-4768a` projesine yayımlandı. Dört bildirim fonksiyonu ve `migrateAccount`, `europe-west1` bölgesinde `ACTIVE`; canlı Firestore kuralları yerel dosyayla eşleşiyor. 198 kural ve 58 sunucu testi geçti; dağıtım öncesi 58 test yeniden çalıştı. `migrateAccount` oturumsuz isteği `401 UNAUTHENTICATED` ile reddediyor. iOS istemcisi bu görevde değiştirilmedi, gerçek iPhone/APNs teslimatı henüz denenmedi. Önceki canlı kurallar ve dağıtım kaydı: [Firebase yedeği](firebase-backup-ios-20261202-173114/README.md).
 
 ### Mac'te iOS kodunu yazarken
 
@@ -153,7 +106,7 @@ Storage: `Santiyeler/{wsId}/...` (fiş: `Fisler/{kategori}/{Ay_Yıl}/{id}.jpg`, 
 
 ### Konsolda ve Xcode'da elle yapılacaklar
 
-1. **Bundle ID'yi kesinleştir.** `iosApp/Configuration/Config.xcconfig` içinde değer `com.astrag.mobile.web.AstragUygulama$(TEAM_ID)`. `TEAM_ID` şu an boş; dolayısıyla mevcut çözülmüş değer `com.astrag.mobile.web.AstragUygulama`. Team ID girildiğinde sonuna eklenerek değişir. Gerçek Apple takımını ve Xcode hedefini ayarladıktan sonra Build Settings'teki çözülmüş `PRODUCT_BUNDLE_IDENTIFIER` değerini kontrol et; Firebase'e `$(TEAM_ID)` metnini veya Android paket adını kopyalama.
+1. **Bundle ID'yi koru.** `iosApp/Configuration/Config.xcconfig` içinde değer artık sabit `com.astrag.mobile.web.AstragUygulama`. Team ID bu değere eklenmez; imzalama takımı ayrıca seçilir. Xcode Build Settings'teki çözülmüş değerin Firebase kaydıyla eşleştiğini doğrula.
 2. Firebase Console'da `Astrag iOS`, `com.astrag.mobile.web.AstragUygulama` Bundle ID'siyle zaten kayıtlı. Son Xcode Bundle ID'siyle eşleştiğini kontrol et. Bu uygulamadan `GoogleService-Info.plist` dosyasını indir, Xcode'da doğru uygulama hedefine/bundle'a ekle.
 3. Apple Developer hesabında APNs Auth Key (`.p8`) oluştur. Firebase Console → Project Settings → Cloud Messaging → ilgili iOS uygulamasına **Key ID ve Team ID ile** yükle. Özel `.p8` anahtarını Git'e koyma.
 4. Xcode → Signing & Capabilities içinde doğru takımı seç; **Push Notifications** ve **Background Modes → Remote notifications** aç. İmzalama profilinin push yetkisini doğrula.
@@ -161,4 +114,12 @@ Storage: `Santiyeler/{wsId}/...` (fiş: `Fisler/{kategori}/{Ay_Yıl}/{id}.jpg`, 
 
 ### Canlıya alma sınırı
 
-Onayla çalıştırılan komutlar: `firebase.cmd deploy --only firestore:rules --project astrag-4768a` ve `firebase.cmd deploy --only functions --project astrag-4768a`. Dağıtım, `migrateAccount` yanında önceki görev/canlı akış/kullanıcı kapsamı kurallarını ve bekleyen kategori bildirimi değişikliklerini de içerdi. Yayımlanan kaynakların özetleri yedek klasöründeki `deployment.json` dosyasında. Storage ve indeksler bu dağıtımda yayımlanmadı; canlı Storage sürümü yerel dosyadan hâlâ farklı. Sonraki dağıtımlarda diskteki bekleyen değişiklikler ayrıca incelenmeli. Git push kullanıcı tarafından yapılacak.
+Onayla çalıştırılan komutlar: `firebase.cmd deploy --only firestore:rules --project astrag-4768a` ve `firebase.cmd deploy --only functions --project astrag-4768a`. Dağıtım, `migrateAccount` yanında önceki görev/canlı akış/kullanıcı kapsamı kurallarını ve bekleyen kategori bildirimi değişikliklerini de içerdi. Yayımlanan kaynakların özetleri yedek klasöründeki `deployment.json` dosyasında. Storage ve indeksler bu dağıtımda yayımlanmadı; canlı Storage sürümü yerel dosyadan hâlâ farklı. Sonraki dağıtımlarda diskteki bekleyen değişiklikler ayrıca incelenmeli. Son kullanıcı talimatıyla kalıcı düzeltmeler main dalına pushlanacak; geçici test menüsü commit dışında kalacak.
+
+## 6. Son denetim düzeltmeleri ve dağıtım durumu
+
+[2 Aralık denetim düzeltmeleri](denetim-duzeltmeleri-20261202.md) değişiklikleri ve test sonuçlarını içerir. Bu bölümdeki yeni düzeltmeler henüz canlıya yayımlanmadı. Önceki dağıtımın başarılı olması yeni Storage, izin ve hesap taşıma düzeltmelerinin canlı olduğu anlamına gelmez.
+
+Hesap taşıma, görev/mesaj/izin/fiş ve formen bağlantılarını tek transaction içinde korur. 450 yazma/silme sınırını aşarsa hiçbir kaydı değiştirmeden durur. Eski fotoğraf sahipliği yalnız sunucunun yazabildiği `UploadIdentities/{uid}` doğrulamasından gelir; istemci `previousEmails` alanını değiştirerek dosya sahiplenemez.
+
+Şantiye silme işlemi özel `WorkspaceDeletions` kaydıyla tekrar denenebilir. Personel PDF'leri korunur; tek şantiyeli personel arşivlenir, ortak personelin diğer şantiyeleri kalır. iOS fiş fotoğrafları kalıcı, hesaba bağlı kuyrukta tutulur; Apple'ın uygulamayı askıya aldığı süre boyunca kesintisiz çalışma garantisi yoktur, uygulamaya dönüş/ağ/oturum tetiklerinde tekrar denenir.
