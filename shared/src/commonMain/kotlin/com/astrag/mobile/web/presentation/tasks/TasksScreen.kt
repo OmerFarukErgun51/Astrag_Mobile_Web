@@ -1091,7 +1091,7 @@ internal fun TaskCard(
                         resolvedByEmail  = "",
                         resolvedAt       = ""
                     )
-                    repo.saveTask(workspaceId, projectId, categoryId, updatedWithPhoto) { _, _ -> }
+                    repo.updateTask(workspaceId, projectId, categoryId, task, updatedWithPhoto) { _, _ -> }
                     onSnack(Localization.t("Tamamlama fotoğrafı yüklendi ✓", lang))
                 } else {
                     onSnack("${Localization.t("Fotoğraf yüklenemedi:", lang)} $err")
@@ -1363,7 +1363,7 @@ internal fun TaskCard(
                                 startedAt    = if (task.startedAt.isBlank() && newVal > 0.0) today else task.startedAt
                             )
                             isSaving = true
-                            repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, err ->
+                            repo.updateTask(workspaceId, projectId, categoryId, task, updated) { ok, err ->
                                 isSaving = false
                                 if (!ok) onSnack("Hata: $err")
                                 else {
@@ -1499,7 +1499,7 @@ internal fun TaskCard(
                                                     assigneeEmail = firstAssignee.email,
                                                     assigneeName = updatedAssigneeName
                                                 )
-                                                repo.saveTask(workspaceId, projectId, categoryId, updatedTask) { success, msg ->
+                                                repo.updateTask(workspaceId, projectId, categoryId, task, updatedTask) { success, msg ->
                                                     if (success) {
                                                         onLogActivity("task_assignee_removed", "${currentUser.name} '${task.title}' görevinden ${a.name} çalışanını çıkardı", currentUser.email)
                                                         onSnack(Localization.t("Çalışan görevden çıkarıldı.", lang))
@@ -1541,7 +1541,7 @@ internal fun TaskCard(
                     Button(
                         onClick = {
                             val updated = task.copy(note = editNote, status = "in_progress")
-                            repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, _ ->
+                            repo.updateTask(workspaceId, projectId, categoryId, task, updated) { ok, _ ->
                                 if (ok) editNote = ""
                             }
                         },
@@ -1554,7 +1554,7 @@ internal fun TaskCard(
                     Button(
                         onClick = {
                             val updated = task.copy(note = editNote, status = "review")
-                            repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, _ ->
+                            repo.updateTask(workspaceId, projectId, categoryId, task, updated) { ok, _ ->
                                 if (ok) editNote = ""
                             }
                         },
@@ -1665,7 +1665,7 @@ internal fun TaskCard(
                                     val (y, m, d) = currentDate()
                                     val today = "$d.$m.$y"
                                     val updated = task.copy(status = "completed", completedAt = today)
-                                    repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, _ ->
+                                    repo.updateTask(workspaceId, projectId, categoryId, task, updated) { ok, _ ->
                                         if (ok) {
                                             onLogActivity("task_completed", "${currentUser.name} '${task.title}' görevini onayladı (Tamamlandı)", currentUser.email)
                                         }
@@ -1722,7 +1722,7 @@ internal fun TaskCard(
                                     resolvedByEmail  = currentUser.email,
                                     resolvedAt       = today
                                 )
-                                repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, err ->
+                                repo.updateTask(workspaceId, projectId, categoryId, task, updated) { ok, err ->
                                     if (!ok) onSnack("${Localization.t("Hata:", lang)} $err")
                                     else {
                                         onLogActivity("task_resolved", "${currentUser.name} '${task.title}' görevindeki sorunu çözdü", currentUser.email)
@@ -1897,7 +1897,7 @@ internal fun TaskCard(
                 if (task.evidencePhotoUrl.isNotBlank()) {
                     repo.deleteEvidencePhoto(workspaceId, projectId, categoryId, task.id, "tamamlanan_görevler") { _, _ -> }
                 }
-                repo.saveTask(workspaceId, projectId, categoryId, updated) { _, _ -> }
+                repo.updateTask(workspaceId, projectId, categoryId, task, updated) { _, _ -> }
                 showRevisionDialog = false
             },
             onDismiss = { showRevisionDialog = false }
@@ -1989,7 +1989,7 @@ internal fun TaskCard(
                     assigneeEmail = firstAssignee.email
                 )
 
-                repo.saveTask(workspaceId, projectId, categoryId, updatedTask) { ok, err ->
+                repo.updateTask(workspaceId, projectId, categoryId, task, updatedTask) { ok, err ->
                     if (ok) {
                         onLogActivity("task_assignee_added", "${currentUser.name} '${task.title}' görevine ${u.name} ${u.surname} çalışanını ekledi", currentUser.email)
                         showAddAssigneeDialog = false
@@ -2233,7 +2233,7 @@ private fun TaskSorunDialog(
                         resolvedByEmail  = "",
                         resolvedAt       = ""
                     )
-                    repo.saveTask(workspaceId, projectId, categoryId, updated) { _, _ -> }
+                    repo.updateTask(workspaceId, projectId, categoryId, task, updated) { _, _ -> }
                     onSnack(Localization.t("Fotoğraf yüklendi.", lang))
                 } else {
                     onSnack("${Localization.t("Fotoğraf yüklenemedi:", lang)} $err")
@@ -2344,7 +2344,7 @@ private fun TaskSorunDialog(
                                     resolvedByEmail  = "",
                                     resolvedAt       = ""
                                 )
-                                repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, err ->
+                                repo.updateTask(workspaceId, projectId, categoryId, task, updated) { ok, err ->
                                     if (!ok) onSnack("${Localization.t("Kayıt başarısız:", lang)} $err")
                                     else {
                                         onLogActivity("task_blocked", "${currentUser.name} '${task.title}' görevinde sorun bildirdi: $blockedReason", currentUser.email)
@@ -3069,7 +3069,7 @@ private fun RevisionFixPanel(
                         revisionNote     = "",
                         note             = fixNote
                     )
-                    repo.saveTask(workspaceId, projectId, categoryId, updated) { _, _ -> }
+                    repo.updateTask(workspaceId, projectId, categoryId, task, updated) { _, _ -> }
                     onSnack(Localization.t("Revize düzeltmesi gönderildi ✓", lang))
                 } else {
                     onSnack("${Localization.t("Fotoğraf yüklenemedi:", lang)} $err")
@@ -3145,7 +3145,7 @@ private fun RevisionFixPanel(
                             revisionNote = "",
                             note         = fixNote
                         )
-                        repo.saveTask(workspaceId, projectId, categoryId, updated) { ok, _ ->
+                        repo.updateTask(workspaceId, projectId, categoryId, task, updated) { ok, _ ->
                             isSending = false
                             if (ok) onSnack(Localization.t("Düzeltme gönderildi ✓", lang))
                         }

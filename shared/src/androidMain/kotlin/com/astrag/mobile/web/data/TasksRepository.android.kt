@@ -137,64 +137,14 @@ private fun docToTask(doc: DocumentSnapshot): Task? {
 // ---------------------------------------------------------------------------
 // Yardımcı: Task → Firestore haritası
 // ---------------------------------------------------------------------------
-private fun taskToMap(task: Task, createdAtVal: Long): Map<String, Any?> {
-    val checklistMaps = task.checklist.map { item ->
-        mapOf("id" to item.id, "text" to item.text, "isDone" to item.isDone)
-    }
-    return mapOf(
-        "id"               to task.id,
-        "title"            to task.title,
-        "projectId"        to task.projectId,
-        "categoryId"       to task.categoryId,
-        "category"         to task.category,
-        "description"      to task.description,
-        "location"         to task.location,
-        "assigneeEmail"    to task.assigneeEmail,
-        "assigneeName"     to task.assigneeName,
-        "priority"         to task.priority,
-        "status"           to task.status,
-        "deadline"         to task.deadline,
-        "startedAt"        to task.startedAt,
-        "completedAt"      to task.completedAt,
-        "progressPercent"  to task.progressPercent,
-        "checklist"        to checklistMaps,
-        "isNumerical"      to task.isNumerical,
-        "targetValue"      to task.targetValue,
-        "currentValue"     to task.currentValue,
-        "unit"             to task.unit,
-        "note"             to task.note,
-        "blockedReason"    to task.blockedReason,
-        "evidencePhotoUrl" to task.evidencePhotoUrl,
-        "creatorEmail"     to task.creatorEmail,
-        "creatorName"      to task.creatorName,
-        "creatorRole"      to task.creatorRole,
-        "createdAt"        to createdAtVal,
-        "updatedBy"        to FirebaseAuth.getInstance().currentUser?.email?.lowercase().orEmpty(),
-        "resolvedByName"   to task.resolvedByName,
-        "resolvedByEmail"  to task.resolvedByEmail,
-        "resolvedAt"       to task.resolvedAt,
-        "revisionNote"     to task.revisionNote,
-        "lastMessageAt"      to task.lastMessageAt,
-        "lastMessageByEmail" to task.lastMessageByEmail,
-        "lastMessageByName"  to task.lastMessageByName,
-        "lastMessageByRole"  to task.lastMessageByRole,
-        "conversationEmails" to task.conversationEmails,
-        "assignees"        to task.assignees.map { a ->
-            mapOf(
-                "email"            to a.email,
-                "name"             to a.name,
-                "contributedValue" to a.contributedValue,
-                "note"             to a.note,
-                "isActive"         to a.isActive
-            )
-        },
-        // Firestore Rules düz liste üzerinde map alanı süzemediği için (assignees[i].email
-        // gibi bir erişim yok), aktif atananların e-postalarını ayrıca düz bir dizi olarak
-        // taşıyoruz — yalnız kural motoru için denormalize edilmiş bir alan; Task domain
-        // modelinde karşılığı yok, assignees'in kendi okunma/yazılma biçimini değiştirmez.
-        "activeAssigneeEmails" to task.assignees.filter { it.isActive }.map { it.email }
+private fun taskToMap(task: Task, createdAtVal: Long): Map<String, Any?> =
+    taskFieldMap(task) + mapOf(
+        "createdAt" to createdAtVal,
+        "updatedBy" to currentEmail()
     )
-}
+
+private fun currentEmail(): String =
+    FirebaseAuth.getInstance().currentUser?.email?.lowercase().orEmpty()
 
 // ---------------------------------------------------------------------------
 // rememberTasksRepository — Android gerçek implementasyonu
@@ -604,9 +554,114 @@ actual fun rememberTasksRepository(): TasksRepository {
             },
 
             taskErrors = taskErrorsMap,
-            messageErrors = messageErrorsMap
+            messageErrors = messageErrorsMap,
+
+            // ── Görev güncelle: yalnız değişen alanlar ───────────────────────────
+            updateTask = { workspaceId, projectId, categoryId, original, updated, onDone ->
+                val done: (Boolean, String?) -> Unit = { ok, err ->
+                    if (ok) taskErrorsMap.remove(original.id) else taskErrorsMap[original.id] = err ?: "Kaydedilemedi"
+                    onDone(ok, err)
+                }
+                updateTaskImpl(db, workspaceId, projectId, categoryId, original, updated, done)
+            }
         )
     }
+}
+
+// ── Yardımcı: var olan görevi kısmi güncelle ──────────────────────────────────
+private fun taskCollection(status: String): String =
+    if (status == "completed") TAMAMLANAN_GOVERLER else AKTIF_GOVERLER
+
+private fun updateTaskImpl(
+    db: FirebaseFirestore,
+    workspaceId: String,
+    projectId: String,
+    categoryId: String,
+    original: Task,
+    updated: Task,
+    onDone: (Boolean, String?) -> Unit
+) {
+    val changes = changedTaskFields(original, updated)
+    if (changes.isEmpty()) { onDone(true, null); return }
+    val refCat = categoryRef(db, workspaceId, projectId, categoryId)
+    val fromColl = taskCollection(original.status)
+    val toColl = taskCollection(updated.status)
+    if (fromColl != toColl) {
+        moveTask(db, refCat, original.id, fromColl, toColl, changes + ("updatedBy" to currentEmail()), onDone)
+        return
+    }
+
+    val docRef = refCat.collection(toColl).document(original.id)
+    val plainUpdate = {
+        docRef.update(changes + ("updatedBy" to currentEmail()))
+            .addOnSuccessListener { onDone(true, null) }
+            .addOnFailureListener { e -> onDone(false, e.message) }
+    }
+    val touchesContribution = "assignees" in changes || "currentValue" in changes
+    if (!touchesContribution) { plainUpdate(); return }
+
+    // Katkı değişikliği: sunucudaki güncel listeye yalnız FARK eklenir ki aynı anda ilerleme
+    // giren iki kişinin kaydı birbirini silmesin. İşlem ağ ister; çevrimdışıysa düz güncellemeye düşer.
+    db.runTransaction { tx ->
+        val snap = tx.get(docRef)
+        val server = docToTask(snap) ?: throw IllegalStateException("Görev bulunamadı")
+        val merged = mergeContribution(server, original, updated)
+        val finalChanges = changes.toMutableMap()
+        finalChanges["assignees"] = assigneeMaps(merged.assignees)
+        finalChanges["activeAssigneeEmails"] = merged.assignees.filter { it.isActive }.map { it.email }
+        finalChanges["currentValue"] = merged.currentValue
+        finalChanges["status"] = merged.status
+        finalChanges["updatedBy"] = currentEmail()
+        tx.update(docRef, finalChanges)
+        null
+    }
+        .addOnSuccessListener { onDone(true, null) }
+        .addOnFailureListener { plainUpdate() }
+}
+
+// ── Yardımcı: görevi sohbetiyle birlikte Aktif↔Tamamlanan arasında taşı ──────
+// Görev belgesi ve mesajlar AYNI batch'te taşınır: arada bağlantı koparsa ya hepsi taşınır ya
+// hiçbiri (eskiden mesajlar sonradan ayrı taşındığı için sohbet boş görünüp sahipsiz kalabiliyordu).
+// Batch sınırı 500 işlem; 240'tan fazla mesajı olan görevde kalan mesajlar ek batch'lerle taşınır.
+private fun moveTask(
+    db: FirebaseFirestore,
+    refCat: DocumentReference,
+    taskId: String,
+    fromColl: String,
+    toColl: String,
+    changes: Map<String, Any?>,
+    onDone: (Boolean, String?) -> Unit
+) {
+    val source = refCat.collection(fromColl).document(taskId)
+    val target = refCat.collection(toColl).document(taskId)
+    source.get().addOnSuccessListener { snap ->
+        val data = snap.data
+        if (data == null) { onDone(false, "Görev bulunamadı"); return@addOnSuccessListener }
+        source.collection(MESAJLAR).get().addOnSuccessListener { msgs ->
+            val firstBatchMessages = msgs.documents.take(240)
+            val rest = msgs.documents.drop(240)
+            val batch = db.batch()
+            batch.set(target, data + changes)
+            batch.delete(source)
+            firstBatchMessages.forEach { m ->
+                batch.set(target.collection(MESAJLAR).document(m.id), m.data ?: emptyMap<String, Any>())
+                batch.delete(m.reference)
+            }
+            batch.commit()
+                .addOnSuccessListener {
+                    rest.chunked(240).forEach { chunk ->
+                        val extra = db.batch()
+                        chunk.forEach { m ->
+                            extra.set(target.collection(MESAJLAR).document(m.id), m.data ?: emptyMap<String, Any>())
+                            extra.delete(m.reference)
+                        }
+                        extra.commit()
+                    }
+                    onDone(true, null)
+                }
+                .addOnFailureListener { e -> onDone(false, e.message) }
+        }.addOnFailureListener { e -> onDone(false, e.message) }
+    }.addOnFailureListener { e -> onDone(false, e.message) }
 }
 
 // ── Yardımcı: Görev Aktif↔Tamamlanan taşınınca konuşma mesajlarını da taşı ──
@@ -860,6 +915,11 @@ private fun unassignUserFromActiveTasksImpl(
                                         if (assignees.size != remainingAssignees.size) {
                                             updates["assignees"] = remainingAssignees
                                         }
+                                        // Kural, atanan yetkisini bu düz listeden okur; güncellenmezse
+                                        // şantiyeden çıkarılan kişi göreve yazmaya devam edebilir.
+                                        updates["activeAssigneeEmails"] = remainingAssignees
+                                            .filter { it["isActive"] as? Boolean ?: true }
+                                            .mapNotNull { it["email"] as? String }
                                         // Kimse kalmadıysa görev "bekliyor" durumuna düşer; başka atanan
                                         // kaldıysa (çoklu atamada) durum değişmez, göreve devam edilir.
                                         val stillHasSomeoneElse = (!isLegacyMatch && assigneeEmail.isNotBlank()) || remainingAssignees.isNotEmpty()

@@ -126,7 +126,23 @@ class TasksRepository(
     // sonraki yazımda temizlenir. Firestore'a YAZILMAZ — yalnız bu cihazın son deneme sonucu
     // (ADIM 29 — kırmızı ünlem/senkron hatası rozeti için).
     val taskErrors: Map<String, String>,
-    val messageErrors: Map<String, String>
+    val messageErrors: Map<String, String>,
+    /**
+     * Var olan görevi günceller: yalnız [original]→[updated] arasında DEĞİŞEN alanlar yazılır,
+     * böylece başka cihazların arada yaptığı değişiklikler ezilmez. Durum "completed" sınırını
+     * geçerse görev, sohbetiyle birlikte Aktif↔Tamamlanan arasında taşınır. Varsayılan (kısmi
+     * güncelleme desteği henüz olmayan platformlar için) eski tam kayıt davranışıdır.
+     */
+    val updateTask: (
+        workspaceId: String,
+        projectId: String,
+        categoryId: String,
+        original: Task,
+        updated: Task,
+        onDone: (Boolean, String?) -> Unit
+    ) -> Unit = { workspaceId, projectId, categoryId, _, updated, onDone ->
+        saveTask(workspaceId, projectId, categoryId, updated, onDone)
+    }
 )
 
 @Composable
