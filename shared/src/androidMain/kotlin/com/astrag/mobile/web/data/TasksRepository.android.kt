@@ -680,7 +680,7 @@ private fun migrateTaskMessages(
 // olarak kalıyordu). Firestore bir batch'te en fazla 500 işlem kabul eder; parçalara bölünür.
 private val deletionScope = MainScope()
 
-private suspend fun deleteInChunks(db: FirebaseFirestore, refs: List<DocumentReference>) {
+internal suspend fun deleteInChunks(db: FirebaseFirestore, refs: List<DocumentReference>) {
     refs.chunked(450).forEach { chunk ->
         val batch = db.batch()
         chunk.forEach { batch.delete(it) }
@@ -731,7 +731,7 @@ private suspend fun deleteCategoryTree(db: FirebaseFirestore, workspaceId: Strin
     refCat.delete().await()
 }
 
-private suspend fun deleteProjectTree(db: FirebaseFirestore, workspaceId: String, projectId: String) {
+internal suspend fun deleteProjectTree(db: FirebaseFirestore, workspaceId: String, projectId: String) {
     val projRef = projectRef(db, workspaceId, projectId)
     projRef.collection(KATEGORILER).get().await().documents.forEach { cat ->
         deleteCategoryTree(db, workspaceId, projectId, cat.getString("id") ?: cat.id)

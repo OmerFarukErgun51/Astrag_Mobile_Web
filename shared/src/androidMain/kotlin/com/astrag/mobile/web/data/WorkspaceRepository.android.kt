@@ -9,6 +9,10 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageReference
 import java.util.concurrent.atomic.AtomicInteger
+import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 // NOT: Firestore/Storage Security Rules dili literal yol segmentlerinde Türkçe karakter
 // desteklemiyor (derleme hatası) — koleksiyon adları ASCII'ye sadeleştirildi.
@@ -104,9 +108,17 @@ actual fun rememberWorkspaceRepository(): WorkspaceRepository {
                     }
             },
             deleteWorkspace = { id, name, onDone ->
-                // Storage klasörü de belge ID'si tabanlı (Santiyeler/{id}/).
-                deleteWorkspaceStorage(id) {
-                    deleteWorkspaceFirestore(db, id) {
+                // Sıra: önce Firestore alt verisi (bir adım başarısız olursa DURULUR ve şantiye
+                // belgesi silinmez — kullanıcı yeniden deneyebilir, sahipsiz veri kalmaz), sonra
+                // Storage klasörü (Santiyeler/{id}/), en son kullanıcı bağlantıları ve şantiye belgesi.
+                MainScope().launch {
+                    try {
+                        deleteWorkspaceTree(db, id)
+                    } catch (e: Exception) {
+                        onDone(false, e.message ?: "Şantiye verileri silinemedi")
+                        return@launch
+                    }
+                    deleteWorkspaceStorage(id) {
                         clearWorkspaceReferencesFromAllUsers(db, id) {
                             db.collection(WORKSPACES).document(id)
                                 .delete()
@@ -264,127 +276,47 @@ private fun clearWorkspaceReferencesFromAllUsers(db: FirebaseFirestore, workspac
         .addOnFailureListener { onComplete() }
 }
 
-// ─── Firestore: şantiyeye ait tüm alt koleksiyonları sil ─────────────────────
+// ─── Firestore: şantiyeye ait tüm alt verileri sil ───────────────────────────
+// Görevler gerçek yapısıyla silinir: GorevKategorileri/{proje}/Kategoriler/{kategori}/Aktif|Tamamlanan
+// /{görev}/Mesajlar (eski kod Aktif/Tamamlanan'ı proje belgesinin hemen altında arıyordu ve hiçbir
+// görevi bulamıyordu). Fiş ay klasörleri "Kasım_2026" biçimindedir; eski "2026-11" biçimi de denenir.
+// Herhangi bir adım hata verirse istisna yükselir ve çağıran şantiye belgesini SİLMEZ.
 
-private fun deleteWorkspaceFirestore(
-    db: FirebaseFirestore,
-    workspaceId: String,
-    onComplete: () -> Unit
-) {
-    // 1) Düz koleksiyonlar
-    val flatCollections = listOf("ilerlemeler", "CanliAkis", "Izinler", "Kullanicilar")
-    // 2) GörevKategorileri (alt koleksiyonlu: Aktif, Tamamlanan)
-    // 3) Fişler (alt koleksiyonlu: fuel/meal/transport/material > ay klasörleri)
+private val WORKSPACE_FLAT_COLLECTIONS = listOf("ilerlemeler", "CanliAkis", "Izinler", "BekleyenFisler", "Sayaclar", "Kullanicilar")
 
-    var pending = flatCollections.size + 2 // +2 → GörevKategorileri, Fişler
-    fun checkDone() { if (--pending <= 0) onComplete() }
+private suspend fun deleteWorkspaceTree(db: FirebaseFirestore, workspaceId: String) {
+    val ws = db.collection(WORKSPACES).document(workspaceId)
 
-    // Düz koleksiyonları sil
-    for (colName in flatCollections) {
-        deleteFlatCollection(db, workspaceId, colName) { checkDone() }
+    ws.collection("GorevKategorileri").get().await().documents.forEach { project ->
+        deleteProjectTree(db, workspaceId, project.getString("id") ?: project.id)
     }
 
-    // GörevKategorileri (her kategorinin Aktif + Tamamlanan alt koleksiyonlarını sil)
-    deleteGorevKategorileri(db, workspaceId) { checkDone() }
+    val folders = receiptFolderCandidates()
+    RECEIPT_CATEGORIES.forEach { cat ->
+        val catDoc = ws.collection("Fisler").document(cat)
+        folders.forEach { folder ->
+            val docs = catDoc.collection(folder).get().await().documents
+            if (docs.isNotEmpty()) deleteInChunks(db, docs.map { it.reference })
+        }
+        catDoc.delete().await()
+    }
 
-    // Fişler (kategori > ay > doküman hiyerarşisi)
-    deleteFisler(db, workspaceId) { checkDone() }
+    // Üyeler (Kullanicilar) en sona: üyelik aynası silinince kurallar yazma yetkisini düşürebilir.
+    WORKSPACE_FLAT_COLLECTIONS.forEach { name ->
+        val docs = ws.collection(name).get().await().documents
+        if (docs.isNotEmpty()) deleteInChunks(db, docs.map { it.reference })
+    }
 }
 
-/** Düz koleksiyon: doğrudan altındaki tüm dokümanları batch ile sil */
-private fun deleteFlatCollection(
-    db: FirebaseFirestore,
-    workspaceId: String,
-    collectionName: String,
-    onComplete: () -> Unit
-) {
-    db.collection(WORKSPACES).document(workspaceId).collection(collectionName)
-        .get()
-        .addOnSuccessListener { snap ->
-            commitChunkedDeletes(db, snap.documents.map { it.reference }, onComplete)
-        }
-        .addOnFailureListener { onComplete() }
-}
-
-/** GörevKategorileri: her kategori dokümanının Aktif + Tamamlanan alt koleksiyonlarını sil,
- *  sonra kategori dokümanlarını sil. */
-private fun deleteGorevKategorileri(
-    db: FirebaseFirestore,
-    workspaceId: String,
-    onComplete: () -> Unit
-) {
-    val catCol = db.collection(WORKSPACES).document(workspaceId).collection("GorevKategorileri")
-    catCol.get()
-        .addOnSuccessListener { catSnap ->
-            if (catSnap.isEmpty) { onComplete(); return@addOnSuccessListener }
-
-            val subNames = listOf("Aktif", "Tamamlanan")
-            val totalJobs = catSnap.documents.size * subNames.size
-            val done = AtomicInteger(0)
-
-            fun subDone() {
-                if (done.incrementAndGet() >= totalJobs) {
-                    commitChunkedDeletes(db, catSnap.documents.map { it.reference }, onComplete)
-                }
-            }
-
-            for (catDoc in catSnap.documents) {
-                for (sub in subNames) {
-                    catDoc.reference.collection(sub).get()
-                        .addOnSuccessListener { subSnap ->
-                            if (subSnap.isEmpty) { subDone(); return@addOnSuccessListener }
-                            commitChunkedDeletes(db, subSnap.documents.map { it.reference }) { subDone() }
-                        }
-                        .addOnFailureListener { subDone() }
-                }
-            }
-        }
-        .addOnFailureListener { onComplete() }
-}
-
-/** Fişler: fuel/meal/transport/material(+alt) > ay klasörleri > dokümanlar hiyerarşisini sil */
-private fun deleteFisler(
-    db: FirebaseFirestore,
-    workspaceId: String,
-    onComplete: () -> Unit
-) {
-    // "material" (eski) + iki yeni alt-kategori de dahil — bölünmeden önce/sonra yazılmış tüm
-    // İş Malzemesi fişleri silinsin (bkz. ReceiptCategory.kt / ReceiptsRepository RECEIPT_CATEGORIES).
-    val categories = listOf("fuel", "meal", "transport", "material", "material_saf", "material_el_aletleri")
-
-    // Son 3 yıl + gelecek 1 yıl ay listesi
-    val months = mutableListOf<String>()
-    val cal = java.util.Calendar.getInstance()
-    cal.add(java.util.Calendar.MONTH, -36)
-    for (i in 0..48) {
-        val y = cal.get(java.util.Calendar.YEAR)
-        val m = cal.get(java.util.Calendar.MONTH) + 1
-        months.add("$y-${if (m < 10) "0$m" else "$m"}")
-        cal.add(java.util.Calendar.MONTH, 1)
-    }
-
-    val totalJobs = categories.size * months.size
-    val done = AtomicInteger(0)
-
-    fun jobDone() {
-        if (done.incrementAndGet() >= totalJobs) {
-            val catRefs = categories.map {
-                db.collection(WORKSPACES).document(workspaceId).collection("Fisler").document(it)
-            }
-            commitChunkedDeletes(db, catRefs, onComplete)
+/** Uygulamanın kullanıldığı yıllardan (2024) gelecek yıla kadar tüm olası fiş ay klasörleri. */
+private fun receiptFolderCandidates(): List<String> {
+    val lastYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) + 1
+    val folders = mutableListOf("Bilinmeyen")
+    for (y in 2024..lastYear) {
+        for (m in 1..12) {
+            folders += receiptMonthFolder(y, m)
+            folders += "$y-${m.toString().padStart(2, '0')}"
         }
     }
-
-    for (cat in categories) {
-        for (month in months) {
-            db.collection(WORKSPACES).document(workspaceId)
-                .collection("Fisler").document(cat).collection(month)
-                .get()
-                .addOnSuccessListener { snap ->
-                    if (snap.isEmpty) { jobDone(); return@addOnSuccessListener }
-                    commitChunkedDeletes(db, snap.documents.map { it.reference }) { jobDone() }
-                }
-                .addOnFailureListener { jobDone() }
-        }
-    }
+    return folders
 }
