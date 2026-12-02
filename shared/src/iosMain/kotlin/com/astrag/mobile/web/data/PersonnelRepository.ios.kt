@@ -7,7 +7,7 @@ import androidx.compose.runtime.remember
 @Composable
 actual fun rememberPersonnelRepository(): PersonnelRepository = remember {
     val unsupported = "Personel ve PDF işlemleri bu iOS sürümünde henüz desteklenmiyor."
-    PersonnelRepository(
+    IosRepositoryRegistry.personnelRepository ?: PersonnelRepository(
         observeEmployees = { _, _, onError -> onError(unsupported); {} },
         saveEmployee = { _, done -> done(false, unsupported) },
         observeHistory = { _, _, onError -> onError(unsupported); {} },

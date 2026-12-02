@@ -27,7 +27,10 @@ fun createUserIos(
     bannedWorkspaces: Map<String, String> = emptyMap(),
     workspaceJoinedAt: Map<String, Long> = emptyMap(),
     approvedByEmail: Map<String, String> = emptyMap(),
-    pendingSinceMillis: Map<String, Long> = emptyMap()
+    pendingSinceMillis: Map<String, Long> = emptyMap(),
+    isAdmin: Boolean = false,
+    isPrimaryAdmin: Boolean = false,
+    primaryAdminSince: Long = 0L
 ): User = User(
     username = username,
     email = email,
@@ -52,7 +55,10 @@ fun createUserIos(
     bannedWorkspaces = bannedWorkspaces,
     workspaceJoinedAt = workspaceJoinedAt,
     approvedByEmail = approvedByEmail,
-    pendingSinceMillis = pendingSinceMillis
+    pendingSinceMillis = pendingSinceMillis,
+    isAdmin = isAdmin,
+    isPrimaryAdmin = isPrimaryAdmin,
+    primaryAdminSince = primaryAdminSince
 )
 
 fun createWorkspaceIos(
@@ -60,13 +66,19 @@ fun createWorkspaceIos(
     name: String = "",
     inviteCode: String = "",
     creatorEmail: String = "",
-    createdAt: Long = 0L
+    createdAt: Long = 0L,
+    maintenanceActive: Boolean = false,
+    maintenanceMessage: String = "",
+    maintenanceUntil: Long = 0L
 ): Workspace = Workspace(
     id = id,
     name = name,
     inviteCode = inviteCode,
     creatorEmail = creatorEmail,
-    createdAt = createdAt
+    createdAt = createdAt,
+    maintenanceActive = maintenanceActive,
+    maintenanceMessage = maintenanceMessage,
+    maintenanceUntil = maintenanceUntil
 )
 
 fun createLeaveRequestIos(
@@ -85,7 +97,10 @@ fun createLeaveRequestIos(
     decidedByEmail: String = "",
     decidedByRole: String = "",
     decidedAt: Long = 0L,
-    createdAt: Long = 0L
+    createdAt: Long = 0L,
+    employeeId: String = "",
+    recordedByEmail: String = "",
+    recordedByName: String = ""
 ): LeaveRequest = LeaveRequest(
     id = id,
     workerName = workerName,
@@ -102,7 +117,10 @@ fun createLeaveRequestIos(
     decidedByEmail = decidedByEmail,
     decidedByRole = decidedByRole,
     decidedAt = decidedAt,
-    createdAt = createdAt
+    createdAt = createdAt,
+    employeeId = employeeId,
+    recordedByEmail = recordedByEmail,
+    recordedByName = recordedByName
 )
 
 fun createReceiptIos(
@@ -117,7 +135,9 @@ fun createReceiptIos(
     photoPath: String = "",
     paid: Boolean = false,
     createdAt: Long = 0L,
-    isPending: Boolean = false
+    isPending: Boolean = false,
+    employeeId: String = "",
+    employeeName: String = ""
 ): Receipt = Receipt(
     id = id,
     category = category,
@@ -130,7 +150,9 @@ fun createReceiptIos(
     photoPath = photoPath,
     paid = paid,
     createdAt = createdAt,
-    isPending = isPending
+    isPending = isPending,
+    employeeId = employeeId,
+    employeeName = employeeName
 )
 
 fun createTaskCategoryIos(
@@ -184,7 +206,8 @@ fun createTaskIos(
     lastMessageByEmail: String = "",
     lastMessageByName: String = "",
     lastMessageByRole: String = "",
-    isPending: Boolean = false
+    isPending: Boolean = false,
+    conversationEmails: List<String> = emptyList()
 ): Task = Task(
     id = id,
     title = title,
@@ -222,7 +245,8 @@ fun createTaskIos(
     lastMessageByEmail = lastMessageByEmail,
     lastMessageByName = lastMessageByName,
     lastMessageByRole = lastMessageByRole,
-    isPending = isPending
+    isPending = isPending,
+    conversationEmails = conversationEmails
 )
 
 fun createTaskAssigneeIos(

@@ -34,7 +34,7 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
       for (const device of devices.docs) {
         if (onlyDeviceId && device.id !== onlyDeviceId) continue;
         const registration = device.data();
-        if (registration.enabled !== true || registration.platform !== "android" || typeof registration.token !== "string" || !registration.token) continue;
+        if (registration.enabled !== true || !["android", "ios"].includes(registration.platform) || typeof registration.token !== "string" || !registration.token) continue;
         const eventId = hash(`${event.id}|${plan.kind}|${recipient}|${device.id}`);
         const log = db.doc(`PushDeliveryLog/${eventId}`);
         const claimed = await db.runTransaction(async tx => {
@@ -49,7 +49,7 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
           // Re-read the binding immediately before sending to avoid an old account/device match.
           const fresh = await device.ref.get();
           const current = fresh.data();
-          if (!current || current.email !== recipient || current.token !== registration.token || current.enabled !== true) {
+          if (!current || current.email !== recipient || current.token !== registration.token || current.platform !== registration.platform || current.enabled !== true) {
             await log.set({ state: "discarded", leaseUntil: FieldValue.delete() }, { merge: true }); continue;
           }
           await messaging.send({ token: registration.token,
@@ -58,7 +58,15 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
               referenceId: String(plan.referenceId || ""), projectId: event.projectId || "", categoryId: event.categoryId || "",
               title: plan.title, body: plan.body, urgent: String(plan.urgent), sentAt: String(event.occurredAt || Date.now()),
               workspaceName, projectName, taskTitle: plan.taskTitle || "" },
-            android: { priority: "high", ttl: 24 * 60 * 60 * 1000, restrictedPackageName: "com.astrag.mobile.web" }
+            ...(registration.platform === "android" ? {
+              android: { priority: "high", ttl: 24 * 60 * 60 * 1000, restrictedPackageName: "com.astrag.mobile.web" }
+            } : {
+              apns: {
+                headers: { "apns-push-type": "alert", "apns-priority": "10",
+                  "apns-expiration": String(Math.floor(Date.now() / 1000) + 86400) },
+                payload: { aps: { alert: { title: plan.title, body: plan.body }, sound: "default" } }
+              }
+            })
           });
           await log.set({ state: "sent", sentAt: FieldValue.serverTimestamp(), leaseUntil: FieldValue.delete() }, { merge: true });
         } catch (error) {

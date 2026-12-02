@@ -6,6 +6,7 @@ import com.astrag.mobile.web.domain.model.*
 
 // Swift tarafından geçilecek gerçek Firebase repository implementasyonlarını tutan küresel kayıt noktası
 object IosRepositoryRegistry {
+    var personnelRepository: PersonnelRepository? = null
     var activityRepository: ActivityRepository? = null
     var leavesRepository: LeavesRepository? = null
     var receiptsRepository: ReceiptsRepository? = null
