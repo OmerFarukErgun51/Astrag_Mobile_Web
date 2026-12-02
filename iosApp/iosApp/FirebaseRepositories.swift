@@ -789,14 +789,9 @@ class FirebaseRepositories {
                     onUpdate(documents.compactMap { self.docToWorkspace(doc: $0) })
                 }
             },
-            deleteWorkspace: { [weak self] id, name, onDone in
-                guard let self = self else { return }
-                self.db.collection(self.SANTIYELER).document(id).delete { err in
-                    if let err = err {
-                        onDone(KotlinBoolean(value: false), err.localizedDescription)
-                    } else {
-                        onDone(KotlinBoolean(value: true), "")
-                    }
+            deleteWorkspace: { id, _, onDone in
+                Functions.functions(region: "europe-west1").httpsCallable("deleteWorkspace").call(["workspaceId": id]) { _, error in
+                    onDone(KotlinBoolean(value: error == nil), error?.localizedDescription ?? "")
                 }
             },
             updateWorkspace: { [weak self] id, name, inviteCode, onDone in

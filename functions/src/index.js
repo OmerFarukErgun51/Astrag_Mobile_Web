@@ -6,6 +6,8 @@ const { getMessaging } = require("firebase-admin/messaging");
 const { onDocumentWritten, onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { getAuth } = require("firebase-admin/auth");
+const { getStorage } = require("firebase-admin/storage");
+const { deleteWorkspace, WorkspaceDeleteError } = require("./workspace-delete");
 const { migrateAccount, MigrationError } = require("./migrate");
 const { handleEvent } = require("./events");
 const { replayDevice } = require("./replay");
@@ -37,5 +39,15 @@ exports.migrateAccount = onCall({ region: "europe-west1", maxInstances: 3, memor
     if (e instanceof MigrationError) throw new HttpsError(e.code, e.message);
     logger.error("migrateAccount failed", e);
     throw new HttpsError("internal", "Hesap taşınamadı.");
+  }
+});
+
+exports.deleteWorkspace = onCall({ region: "europe-west1", maxInstances: 3, memory: "256MiB", timeoutSeconds: 540 }, async request => {
+  try {
+    return await deleteWorkspace({ db, bucket: getStorage().bucket(), caller: request.auth, workspaceId: request.data?.workspaceId });
+  } catch (error) {
+    if (error instanceof WorkspaceDeleteError) throw new HttpsError(error.code, error.message);
+    logger.error("deleteWorkspace failed", error);
+    throw new HttpsError("internal", "Şantiye temizliği tamamlanamadı. Aynı işlemi tekrar deneyebilirsiniz.");
   }
 });
