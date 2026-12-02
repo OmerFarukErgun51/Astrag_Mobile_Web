@@ -13,6 +13,7 @@ import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.Source
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.storage.FirebaseStorage
@@ -621,34 +622,59 @@ private fun moveTask(
 ) {
     val source = refCat.collection(fromColl).document(taskId)
     val target = refCat.collection(toColl).document(taskId)
-    source.get().addOnSuccessListener { snap ->
-        val data = snap.data
-        if (data == null) { onDone(false, "Görev bulunamadı"); return@addOnSuccessListener }
-        source.collection(MESAJLAR).get().addOnSuccessListener { msgs ->
-            val firstBatchMessages = msgs.documents.take(240)
-            val rest = msgs.documents.drop(240)
-            val batch = db.batch()
-            batch.set(target, data + changes)
-            batch.delete(source)
-            firstBatchMessages.forEach { m ->
-                batch.set(target.collection(MESAJLAR).document(m.id), m.data ?: emptyMap<String, Any>())
-                batch.delete(m.reference)
-            }
-            batch.commit()
-                .addOnSuccessListener {
-                    rest.chunked(240).forEach { chunk ->
-                        val extra = db.batch()
-                        chunk.forEach { m ->
-                            extra.set(target.collection(MESAJLAR).document(m.id), m.data ?: emptyMap<String, Any>())
-                            extra.delete(m.reference)
-                        }
-                        extra.commit()
-                    }
-                    onDone(true, null)
+    val actor = currentEmail()
+    MainScope().launch {
+        var moved = false
+        try {
+            db.runTransaction { tx ->
+                val snap = tx.get(source)
+                require(snap.exists()) { "Görev bulunamadı." }
+                val locked = !snap.getString("moveTarget").isNullOrBlank()
+                val startedAt = snap.getTimestamp("moveStartedAt")?.toDate()?.time ?: 0L
+                require(!locked || snap.getString("moveOwner") == actor || System.currentTimeMillis() - startedAt > 300_000) {
+                    "Görev başka bir aktarımda. Biraz sonra tekrar deneyin."
                 }
-                .addOnFailureListener { e -> onDone(false, e.message) }
-        }.addOnFailureListener { e -> onDone(false, e.message) }
-    }.addOnFailureListener { e -> onDone(false, e.message) }
+                tx.update(source, mapOf("moveTarget" to toColl, "moveOwner" to actor, "moveStartedAt" to FieldValue.serverTimestamp()))
+            }.await()
+            val messages = source.collection(MESAJLAR).get(Source.SERVER).await().documents
+            // Copy everything first. On failure the original task and conversation stay usable.
+            for (chunk in messages.chunked(8)) {
+                val batch = db.batch()
+                chunk.forEach { message ->
+                    batch.set(target.collection(MESAJLAR).document(message.id),
+                        (message.data ?: emptyMap()) + ("_movedFrom" to fromColl))
+                }
+                batch.commit().await()
+            }
+            db.runTransaction { tx ->
+                val fresh = tx.get(source)
+                require(fresh.exists() && fresh.getString("moveOwner") == actor && fresh.getString("moveTarget") == toColl) {
+                    "Görevin aktarım durumu değişti. Tekrar deneyin."
+                }
+                val data = (fresh.data ?: emptyMap()) - setOf("moveTarget", "moveOwner", "moveStartedAt")
+                tx.set(target, data + changes)
+                tx.delete(source)
+            }.await()
+            moved = true
+            for (chunk in messages.chunked(8)) {
+                val cleanup = db.batch()
+                chunk.forEach { cleanup.delete(it.reference) }
+                cleanup.commit().await()
+            }
+            onDone(true, null)
+        } catch (error: Exception) {
+            if (!moved) runCatching {
+                db.runTransaction { tx ->
+                    val fresh = tx.get(source)
+                    if (fresh.exists() && fresh.getString("moveOwner") == actor) {
+                        tx.update(source, mapOf("moveTarget" to "", "moveOwner" to ""))
+                    }
+                }.await()
+            }
+            onDone(false, if (moved) "Görev taşındı; eski mesaj kopyaları temizlenemedi. ${error.message.orEmpty()}"
+                else error.message ?: "Görev taşınamadı. Tekrar deneyin.")
+        }
+    }
 }
 
 // ── Yardımcı: Görev Aktif↔Tamamlanan taşınınca konuşma mesajlarını da taşı ──

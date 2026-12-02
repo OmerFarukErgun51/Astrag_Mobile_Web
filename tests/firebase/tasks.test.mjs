@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, setDoc, setLogLevel, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, setLogLevel, updateDoc, writeBatch } from 'firebase/firestore';
 
 setLogLevel('silent');
 const projectId = 'demo-astrag-security';
@@ -182,5 +183,52 @@ test('task summary cannot be written in someone else name', async () => {
 test('summary branch does not open other task fields', async () => {
   await seed(task());
   await assertFails(updateDoc(taskRef(dbFor('hr@test.com'), 'Aktif'), { ...summary('hr@test.com'), title: 'Değişti' }));
+});
+
+test('a locked task blocks new messages and stale progress while allowing its owner to unlock', async () => {
+  await seed(task());
+  const mover = dbFor('engineer@test.com');
+  await assertSucceeds(updateDoc(taskRef(mover, 'Aktif'), {
+    moveTarget: 'Tamamlanan', moveOwner: 'engineer@test.com', moveStartedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(msgRef(dbFor('foreman@test.com'), 'Aktif', 'late'), { ...message, authorEmail: 'foreman@test.com' }));
+  await assertFails(updateDoc(taskRef(dbFor('foreman@test.com'), 'Aktif'), { currentValue: 99 }));
+  await assertFails(updateDoc(taskRef(dbFor('foreman2@test.com'), 'Aktif'), { moveTarget: '', moveOwner: '' }));
+  await assertSucceeds(updateDoc(taskRef(mover, 'Aktif'), { moveTarget: '', moveOwner: '' }));
+});
+
+test('24 messages can be copied in retryable batches before moving the parent task', async () => {
+  const messages = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`m${i}`, message]));
+  await seed(task(), messages);
+  const db = dbFor('engineer@test.com');
+  await assertSucceeds(updateDoc(taskRef(db, 'Aktif'), {
+    moveTarget: 'Tamamlanan', moveOwner: 'engineer@test.com', moveStartedAt: serverTimestamp()
+  }));
+  for (const offset of [0, 0, 8, 16]) {
+    const batch = writeBatch(db);
+    Object.entries(messages).slice(offset, offset + 8).forEach(([id, data]) =>
+      batch.set(msgRef(db, 'Tamamlanan', id), { ...data, _movedFrom: 'Aktif' }));
+    await assertSucceeds(batch.commit());
+  }
+  await assertSucceeds(getDoc(taskRef(db, 'Aktif')));
+  const finish = writeBatch(db);
+  finish.set(taskRef(db, 'Tamamlanan'), task({ status: 'completed' }));
+  finish.delete(taskRef(db, 'Aktif'));
+  await assertSucceeds(finish.commit());
+  for (const offset of [0, 8, 16]) {
+    const cleanup = writeBatch(db);
+    Object.keys(messages).slice(offset, offset + 8).forEach(id => cleanup.delete(msgRef(db, 'Aktif', id)));
+    await assertSucceeds(cleanup.commit());
+  }
+  const destination = await assertSucceeds(getDocs(collection(db, ...catPath, 'Tamamlanan', 't1', 'Mesajlar')));
+  assert.equal(destination.size, 24);
+  await assertFails(setDoc(msgRef(db, 'Aktif', 'late'), { ...message, authorEmail: 'engineer@test.com' }));
+});
+
+test('move metadata cannot suppress a new message or change a copied author or text', async () => {
+  await seed(task(), { m1: message });
+  const db = dbFor('engineer@test.com');
+  await assertFails(setDoc(msgRef(db, 'Aktif', 'forged'), { ...message, authorEmail: 'engineer@test.com', _movedFrom: 'Tamamlanan' }));
+  await assertFails(setDoc(msgRef(db, 'Tamamlanan', 'm1'), { ...message, text: 'Forged', _movedFrom: 'Aktif' }));
 });
 

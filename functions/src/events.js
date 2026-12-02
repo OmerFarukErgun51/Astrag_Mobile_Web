@@ -23,6 +23,7 @@ async function handleEvent({ db, messaging, event, category, logger, notifySende
   const params = sourceContext(afterSnapshot.ref.path, category);
   if (!params) return;
   const after = { ...afterSnapshot.data(), id: params.leaveId || params.taskId };
+  if (category === "task_message" && after._movedFrom) return;
   const before = event.data?.before?.exists ? event.data.before.data() : null;
   let task = category === "task_message" ? (await afterSnapshot.ref.parent.parent.get()).data() : null;
   if (task) {

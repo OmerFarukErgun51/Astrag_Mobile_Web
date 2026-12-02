@@ -1820,31 +1820,66 @@ class FirebaseRepositories {
         }
         let destination = category.collection(target).document(original.id)
         _Concurrency.Task { @MainActor in
+            let actor = Auth.auth().currentUser?.email?.lowercased() ?? ""
+            var moved = false
             do {
-                guard var data = try await previous.getDocument().data() else {
-                    throw NSError(domain: "Firestore", code: 404, userInfo: [NSLocalizedDescriptionKey: "Görev bulunamadı."])
+                _ = try await self.db.runTransaction { transaction, errorPointer in
+                    do {
+                        guard let data = try transaction.getDocument(previous).data() else { throw self.taskMoveError("Görev bulunamadı.") }
+                        let started = (data["moveStartedAt"] as? Timestamp)?.dateValue() ?? .distantPast
+                        guard (data["moveTarget"] as? String ?? "").isEmpty || data["moveOwner"] as? String == actor
+                                || Date().timeIntervalSince(started) > 300 else { throw self.taskMoveError("Görev başka bir aktarımda. Biraz sonra tekrar deneyin.") }
+                        transaction.updateData(["moveTarget": target, "moveOwner": actor, "moveStartedAt": FieldValue.serverTimestamp()], forDocument: previous)
+                        return nil
+                    } catch { errorPointer?.pointee = error as NSError; return nil }
                 }
                 let messages = try await previous.collection(self.MESAJLAR).getDocuments().documents
-                fields.forEach { data[$0.key] = $0.value }
-                // Rules check the original document of each copied message within the batch.
-                let chunkSize = 8
-                for start in stride(from: 0, to: max(messages.count, 1), by: chunkSize) {
+                for start in stride(from: 0, to: messages.count, by: 8) {
                     let batch = self.db.batch()
-                    if start == 0 {
-                        batch.setData(data, forDocument: destination)
-                        batch.deleteDocument(previous)
-                    }
-                    for message in messages[start..<min(start + chunkSize, messages.count)] {
-                        batch.setData(message.data(), forDocument: destination.collection(self.MESAJLAR).document(message.documentID))
-                        batch.deleteDocument(message.reference)
+                    for message in messages[start..<min(start + 8, messages.count)] {
+                        var copy = message.data()
+                        copy["_movedFrom"] = source
+                        batch.setData(copy, forDocument: destination.collection(self.MESAJLAR).document(message.documentID))
                     }
                     try await batch.commit()
                 }
+                _ = try await self.db.runTransaction { transaction, errorPointer in
+                    do {
+                        guard var data = try transaction.getDocument(previous).data(), data["moveOwner"] as? String == actor,
+                              data["moveTarget"] as? String == target else { throw self.taskMoveError("Görevin aktarım durumu değişti. Tekrar deneyin.") }
+                        ["moveTarget", "moveOwner", "moveStartedAt"].forEach { data.removeValue(forKey: $0) }
+                        fields.forEach { data[$0.key] = $0.value }
+                        transaction.setData(data, forDocument: destination)
+                        transaction.deleteDocument(previous)
+                        return nil
+                    } catch { errorPointer?.pointee = error as NSError; return nil }
+                }
+                moved = true
+                for start in stride(from: 0, to: messages.count, by: 8) {
+                    let cleanup = self.db.batch()
+                    messages[start..<min(start + 8, messages.count)].forEach { cleanup.deleteDocument($0.reference) }
+                    try await cleanup.commit()
+                }
                 completion(true, nil)
             } catch {
-                completion(false, error.localizedDescription)
+                if !moved {
+                    _ = try? await self.db.runTransaction { transaction, errorPointer in
+                        do {
+                            let data = try transaction.getDocument(previous).data()
+                            if data?["moveOwner"] as? String == actor {
+                                transaction.updateData(["moveTarget": "", "moveOwner": ""], forDocument: previous)
+                            }
+                            return nil
+                        } catch { errorPointer?.pointee = error as NSError; return nil }
+                    }
+                }
+                completion(false, moved ? "Görev taşındı; eski mesaj kopyaları temizlenemedi. \(error.localizedDescription)" : error.localizedDescription)
             }
         }
+    }
+
+    private func taskMoveError(_ message: String) -> NSError {
+        NSError(domain: "AstraG", code: 409, userInfo: [NSLocalizedDescriptionKey: message])
     }
 
     private static func milliseconds(_ value: Any?) -> Int64 {

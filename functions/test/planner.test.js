@@ -5,6 +5,13 @@ const { planEvent, assignees, canReplayPlan } = require("../src/planner");
 const users = ["boss", "manager", "hr", "engineer", "foreman"].map(role => ({ email: `${role}@test.com`, role, approvedWorkspaceIds: role === "boss" ? "" : "a", isActive: true }));
 users.push({ email: "foreign@test.com", role: "engineer", approvedWorkspaceIds: "b" }, { email: "inactive@test.com", role: "manager", approvedWorkspaceIds: "a", isActive: false });
 const task = { id: "task", status: "pending", priority: "medium", creatorEmail: "engineer@test.com", assigneeEmail: "foreman@test.com" };
+
+test("task moves never re-notify copied historical messages", () => {
+  const after = { authorEmail: "engineer@test.com", text: "Old message", _movedFrom: "Aktif" };
+  assert.deepEqual(planEvent({ category: "task_message", after, task, users, siteId: "a", bucket: "Tamamlanan" }), []);
+  assert.equal(canReplayPlan({ kind: "task_message" }, { siteId: "a" }, after, task,
+    "foreman@test.com", users.find(user => user.role === "foreman")), false);
+});
 const leave = { id: "leave", role: "foreman", workerEmail: "foreman@test.com", status: "pending", startDate: "2026-11-26", endDate: "2026-11-27" };
 const plan = (category, after, before = null, extra = {}) => planEvent({ category, after, before, users, siteId: "a", bucket: "Aktif", ...extra });
 

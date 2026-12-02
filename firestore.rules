@@ -723,6 +723,24 @@ service cloud.firestore {
           function activeTaskPath(taskId) {
             return /databases/$(database)/documents/Santiyeler/$(wsId)/GorevKategorileri/$(projectId)/Kategoriler/$(catId)/Aktif/$(taskId);
           }
+          function validTaskMove(data) {
+            return data.get('moveTarget', '') in ['Aktif', 'Tamamlanan']
+              && data.get('moveOwner', '') == myEmail() && data.get('moveStartedAt', null) == request.time
+              && canAssignRole(myRole());
+          }
+          function taskMoveUpdate(before, after) {
+            return before.get('moveTarget', '') == ''
+              ? (after.get('moveTarget', '') == '' || validTaskMove(after))
+              : (canAssignRole(myRole())
+                && (before.get('moveOwner', '') == myEmail()
+                  || before.get('moveStartedAt', request.time) < request.time - duration.value(5, 'm'))
+                && after.diff(before).affectedKeys().hasOnly(['moveTarget', 'moveOwner', 'moveStartedAt'])
+                && (after.get('moveTarget', '') == '' || validTaskMove(after)));
+          }
+          function conversationOpen(bucket, taskId) {
+            let path = /databases/$(database)/documents/Santiyeler/$(wsId)/GorevKategorileri/$(projectId)/Kategoriler/$(catId)/$(bucket)/$(taskId);
+            return exists(path) && get(path).data.get('moveTarget', '') == '';
+          }
 
           match /{status}/{taskId} {
             allow read: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
@@ -739,6 +757,7 @@ service cloud.firestore {
               && (canAssignRole(myRole()) || resource == null);
             allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
               && taskBucketStatusOk(status, request.resource.data)
+              && taskMoveUpdate(resource.data, request.resource.data)
               && request.resource.data.get('creatorEmail', '') == resource.data.get('creatorEmail', '')
               // A creator working on the task cannot unassign itself before approving it.
               && (status != 'Aktif' || myRole() in ['boss', 'manager', 'engineer']
@@ -778,17 +797,24 @@ service cloud.firestore {
           function otherTaskMessagePath(bucket, taskId, msgId) {
             return /databases/$(database)/documents/Santiyeler/$(wsId)/GorevKategorileri/$(projectId)/Kategoriler/$(catId)/$(bucket == 'Aktif' ? 'Tamamlanan' : 'Aktif')/$(taskId)/Mesajlar/$(msgId);
           }
+          function copiedTaskMessage(bucket, taskId, msgId) {
+            let source = otherTaskMessagePath(bucket, taskId, msgId);
+            return canAssignRole(myRole()) && exists(source)
+              && request.resource.data.diff(get(source).data).affectedKeys().hasOnly(['_movedFrom'])
+              && request.resource.data.get('_movedFrom', '') in ['', bucket == 'Aktif' ? 'Tamamlanan' : 'Aktif'];
+          }
           match /{status}/{taskId}/Mesajlar/{msgId} {
             allow read: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan');
             allow create: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan') && (
-              request.resource.data.get('authorEmail', '').lower() == myEmail()
-              || (canAssignRole(myRole())
-                && exists(otherTaskMessagePath(status, taskId, msgId))
-                && get(otherTaskMessagePath(status, taskId, msgId)).data == request.resource.data)
+              (request.resource.data.get('authorEmail', '').lower() == myEmail()
+                && request.resource.data.get('_movedFrom', '') == '' && conversationOpen(status, taskId))
+              || copiedTaskMessage(status, taskId, msgId)
             );
             allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
-              && resource.data.get('authorEmail', '').lower() == myEmail()
-              && request.resource.data.get('authorEmail', '') == resource.data.get('authorEmail', '');
+              && ((resource.data.get('authorEmail', '').lower() == myEmail()
+                && request.resource.data.get('authorEmail', '') == resource.data.get('authorEmail', '')
+                && request.resource.data.get('_movedFrom', '') == resource.data.get('_movedFrom', '')
+                && conversationOpen(status, taskId)) || copiedTaskMessage(status, taskId, msgId));
             allow delete: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
               && (resource.data.get('authorEmail', '').lower() == myEmail() || canAssignRole(myRole()));
           }

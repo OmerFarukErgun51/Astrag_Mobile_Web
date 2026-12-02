@@ -13,6 +13,7 @@ const canApprove = (viewer, owner) => roleLevel(viewer) > roleLevel(owner) && ["
 
 function planEvent({ category, before, after, users, siteId, task, bucket, notifySender = false }) {
   if (!after || !siteId) return [];
+  if (category === "task_message" && after._movedFrom) return [];
   const members = users.filter(user => member(user, siteId));
   const allowed = new Set(members.map(user => email(user.email)));
   const plans = [];
@@ -72,6 +73,7 @@ function planEvent({ category, before, after, users, siteId, task, bucket, notif
 }
 function canReplayPlan(plan, event, source, parentTask, recipient, profile, notifySender = false) {
   if (!source || !member(profile, event.siteId)) return false;
+  if (plan.kind === "task_message" && source._movedFrom) return false;
   if (plan.kind === "leave_request") return source.status === "pending" && canApprove(profile.role, source.role);
   if (plan.kind === "leave_decision") return String(source.decidedAt || 0) === String(event.decisionAt || 0) &&
     ["approved", "rejected"].includes(source.status) && (email(source.employeeId ? source.recordedByEmail : source.workerEmail) === recipient || canApprove(profile.role, source.role));
