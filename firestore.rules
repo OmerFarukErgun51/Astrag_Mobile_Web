@@ -170,7 +170,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['email', 'uid', 'token', 'enabled', 'platform', 'updatedAt'])
         && request.resource.data.email == myEmail() && request.resource.data.uid == request.auth.uid
         && request.resource.data.token is string && request.resource.data.token.size() > 0 && request.resource.data.token.size() <= 4096
-        && request.resource.data.enabled is bool && request.resource.data.platform == 'android'
+        && request.resource.data.enabled is bool && request.resource.data.platform in ['android', 'ios']
         && request.resource.data.updatedAt == request.time
         && exists(userDoc(myEmail())) && get(userDoc(myEmail())).data.get('isActive', true) == true
         && myRole() in ['boss', 'manager', 'hr', 'engineer', 'foreman'];

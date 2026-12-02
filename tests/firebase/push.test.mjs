@@ -29,7 +29,26 @@ test('device tokens are private to the signed-in installation owner', async () =
 });
 test('device binding cannot impersonate another account or use client timestamps', async () => {
   const first = context('first@test.com').firestore();
-  for (const patch of [{ email: 'second@test.com' }, { uid: 'uid-second@test.com' }, { updatedAt: 123 }, { platform: 'ios' }, { enabled: 'yes' }, { token: '' }, { role: 'boss' }]) await assertFails(setDoc(device(first), payload('first@test.com', patch)));
+  for (const patch of [{ email: 'second@test.com' }, { uid: 'uid-second@test.com' }, { updatedAt: 123 }, { platform: 'web' }, { enabled: 'yes' }, { token: '' }, { role: 'boss' }]) await assertFails(setDoc(device(first), payload('first@test.com', patch)));
+});
+
+test('iOS installations can register and refresh their FCM token', async () => {
+  const first = context('first@test.com').firestore();
+  await assertSucceeds(setDoc(device(first), payload('first@test.com', { platform: 'ios' })));
+  await assertSucceeds(updateDoc(device(first), { token: 'refreshed-ios-fcm-token', updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(device(first), { enabled: false, updatedAt: serverTimestamp() }));
+  await assertFails(getDoc(device(context('second@test.com').firestore())));
+  await assertSucceeds(deleteDoc(device(first)));
+});
+
+test('iOS registrations preserve account, timestamp, token and active-role checks', async () => {
+  const first = context('first@test.com').firestore();
+  for (const patch of [{ email: 'second@test.com' }, { uid: 'uid-second@test.com' }, { updatedAt: 123 }, { token: '' }, { token: 'x'.repeat(4097) }]) {
+    await assertFails(setDoc(device(first), payload('first@test.com', { platform: 'ios', ...patch })));
+  }
+  for (const email of ['worker@test.com', 'inactive@test.com', 'missing@test.com']) {
+    await assertFails(setDoc(device(context(email).firestore()), payload(email, { platform: 'ios' })));
+  }
 });
 for (const email of ['worker@test.com', 'inactive@test.com', 'missing@test.com']) test(`${email} cannot register push devices`, async () => {
   await assertFails(setDoc(device(context(email).firestore()), payload(email)));
