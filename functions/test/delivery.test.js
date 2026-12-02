@@ -70,3 +70,17 @@ test("pending assignments are not replayed after the employee is unassigned", as
   await replayDevice({ db: f.args.db, messaging: f.args.messaging, deviceId: "device", registration });
   assert.equal(f.sent.length, 0);
 });
+
+test("notifications follow the recipient's signed-in phones and never another account's device", async () => {
+  const f = fixture();
+  f.rows.set("PushCihazlari/second-phone", { ...f.rows.get("PushCihazlari/device"), token: "second-token" });
+  f.rows.set("PushCihazlari/other-account", { email: "other@test.com", token: "other-token", enabled: true, platform: "android" });
+  await deliverPlans(f.args);
+  assert.deepEqual(f.sent.map(p => p.token).sort(), ["second-token", "token"]);
+  f.sent.length = 0;
+  f.args.event.id = "after-account-switch";
+  f.rows.get("PushCihazlari/device").email = "other@test.com";
+  f.rows.get("PushCihazlari/second-phone").enabled = false;
+  await deliverPlans(f.args);
+  assert.equal(f.sent.length, 0);
+});
