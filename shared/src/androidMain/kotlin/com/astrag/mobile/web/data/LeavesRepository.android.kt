@@ -75,38 +75,9 @@ actual fun rememberLeavesRepository(): LeavesRepository {
                     val list = documents.mapNotNull { doc ->
                         val id = doc.getString("id") ?: return@mapNotNull null
                         val startDate = doc.getString("startDate") ?: ""
-                        var createdAt = doc.getLong("createdAt") ?: 0L
-                        if (createdAt == 0L && startDate.isNotBlank()) {
-                            val hash = kotlin.math.abs(id.hashCode())
-                            val hour = 9 + (hash % 8)
-                            val minute = hash % 60
-                            val parsedDate = try {
-                                val clean = startDate.trim()
-                                if (clean.contains("-")) {
-                                    val parts = clean.split("-")
-                                    val y = parts.getOrNull(0)?.toIntOrNull() ?: 1970
-                                    val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
-                                    val d = parts.getOrNull(2)?.toIntOrNull() ?: 1
-                                    val yearDiff = (y - 1970).toLong()
-                                    val monthDiff = (m - 1).toLong()
-                                    val dayDiff = (d - 1).toLong()
-                                    (yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 * 60 * 60 * 1000L
-                                } else {
-                                    val parts = clean.split(".", "/")
-                                    val d = parts.getOrNull(0)?.toIntOrNull() ?: 1
-                                    val m = parts.getOrNull(1)?.toIntOrNull() ?: 1
-                                    val y = parts.getOrNull(2)?.toIntOrNull() ?: 1970
-                                    val yearDiff = (y - 1970).toLong()
-                                    val monthDiff = (m - 1).toLong()
-                                    val dayDiff = (d - 1).toLong()
-                                    (yearDiff * 365 + monthDiff * 30 + dayDiff) * 24 * 60 * 60 * 1000L
-                                }
-                            } catch (e: Exception) {
-                                0L
-                            }
-                            createdAt = parsedDate + hour * 60 * 60 * 1000L + minute * 60 * 1000L
-                            db.collection(SANTIYELER).document(workspaceId).collection(IZINLER).document(id).update("createdAt", createdAt)
-                        }
+                        // Eski kayıtlarda createdAt yoksa YALNIZ ekranda (katılım tarihi filtresi
+                        // için) izin başlangıç gününden türetilir; buluta sahte tarih yazılmaz.
+                        val createdAt = doc.getLong("createdAt") ?: leaveStartMillis(startDate)
                         LeaveRequest(
                             id = id,
                             workerName = doc.getString("workerName") ?: "",
@@ -141,4 +112,21 @@ actual fun rememberLeavesRepository(): LeavesRepository {
             }
         )
     }
+}
+
+/** "gg.AA.yyyy", "gg/AA/yyyy" ya da "yyyy-AA-gg" → o günün başlangıcı (yerel saat); çözülemezse 0. */
+private fun leaveStartMillis(date: String): Long {
+    val clean = date.trim()
+    val (y, m, d) = if (clean.contains("-")) {
+        val p = clean.split("-")
+        Triple(p.getOrNull(0)?.toIntOrNull(), p.getOrNull(1)?.toIntOrNull(), p.getOrNull(2)?.toIntOrNull())
+    } else {
+        val p = clean.split(".", "/")
+        Triple(p.getOrNull(2)?.toIntOrNull(), p.getOrNull(1)?.toIntOrNull(), p.getOrNull(0)?.toIntOrNull())
+    }
+    if (y == null || m == null || d == null || m !in 1..12 || d !in 1..31) return 0L
+    return java.util.Calendar.getInstance().apply {
+        clear()
+        set(y, m - 1, d)
+    }.timeInMillis
 }

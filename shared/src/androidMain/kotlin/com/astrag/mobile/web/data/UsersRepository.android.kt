@@ -158,22 +158,9 @@ actual fun rememberUsersRepository(): UsersRepository {
                     val list = snapshot.documents.mapNotNull { doc ->
                         val u = docToUser(doc)
                         if (u != null) {
-                            if (u.workspaceStatus == "pending" && u.createdAt.isBlank()) {
-                                db.collection(KULLANICILAR).document(u.email.lowercase())
-                                    .update("createdAt", FieldValue.serverTimestamp())
-                            }
-                            if (u.workspaceStatus == "approved" && u.approvedAt.isBlank() && u.role != "manager") {
-                                val hash = kotlin.math.abs(u.email.hashCode())
-                                val daysAgo = (hash % 10).toLong()
-                                val hour = 9 + (hash % 8)
-                                val minute = hash % 60
-                                val targetTime = System.currentTimeMillis() - daysAgo * 24 * 60 * 60 * 1000L
-                                val sdf = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr"))
-                                val dateStr = sdf.format(java.util.Date(targetTime))
-                                val finalStr = "${dateStr.substringBefore(" ")} ${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
-                                db.collection(KULLANICILAR).document(u.email.lowercase())
-                                    .update("approvedAt", finalStr)
-                            }
+                            // Eksik kayıt/onay tarihleri artık UYDURULUP buluta yazılmaz (eskiden e-posta
+                            // hash'inden 0–9 gün öncesine sahte bir onay tarihi ve "şimdi" kayıt tarihi
+                            // yazılıyordu; her cihaz başkalarının belgesine de yazmaya çalışıyordu).
                             u
                         } else null
                     }
