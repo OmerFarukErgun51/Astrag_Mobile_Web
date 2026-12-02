@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { deleteObject, getBytes, ref, uploadBytes, updateMetadata } from 'firebase/storage';
 import { clearStorage } from './helpers.mjs';
 
@@ -130,4 +130,32 @@ test('receipt relocation copies first, cleans old photo while its receipt still 
   await assertSucceeds(updateDoc(nextReceipt, { photoPath: nextPath }));
   await assertSucceeds(deleteObject(object('hr@test.com')));
   await assertSucceeds(deleteDoc(receiptRef(db)));
+});
+
+const registerIphone = async () => {
+  const email = 'hr@test.com';
+  await assertSucceeds(setDoc(doc(ctx(email).firestore(), 'PushCihazlari', '12345678-1234-1234-1234-123456789abc'), {
+    email, uid: `uid-${email}`, token: 'ios-fcm-token', enabled: true, platform: 'ios', updatedAt: serverTimestamp()
+  }));
+};
+
+test('iOS photo uploads use the same site, ownership and image MIME rules', async () => {
+  await registerIphone();
+  for (const contentType of ['image/jpeg', 'image/heic']) {
+    const path = chat.replace('123.jpg', `${contentType.split('/')[1]}.jpg`);
+    await assertSucceeds(uploadBytes(object('hr@test.com', path), bytes, { ...metadata('hr@test.com'), contentType }));
+    await assertFails(uploadBytes(object('hr@test.com', path), bytes, { ...metadata('engineer@test.com'), contentType }));
+  }
+  await assertFails(uploadBytes(object('hr@test.com', chat.replace('/a/', '/b/')), bytes, metadata('hr@test.com')));
+  await assertFails(uploadBytes(object('hr@test.com', chat), bytes, { ...metadata('hr@test.com'), contentType: 'application/octet-stream' }));
+});
+
+test('an iOS registration does not allow images in immutable personnel PDF storage', async () => {
+  await registerIphone();
+  await admin(db => setDoc(doc(db, 'Personeller', 'iosEmployee'), { workspaceId: 'a', archived: false }));
+  const path = 'Personeller/iosEmployee/Belgeler/document.pdf';
+  await assertFails(uploadBytes(object('hr@test.com', path), bytes, { contentType: 'image/heic' }));
+  await assertSucceeds(uploadBytes(object('hr@test.com', path), bytes, { contentType: 'application/pdf' }));
+  await assertFails(uploadBytes(object('hr@test.com', path), bytes, { contentType: 'application/pdf' }));
+  await assertFails(deleteObject(object('hr@test.com', path)));
 });

@@ -108,6 +108,11 @@ Ortak koda taşırken (ya da Swift'i düzeltirken) bunların her biri aynen koru
 - Kurallar iki platform için ortak, iOS'a özel bir şey gerekmez. Ama iOS da Android ile **aynı yazım biçimini** kullanmalı. Örneğin görev onayı, Aktif belgesini silip Tamamlanan'a yazan tek bir batch olmalı. Mesaj taşıma, mesajın birebir kopyası olmalı.
 - Testler: `tests/firebase` (bkz. `tests/firebase/README.md`). iOS değişikliği kuralları gerektirirse önce test yaz.
 
+**Fotoğraf ve PDF yükleme** (`storage.rules`)
+- Storage'da Android/iOS ayrımı yok. Şantiye dosyalarının mevcut MIME kontrolü `image/.*` veya `application/pdf` kabul eder; **yalnız JPEG şartı yoktur**, `image/heic` de bu kontrole uyar. iOS hazırlığı için kural genişletilmedi. İzinler yine şantiye üyeliğine, role ve dosyanın sahibine bağlıdır.
+- iPhone fotoğraflarını yüklemeden önce gerçekten JPEG'e dönüştür; yalnız dosya uzantısını değiştirme. Böylece Android'deki görüntüleme ve mevcut `.jpg` yollarıyla uyum korunur. Yüklemede `contentType: image/jpeg` ve `uploadedBy: <oturumdaki küçük harfli e-posta>` özel metadata alanını kullan; mevcut dosyanın sahibini değiştirme. Fiş belgesi yüklemeden önce kaydedilmiş olmalı. Şantiye dosyaları boş olamaz ve **10 MiB'tan küçük** olmalıdır.
+- `Personeller/{id}/Belgeler/{dosya}.pdf` yolu yalnız `application/pdf`, 1 bayt–10 MiB ve kurala uygun PDF dosya adı kabul eder. Önceki PDF değiştirilemez veya silinemez; yeni sürüm yeni dosyadır. Bu yola HEIC/JPEG gönderme.
+
 ## 4. Firestore yapısı (iOS'un kullanması gereken adlar)
 
 ```
