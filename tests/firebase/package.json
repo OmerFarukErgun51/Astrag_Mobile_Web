@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test --test-concurrency=1 membership.test.mjs personnel.test.mjs push.test.mjs tasks.test.mjs activity.test.mjs storage.test.mjs"
+    "test": "node --test --test-concurrency=1 membership.test.mjs personnel.test.mjs push.test.mjs tasks.test.mjs activity.test.mjs storage.test.mjs users-scope.test.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.0",

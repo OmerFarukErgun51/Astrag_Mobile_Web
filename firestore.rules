@@ -66,9 +66,10 @@ service cloud.firestore {
 
     // Bu kullanıcı, verilen şantiyenin ONAYLI üyesi mi? (Müdür her şantiyeye üye sayılır.)
     function memberOf(wsId) {
-      return myRole() != 'worker' && (myRole() == 'boss' ||
-        (exists(userDoc(myEmail())) &&
-         (wsId in get(userDoc(myEmail())).data.get('approvedWorkspaceIds', '').split(','))));
+      let user = get(userDoc(myEmail())).data;
+      let role = user.get('role', '');
+      return role != 'worker' && (role == 'boss'
+        || wsId in user.get('approvedWorkspaceIds', '').split(','));
     }
 
     // Görev oluşturma/silme yetkisi olan roller — uygulamanın kendi TasksScreen.kt:141
@@ -112,6 +113,28 @@ service cloud.firestore {
       let removed = ids(before, 'approvedWorkspaceIds').removeAll(ids(after, 'approvedWorkspaceIds'));
       return (added.size() == 0 || (added.toSet().size() == 1 && canManageMembership(added[0])))
         && (removed.size() == 0 || (removed.toSet().size() == 1 && canManageMembership(removed[0])));
+    }
+
+    // A global role/profile edit or deletion affects every site of this identity.
+    function identitySites(data) {
+      return ids(data, 'workspaceIds').concat(ids(data, 'approvedWorkspaceIds'))
+        .concat(data.get('workspaceId', '') == '' ? [] : [data.workspaceId]);
+    }
+    function identityInScope(data) {
+      let sites = identitySites(data);
+      return sites.size() > 0 && ids(get(userDoc(myEmail())).data, 'approvedWorkspaceIds').hasAll(sites);
+    }
+    function managedIdentityUpdate(before, after) {
+      let caller = get(userDoc(myEmail())).data;
+      let role = caller.get('role', '');
+      let sites = identitySites(before).concat(identitySites(after));
+      let outside = sites.removeAll(ids(caller, 'approvedWorkspaceIds'));
+      return canManageWorkersRole(role) && rank(role) > rank(before.get('role', ''))
+        && rank(after.get('role', '')) < rank(role)
+        && (role == 'boss' || (sites.size() > 0 && (outside.size() == 0
+          || (outside.toSet().size() == 1 && amWorkspaceCreator(outside[0])))))
+        && authorizedMembershipChange(before, after)
+        && after.get('isAdmin', false) == before.get('isAdmin', false);
     }
 
     function validOwnWorkspaceState(data) {
@@ -426,11 +449,7 @@ service cloud.firestore {
         ||
         (email == myEmail() && safeOwnProfileUpdate())
         ||
-        (email != myEmail() && canManageWorkersRole(myRole())
-          && rank(myRole()) > rank(resource.data.get('role', ''))
-          && rank(request.resource.data.get('role', '')) < rank(myRole())
-          && authorizedMembershipChange(resource.data, request.resource.data)
-          && request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false))
+        (email != myEmail() && managedIdentityUpdate(resource.data, request.resource.data))
       ) && (request.resource.data.get('role', '') != 'worker'
         || resource.data.get('role', '') == 'worker') && !(
         request.resource.data.get('isAdmin', false) == true
@@ -445,9 +464,11 @@ service cloud.firestore {
         || amPrimaryAdmin()
       );
 
-      // Silme: kendi hesabın veya kendinden düşük rütbeli.
+      // Silme: kendi hesabın, sistem admini veya tüm şantiyelerde yetkili üst rütbe.
       allow delete: if signedIn() && (
-        email == myEmail() || rank(myRole()) > rank(resource.data.get('role', ''))
+        email == myEmail() || amAdmin() || (canManageWorkersRole(myRole())
+          && rank(myRole()) > rank(resource.data.get('role', ''))
+          && (myRole() == 'boss' || identityInScope(resource.data)))
       );
     }
 
