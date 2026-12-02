@@ -1814,7 +1814,7 @@ class FirebaseRepositories {
                     return nil
                 }
             }) { _, error in
-                if error == nil { completion(true, nil) } else { update() }
+                completion(error == nil, error?.localizedDescription)
             }
             return
         }

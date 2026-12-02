@@ -588,8 +588,7 @@ private fun updateTaskImpl(
     val touchesContribution = "assignees" in changes || "currentValue" in changes
     if (!touchesContribution) { plainUpdate(); return }
 
-    // Katkı değişikliği: sunucudaki güncel listeye yalnız FARK eklenir ki aynı anda ilerleme
-    // giren iki kişinin kaydı birbirini silmesin. İşlem ağ ister; çevrimdışıysa düz güncellemeye düşer.
+    // Never replace the contribution list with stale client data when a transaction fails.
     db.runTransaction { tx ->
         val snap = tx.get(docRef)
         val server = docToTask(snap) ?: throw IllegalStateException("Görev bulunamadı")
@@ -604,7 +603,7 @@ private fun updateTaskImpl(
         null
     }
         .addOnSuccessListener { onDone(true, null) }
-        .addOnFailureListener { plainUpdate() }
+        .addOnFailureListener { e -> onDone(false, e.message ?: "İlerleme kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.") }
 }
 
 // ── Yardımcı: görevi sohbetiyle birlikte Aktif↔Tamamlanan arasında taşı ──────
