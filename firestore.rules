@@ -689,6 +689,10 @@ service cloud.firestore {
             allow update: if signedIn() && memberOf(wsId) && (status == 'Aktif' || status == 'Tamamlanan')
               && taskBucketStatusOk(status, request.resource.data)
               && request.resource.data.get('creatorEmail', '') == resource.data.get('creatorEmail', '')
+              // A creator working on the task cannot unassign itself before approving it.
+              && (status != 'Aktif' || myRole() in ['boss', 'manager', 'engineer']
+                || !(myEmail() in resource.data.get('activeAssigneeEmails', []))
+                || myEmail() in request.resource.data.get('activeAssigneeEmails', []))
               && (
                 canAssignRole(myRole())
                 ||
