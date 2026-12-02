@@ -105,3 +105,20 @@ test("foreign buckets and missing task parents are ignored", () => {
   assert.deepEqual(plan("task", task, null, { bucket: "Bogus" }), []);
   assert.deepEqual(plan("task_message", { text: "x" }), []);
 });
+
+test("resolving a problem emits one resolution event instead of a generic status change", () => {
+  const after = { ...task, title: "Pano", status: "in_progress", blockedReason: "", updatedBy: "manager@test.com" };
+  const before = { ...after, status: "blocked", blockedReason: "Enerji yok." };
+  const notices = plan("task", after, before, { users: users.map(u => u.role === "manager" ? { ...u, name: "Ali", surname: "Yılmaz" } : u) });
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].kind, "task_resolved");
+  assert.equal(notices[0].title, "Sorun çözüldü · Pano");
+  assert.equal(notices[0].body, "Ali Yılmaz: Görevdeki sorun çözüldü.");
+  assert.ok(!notices[0].recipients.includes("manager@test.com"));
+  const [testing] = plan("task", after, before, { notifySender: true });
+  assert.ok(testing.recipients.includes("manager@test.com"));
+  const profile = users.find(u => u.role === "manager");
+  assert.equal(canReplayPlan(testing, { siteId: "a" }, after, null, "manager@test.com", profile, true), true);
+  assert.equal(canReplayPlan(testing, { siteId: "a" }, after, null, "manager@test.com", profile), false);
+  assert.equal(canReplayPlan(testing, { siteId: "a" }, before, null, "manager@test.com", profile, true), false);
+});

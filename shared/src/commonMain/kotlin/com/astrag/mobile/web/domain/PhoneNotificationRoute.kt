@@ -9,7 +9,7 @@ fun phoneNotificationTarget(data: Map<String, String>, activeEmail: String, auth
     val kind = data["kind"] ?: return null
     val category = when (kind) {
         "leave_request", "leave_decision" -> "leave"
-        "task_assigned", "task_urgent", "task_blocked", "task_status", "task_completed", "task_message" -> "task"
+        "task_assigned", "task_urgent", "task_blocked", "task_resolved", "task_status", "task_completed", "task_message" -> "task"
         else -> return null
     }
     val eventId = data["eventId"].orEmpty()

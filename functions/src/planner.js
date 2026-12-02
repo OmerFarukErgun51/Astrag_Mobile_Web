@@ -17,7 +17,7 @@ function planEvent({ category, before, after, users, siteId, task, bucket, notif
   const allowed = new Set(members.map(user => email(user.email)));
   const plans = [];
   function add(kind, title, body, recipients, actor, referenceId, urgent = false) {
-    const ownTest = notifySender && ["task_message", "task_blocked"].includes(kind);
+    const ownTest = notifySender && ["task_message", "task_blocked", "task_resolved"].includes(kind);
     const targets = [...new Set([...recipients, ...(ownTest ? [actor] : [])].map(email))].filter(target => target &&
       (ownTest || target !== email(actor)) && allowed.has(target));
     if (targets.length) plans.push({ kind, title, body, recipients: targets, referenceId, urgent, actorEmail: email(actor) });
@@ -37,17 +37,20 @@ function planEvent({ category, before, after, users, siteId, task, bucket, notif
     const previousOwners = before ? assignees(before) : [];
     const participants = [...owners, email(after.creatorEmail)];
     const actor = after.updatedBy || (!before ? after.creatorEmail : "");
+    const actorProfile = users.find(user => email(user.email) === email(actor));
+    const actorName = actorProfile ? [actorProfile.name, actorProfile.surname].filter(Boolean).join(" ").trim().slice(0, 80) : "";
     if (bucket === "Aktif") {
       const newlyAssigned = owners.filter(owner => !previousOwners.includes(owner));
       add("task_assigned", after.priority === "urgent" ? "Acil görev atandı" : "Yeni görev atandı", "Size atanan görevi uygulamadan inceleyin.", newlyAssigned, actor, after.id, after.priority === "urgent");
       if (before && after.priority === "urgent" && before.priority !== "urgent") add("task_urgent", "Görev acil olarak işaretlendi", "Şantiyenizde acil bir görev güncellemesi var.", [...participants, ...managers(members)], actor, after.id, true);
       if (after.status === "blocked" && (!before || before.status !== "blocked" || before.blockedReason !== after.blockedReason)) {
-        const actorProfile = users.find(user => email(user.email) === email(actor));
-        const actorName = actorProfile ? [actorProfile.name, actorProfile.surname].filter(Boolean).join(" ").trim().slice(0, 80) : "";
         const reason = typeof after.blockedReason === "string" ? after.blockedReason.replace(/\s+/g, " ").trim().slice(0, 180) : "";
         add("task_blocked", after.title ? `Görevde sorun · ${String(after.title).slice(0, 80)}` : "Görevde sorun bildirildi",
           `${actorName ? actorName + ': ' : ''}${reason || 'Şantiyenizde ilgilenilmesi gereken bir görev sorunu var.'}`,
           [...participants, ...managers(members)], actor, after.id, true);
+      } else if (before?.status === "blocked" && after.status !== "blocked") {
+        add("task_resolved", after.title ? `Sorun çözüldü · ${String(after.title).slice(0, 80)}` : "Görevdeki sorun çözüldü",
+          `${actorName ? actorName + ': ' : ''}Görevdeki sorun çözüldü.`, [...participants, ...managers(members)], actor, after.id);
       } else if (before && before.status !== after.status) {
         add("task_status", "Görev durumu güncellendi", "İlgili görevin son durumunu uygulamadan inceleyin.", [...participants, ...managers(members)], actor, after.id);
       }
@@ -74,6 +77,10 @@ function canReplayPlan(plan, event, source, parentTask, recipient, profile, noti
   const task = parentTask || source;
   if (plan.kind === "task_blocked" && email(plan.actorEmail || source.updatedBy) === recipient) {
     return notifySender && task.status === "blocked";
+  }
+  if (plan.kind === "task_resolved") {
+    if (task.status === "blocked") return false;
+    if (email(plan.actorEmail || source.resolvedByEmail || source.updatedBy) === recipient) return notifySender;
   }
   if (plan.kind === "task_assigned") return task.status !== "completed" && assignees(task).includes(recipient);
   if (plan.kind === "task_urgent" && task.priority !== "urgent") return false;
