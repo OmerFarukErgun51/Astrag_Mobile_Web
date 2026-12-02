@@ -29,6 +29,12 @@ class FirebaseRepositories {
         Shared.IosRepositoryRegistry.shared.tasksRepository = createTasksRepository()
         
         // Google Giriş köprüsünü bağla
+        Shared.IosAuthRegistry.shared.signOut = {
+            try? Auth.auth().signOut()
+        }
+        Shared.IosAuthRegistry.shared.currentEmail = {
+            return Auth.auth().currentUser?.email
+        }
         Shared.IosAuthRegistry.shared.signIn = { onResult in
             if let currentUser = Auth.auth().currentUser {
                 let authUser = Shared.ModelHelpers_iosKt.createAuthUserIos(

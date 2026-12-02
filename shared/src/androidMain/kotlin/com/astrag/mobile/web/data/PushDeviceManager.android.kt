@@ -18,7 +18,7 @@ object PushDeviceManager {
     private const val PREFS = "astrag_push_device"
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun activeEmail(context: Context): String = prefs(context).getString("email", "").orEmpty()
-    fun bind(context: Context, email: String) {
+    fun bind(context: Context, email: String, onUnbound: () -> Unit = {}) {
         val app = context.applicationContext
         val normalized = email.trim().lowercase()
         val previous = activeEmail(app)
@@ -35,6 +35,9 @@ object PushDeviceManager {
                     if (row.getString("email") == previous && row.getString("uid") == authUid) tx.delete(device)
                 }
                     .addOnFailureListener { Log.w("Push", "Device unregistration will be retried") }
+                    .addOnCompleteListener { onUnbound() }
+            } else {
+                onUnbound()
             }
             return
         }

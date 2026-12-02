@@ -802,6 +802,9 @@ actual fun rememberUsersRepository(): UsersRepository {
             },
             syncFcmToken = { email ->
                 PushDeviceManager.bind(pushContext, email)
+            },
+            releasePushDevice = { onDone ->
+                PushDeviceManager.bind(pushContext, "", onDone)
             }
         )
     }

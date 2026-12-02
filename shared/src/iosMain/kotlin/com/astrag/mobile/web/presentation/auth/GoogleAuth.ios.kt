@@ -5,6 +5,8 @@ import androidx.compose.runtime.remember
 
 object IosAuthRegistry {
     var signIn: ((onResult: (AuthUser?, String?) -> Unit) -> Unit)? = null
+    var signOut: (() -> Unit)? = null
+    var currentEmail: (() -> String?)? = null
 }
 
 @Composable

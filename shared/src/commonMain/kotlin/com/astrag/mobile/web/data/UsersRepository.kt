@@ -78,7 +78,10 @@ class UsersRepository(
     // canlı kullanıcı listesinden hesaplar; bu çağrı yazımları toplu (batch) uygular. İdempotent.
     val reconcilePrimaryAdmin: (winnerEmail: String, stampWinnerSince: Boolean, loserEmails: List<String>, actorEmail: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     // Private device registration; empty email unregisters this installation on logout.
-    val syncFcmToken: (email: String) -> Unit
+    val syncFcmToken: (email: String) -> Unit,
+    // Çıkışta bu telefonun bildirim kaydını kaldırır ve İŞ BİTİNCE onDone'u çağırır. Kayıt silme
+    // Firebase oturumu gerektirdiğinden oturum ancak bundan sonra kapatılmalı.
+    val releasePushDevice: (onDone: () -> Unit) -> Unit = { onDone -> syncFcmToken(""); onDone() }
 )
 
 @Composable

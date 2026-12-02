@@ -45,6 +45,8 @@ import com.astrag.mobile.web.data.rememberLocalStore
 import com.astrag.mobile.web.data.rememberTasksRepository
 import com.astrag.mobile.web.domain.model.Task
 import com.astrag.mobile.web.presentation.tasks.TasksScreen
+import com.astrag.mobile.web.presentation.auth.signOutFromFirebase
+import com.astrag.mobile.web.presentation.auth.signedInAuthEmail
 import com.astrag.mobile.web.domain.canManageWorkers
 import com.astrag.mobile.web.domain.isMaintenanceEffectivelyActive
 import com.astrag.mobile.web.domain.canApproveLeaveOf
@@ -95,13 +97,23 @@ fun App() {
     var usersLoaded by remember { mutableStateOf(false) }
     val usersRepo = rememberUsersRepository()
     var pushSessionBound by remember { mutableStateOf(false) }
+    // Çıkış: Firebase oturumu da kapatılır (eskiden yalnız ekran sıfırlanıyor, ortak kullanılan
+    // telefonda önceki kişinin oturumu arka planda açık kalıyordu). Telefon bildirim kaydının
+    // silinmesi oturum gerektirdiğinden önce o kaldırılır, bitince oturum kapanır.
+    fun logout() {
+        pushSessionBound = false
+        currentUser = null
+        usersRepo.releasePushDevice { signOutFromFirebase() }
+    }
     val phonePushRoute by com.astrag.mobile.web.domain.PhoneNotificationRouter.route.collectAsState()
     var pendingPhonePush by remember { mutableStateOf<com.astrag.mobile.web.domain.PhoneNotificationRoute?>(null) }
     // A verified notification tap can restore the still-authenticated account
     // after a cold start, before switching workspace and opening its destination.
     LaunchedEffect(phonePushRoute?.eventId) {
         val target = phonePushRoute ?: return@LaunchedEffect
-        if (currentUser == null) {
+        // Yalnız Firebase'de bildirimin alıcısıyla AYNI hesap hâlâ açıksa geri yüklenir; çıkış
+        // yapılmış telefonda bildirime dokunmak kimseyi yeniden içeri almaz.
+        if (currentUser == null && signedInAuthEmail() == target.recipientEmail.lowercase()) {
             usersRepo.getUser(target.recipientEmail) { account, error ->
                 if (error == null && account != null && account.isActive && account.role in setOf("boss", "manager", "engineer", "hr", "foreman") &&
                     currentUser == null && com.astrag.mobile.web.domain.PhoneNotificationRouter.route.value?.eventId == target.eventId) {
@@ -541,14 +553,14 @@ fun App() {
                     message = maintenanceMessage,
                     untilMillis = maintenanceUntilMillis,
                     lang = currentLanguage,
-                    onLogout = { currentUser = null }
+                    onLogout = { logout() }
                 )
             } else if (activeWsMaintenance != null && currentUser != null && !wsMaintenanceBypass) {
                 MaintenanceBlockScreen(
                     message = activeWsMaintenance.maintenanceMessage,
                     untilMillis = activeWsMaintenance.maintenanceUntil,
                     lang = currentLanguage,
-                    onLogout = { currentUser = null }
+                    onLogout = { logout() }
                 )
             } else {
             if (currentUser == null) {
@@ -582,7 +594,7 @@ fun App() {
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Çalışan kayıtları artık İK ve yetkili mühendis tarafından yönetiliyor.")
                     Text("Çalışan hesabıyla uygulamaya giriş kapatılmıştır.")
-                    Button(onClick = { currentUser = null }) { Text("Oturumu kapat") }
+                    Button(onClick = { logout() }) { Text("Oturumu kapat") }
                 }
             } else if (currentUser!!.workspaceId.isBlank() && currentUser!!.role != "manager" && currentUser!!.role != "boss") {
                 // Yönetici ilk girişte şantiye kurmaya ZORLANMAZ; doğrudan uygulamaya girer
@@ -638,13 +650,13 @@ fun App() {
                             }
                         }
                     },
-                    onLogout = { currentUser = null }
+                    onLogout = { logout() }
                 )
             } else if (currentUser!!.workspaceStatus == "pending") {
                 StandbyScreen(
                     userName = currentUser!!.name,
                     shortId = currentUser!!.shortId,
-                    onLogout = { currentUser = null }
+                    onLogout = { logout() }
                 )
             } else {
                 val visibleTabs = remember(currentUser!!.role) {
@@ -974,7 +986,7 @@ fun App() {
                     isOnline = isOnline,
                     darkTheme = darkTheme,
                     onDarkThemeChange = { darkTheme = it },
-                    onLogout = { currentUser = null },
+                    onLogout = { logout() },
                     onSwitchWorkspace = { wsId ->
                         usersRepo.updateUserWorkspace(currentUser!!.email, wsId, "approved") { ok, _ ->
                             if (ok) {
