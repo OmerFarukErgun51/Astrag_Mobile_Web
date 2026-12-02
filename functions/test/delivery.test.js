@@ -92,3 +92,17 @@ test("notification timestamps preserve the event time instead of retry or login 
   assert.equal(f.sent[0].data.sentAt, String(f.args.event.occurredAt));
   assert.ok([...f.rows.entries()].some(([path, data]) => path.startsWith("PushPending/") && data.event.occurredAt === f.args.event.occurredAt));
 });
+
+test("display names and task context reach both the phone and pending queue", async () => {
+  const f = fixture();
+  f.args.event.projectId = "p";
+  f.args.plans[0].taskTitle = "Pano";
+  f.rows.set("Santiyeler/a", { name: "Halkalı Metro" });
+  f.rows.set("Santiyeler/a/GorevKategorileri/p", { name: "SCADA Otomasyon" });
+  await deliverPlans(f.args);
+  assert.equal(f.sent[0].data.workspaceName, "Halkalı Metro");
+  assert.equal(f.sent[0].data.projectName, "SCADA Otomasyon");
+  assert.equal(f.sent[0].data.taskTitle, "Pano");
+  const pending = [...f.rows.entries()].find(([path]) => path.startsWith("PushPending/"))[1];
+  assert.equal(pending.event.projectName, "SCADA Otomasyon");
+});

@@ -20,7 +20,8 @@ function planEvent({ category, before, after, users, siteId, task, bucket, notif
     const ownTest = notifySender && ["task_message", "task_blocked", "task_resolved"].includes(kind);
     const targets = [...new Set([...recipients, ...(ownTest ? [actor] : [])].map(email))].filter(target => target &&
       (ownTest || target !== email(actor)) && allowed.has(target));
-    if (targets.length) plans.push({ kind, title, body, recipients: targets, referenceId, urgent, actorEmail: email(actor) });
+    if (targets.length) plans.push({ kind, title, body, recipients: targets, referenceId, urgent, actorEmail: email(actor),
+      taskTitle: String((category === "task_message" ? task : after)?.title || "").slice(0, 160) });
   }
   if (category === "leave") {
     const contact = after.employeeId ? email(after.recordedByEmail) : email(after.workerEmail);

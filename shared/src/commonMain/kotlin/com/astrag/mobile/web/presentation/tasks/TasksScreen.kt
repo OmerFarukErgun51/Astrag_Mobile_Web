@@ -132,6 +132,10 @@ fun TasksScreen(
     // da otomatik açılır. Diğer görev bildirimlerinde (yeni görev/onay bekliyor/vs.) yalnız karta
     // gidilir, hiçbir diyalog açılmaz.
     targetTaskAutoOpenSorun: Boolean = false,
+    targetTaskAutoOpenMessages: Boolean = false,
+    targetTaskProjectId: String? = null,
+    targetTaskCategoryId: String? = null,
+    targetTaskEventId: String? = null,
     onTargetTaskConsumed: () -> Unit = {}
 ) {
     val repo        = rememberTasksRepository()
@@ -146,7 +150,7 @@ fun TasksScreen(
     var selectedProjectId   by remember { mutableStateOf("") }
     var selectedCategoryId  by remember { mutableStateOf("all") }
     var tasks               by remember { mutableStateOf<List<Task>>(emptyList()) }
-    var allTasks            by remember { mutableStateOf<List<Task>>(emptyList()) }
+    var allTasks            by remember(workspaceId) { mutableStateOf<List<Task>>(emptyList()) }
     var activeTab           by remember { mutableIntStateOf(0) } // 0=Aktif, 1=Tamamlanan
     var showCategoryDropdown by remember { mutableStateOf(false) }
     var showProjectDropdown  by remember { mutableStateOf(false) }
@@ -253,12 +257,20 @@ fun TasksScreen(
     // (observeTasks) tamamlanmasını beklemeye gerek kalmaz, kart hemen listede belirir.
     var localTargetTaskId by remember { mutableStateOf<String?>(null) }
     var localAutoOpenSorun by remember { mutableStateOf(false) }
+    var localAutoOpenMessages by remember { mutableStateOf(false) }
+    var localTargetProjectId by remember { mutableStateOf<String?>(null) }
+    var localTargetCategoryId by remember { mutableStateOf<String?>(null) }
+    var localTargetEventId by remember { mutableStateOf<String?>(null) }
     val taskListState = rememberLazyListState()
-    LaunchedEffect(targetTaskId, allTasks) {
+    LaunchedEffect(targetTaskId, targetTaskProjectId, targetTaskCategoryId, targetTaskEventId, allTasks) {
         val target = targetTaskId ?: return@LaunchedEffect
-        val t = allTasks.firstOrNull { it.id == target } ?: return@LaunchedEffect
+        val t = com.astrag.mobile.web.domain.findNotificationTask(allTasks, target, targetTaskProjectId, targetTaskCategoryId) ?: return@LaunchedEffect
         localTargetTaskId = target
         localAutoOpenSorun = targetTaskAutoOpenSorun
+        localAutoOpenMessages = targetTaskAutoOpenMessages
+        localTargetProjectId = t.projectId
+        localTargetCategoryId = t.categoryId
+        localTargetEventId = targetTaskEventId
         selectedProjectId = t.projectId
         selectedCategoryId = "all"
         activeTab = if (t.status == "completed") 1 else 0
@@ -328,7 +340,7 @@ fun TasksScreen(
     // efektle ayarlandı; filteredTasks bu değişikliği yansıtınca burası tetiklenir).
     LaunchedEffect(localTargetTaskId, filteredTasks) {
         val target = localTargetTaskId ?: return@LaunchedEffect
-        val index = filteredTasks.indexOfFirst { it.id == target }
+        val index = filteredTasks.indexOfFirst { it.id == target && it.projectId == localTargetProjectId && it.categoryId == localTargetCategoryId }
         if (index >= 0) {
             taskListState.animateScrollToItem(index)
         }
@@ -934,7 +946,7 @@ fun TasksScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding    = PaddingValues(vertical = 10.dp)
                     ) {
-                        items(filteredTasks, key = { it.id }) { task ->
+                        items(filteredTasks, key = { "${it.projectId}/${it.categoryId}/${it.id}" }) { task ->
                             TaskCard(
                                 task        = task,
                                 currentUser = user,
@@ -952,8 +964,10 @@ fun TasksScreen(
                                 },
                                 onSnack     = { snackMessage = it },
                                 onLogActivity = onLogActivity,
-                                highlightTaskId = localTargetTaskId,
-                                autoOpenSorun = localAutoOpenSorun
+                                highlightTaskId = localTargetTaskId?.takeIf { task.projectId == localTargetProjectId && task.categoryId == localTargetCategoryId },
+                                autoOpenSorun = localAutoOpenSorun,
+                                autoOpenMessages = localAutoOpenMessages,
+                                highlightEventId = localTargetEventId
                             )
                         }
                     }
@@ -992,7 +1006,9 @@ internal fun TaskCard(
     // true ise VE highlightTaskId bu karta denk geliyorsa Sorun diyaloğu otomatik açılır (yalnız
     // gerçek "sorun bildirildi" bildirimi için) — diğer görev bildirimlerinde yalnız karta
     // gidilir, ekstra bir şey açılmaz.
-    autoOpenSorun: Boolean = false
+    autoOpenSorun: Boolean = false,
+    autoOpenMessages: Boolean = false,
+    highlightEventId: String? = null
 ) {
     val isCompleted = task.status == "completed"
     val isBlocked   = task.status == "blocked"
@@ -1020,13 +1036,20 @@ internal fun TaskCard(
     var showAddAssigneeDialog by remember { mutableStateOf(false) }
     var showAssigneesInfo by remember { mutableStateOf(false) }
 
-    // Bildirimden bu karta gelindiyse, Sorun diyaloğunu bir kez otomatik aç (tekrar tekrar
-    // açılmasın diye task.id bazlı guard — kullanıcı manuel kapatınca geri açılmamalı).
+    // Open a notification destination once per event; a later message about the
+    // same task may open the conversation again after the user closed it.
     var autoOpenHandledFor by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(highlightTaskId, task.id) {
-        if (highlightTaskId != null && highlightTaskId == task.id && autoOpenHandledFor != task.id) {
-            autoOpenHandledFor = task.id
-            if (autoOpenSorun) showSorun = true
+    LaunchedEffect(highlightTaskId, highlightEventId, task.id) {
+        val openingId = highlightEventId ?: task.id
+        if (highlightTaskId != null && highlightTaskId == task.id && autoOpenHandledFor != openingId) {
+            autoOpenHandledFor = openingId
+            if (autoOpenMessages) {
+                showSorun = false
+                showProgressFeed = true
+            } else if (autoOpenSorun) {
+                showProgressFeed = false
+                showSorun = true
+            }
         }
     }
 
