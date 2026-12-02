@@ -224,7 +224,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                                 order     = doc.getLong("order")?.toInt() ?: 0,
                                 createdAt = doc.getLong("createdAt") ?: 0L
                             )
-                        }.sortedBy { it.order }
+                        }.sortedWith(compareBy({ it.createdAt }, { it.name }))
                         onUpdate(projs)
                     }
                 ({ reg.remove() })
@@ -232,15 +232,18 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── Proje ekle ───────────────────────────────────────────────────
             addProject = { workspaceId, name, onDone ->
-                val projId = name.trim().replace("/", "-")
+                // Belge kimliği addan TÜRETİLMEZ: aynı/benzer adlı ya da yeniden adlandırılmış
+                // bir projenin üzerine yazılmasın diye Firestore'un rastgele kimliği kullanılır.
+                val ref = db.collection(SANTIYELER).document(workspaceId)
+                    .collection(GOREV_KATEGORILERI).document()
+                val now = System.currentTimeMillis()
                 val data = mapOf(
-                    "id"        to projId,
+                    "id"        to ref.id,
                     "name"      to name.trim(),
-                    "order"     to System.currentTimeMillis().toInt(),
-                    "createdAt" to System.currentTimeMillis()
+                    "order"     to now,
+                    "createdAt" to now
                 )
-                projectRef(db, workspaceId, projId)
-                    .set(data)
+                ref.set(data)
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
@@ -273,7 +276,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                                 order     = doc.getLong("order")?.toInt() ?: 0,
                                 createdAt = doc.getLong("createdAt") ?: 0L
                             )
-                        }.sortedBy { it.order }
+                        }.sortedWith(compareBy({ it.createdAt }, { it.name }))
                         onUpdate(cats)
                     }
                 ({ reg.remove() })
@@ -281,15 +284,16 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── Kategori ekle ───────────────────────────────────────────────
             addCategory = { workspaceId, projectId, name, onDone ->
-                val catId = name.trim().replace("/", "-")
+                // Proje ile aynı gerekçe: kimlik addan türetilmez.
+                val ref = projectRef(db, workspaceId, projectId).collection(KATEGORILER).document()
+                val now = System.currentTimeMillis()
                 val data = mapOf(
-                    "id"        to catId,
+                    "id"        to ref.id,
                     "name"      to name.trim(),
-                    "order"     to System.currentTimeMillis().toInt(),
-                    "createdAt" to System.currentTimeMillis()
+                    "order"     to now,
+                    "createdAt" to now
                 )
-                categoryRef(db, workspaceId, projectId, catId)
-                    .set(data)
+                ref.set(data)
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },
@@ -347,11 +351,10 @@ actual fun rememberTasksRepository(): TasksRepository {
             // ── Görev kaydet (Duruma göre Aktif veya Tamamlanan koleksiyonuna yazar) ──
             saveTask = { workspaceId, projectId, categoryId, task, onDone ->
                 val createdAtVal = if (task.createdAt == 0L) System.currentTimeMillis() else task.createdAt
-                // Yeni görev: belge ID = başlık. Var olan görev: belge ID sabit kalır (değişmez).
-                val docId = if (task.id.isBlank()) {
-                    task.title.trim().replace("/", "-").ifBlank { "görev_${System.currentTimeMillis()}" }
-                } else {
-                    task.id  // Başlık değişse bile orijinal belge path korunur
+                // Yeni görev: Firestore'un rastgele kimliği (başlıktan türetilirse aynı başlıklı
+                // ikinci görev öncekinin üzerine yazar). Var olan görev: belge ID sabit kalır.
+                val docId = task.id.ifBlank {
+                    categoryRef(db, workspaceId, projectId, categoryId).collection(AKTIF_GOVERLER).document().id
                 }
                 val finalTask = task.copy(id = docId, projectId = projectId, categoryId = categoryId)
                 val data = taskToMap(finalTask, createdAtVal)

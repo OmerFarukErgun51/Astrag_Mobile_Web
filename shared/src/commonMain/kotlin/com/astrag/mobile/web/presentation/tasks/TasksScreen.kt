@@ -61,6 +61,7 @@ import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import com.astrag.mobile.web.presentation.dashboard.components.formatTimestamp
 import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 import com.astrag.mobile.web.presentation.navigation.Localization
+import com.astrag.mobile.web.domain.isEntityNameTaken
 import com.astrag.mobile.web.presentation.receipts.rememberReceiptScanner
 import com.astrag.mobile.web.presentation.receipts.rememberCameraLauncher
 import com.astrag.mobile.web.presentation.receipts.ReceiptDatePickerDialog
@@ -167,6 +168,8 @@ fun TasksScreen(
     var projectToDelete     by remember { mutableStateOf<Project?>(null) }
     var projectToRename     by remember { mutableStateOf<Project?>(null) }
     var projContextMenuId   by remember { mutableStateOf<String?>(null) } // hangi proje için ⋮ menüsü açık
+    // Yeni eklenen proje, kimliği rastgele olduğu için adıyla bulunup seçilir (adlar tekildir).
+    var pendingSelectProjectName by remember { mutableStateOf<String?>(null) }
 
     val canAssign = user.role == "manager" || user.role == "engineer" || user.role == "foreman"
     // Proje/kategori OLUŞTURMA-DÜZENLEME-SİLME yetkisi canAssign'dan (görev verme yetkisi) AYRI:
@@ -194,6 +197,15 @@ fun TasksScreen(
 
     // Seçili proje artık listede yoksa (silindi/hiç seçilmediyse) ilk projeyi otomatik seç.
     LaunchedEffect(projectDocs) {
+        val pending = pendingSelectProjectName
+        if (pending != null) {
+            val created = projectDocs.firstOrNull { isEntityNameTaken(pending, listOf(it.id to it.name)) }
+            if (created != null) {
+                selectedProjectId = created.id
+                pendingSelectProjectName = null
+                return@LaunchedEffect
+            }
+        }
         if (selectedProjectId.isBlank() || projectDocs.none { it.id == selectedProjectId }) {
             selectedProjectId = projectDocs.firstOrNull()?.id ?: ""
         }
@@ -346,10 +358,14 @@ fun TasksScreen(
     if (showAddProject) {
         AddProjectDialog(
             lang      = lang,
+            isTaken   = { name -> isEntityNameTaken(name, projectDocs.map { it.id to it.name }) },
             onAdd     = { name ->
-                val newProjId = name.trim().replace("/", "-")
-                repo.addProject(workspaceId, name) { ok, _ ->
-                    if (ok) selectedProjectId = newProjId
+                pendingSelectProjectName = name.trim()
+                repo.addProject(workspaceId, name) { ok, err ->
+                    if (!ok) {
+                        pendingSelectProjectName = null
+                        snackMessage = "${Localization.t("Hata:", lang)} $err"
+                    }
                 }
             },
             onDismiss = { showAddProject = false }
@@ -359,7 +375,12 @@ fun TasksScreen(
     if (showAddCategory) {
         AddCategoryDialog(
             lang      = lang,
-            onAdd     = { name -> repo.addCategory(workspaceId, selectedProjectId, name) { _, _ -> } },
+            isTaken   = { name -> isEntityNameTaken(name, categories.map { it.id to it.name }) },
+            onAdd     = { name ->
+                repo.addCategory(workspaceId, selectedProjectId, name) { ok, err ->
+                    if (!ok) snackMessage = "${Localization.t("Hata:", lang)} $err"
+                }
+            },
             onDismiss = { showAddCategory = false }
         )
     }
@@ -453,6 +474,7 @@ fun TasksScreen(
     // günceller, selectedCategoryId'nin değişmesine gerek yok.
     categoryToRename?.let { cat ->
         var newCatName by remember(cat.id) { mutableStateOf(cat.name) }
+        val catNameTaken = isEntityNameTaken(newCatName, categories.map { it.id to it.name }, exceptId = cat.id)
         AlertDialog(
             onDismissRequest = { categoryToRename = null },
             title   = { Text(Localization.t("Kategoriyi Adlandır", lang)) },
@@ -461,16 +483,21 @@ fun TasksScreen(
                     value         = newCatName,
                     onValueChange = { newCatName = it },
                     label         = { Text(Localization.t("Yeni İsim", lang)) },
+                    isError       = catNameTaken,
+                    supportingText = if (catNameTaken) {
+                        { Text(Localization.t("Bu isimde bir kategori zaten var.", lang)) }
+                    } else null,
                     singleLine    = true,
                     modifier      = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
                 TextButton(
-                    enabled = newCatName.isNotBlank() && newCatName != cat.name,
+                    enabled = newCatName.isNotBlank() && newCatName.trim() != cat.name && !catNameTaken,
                     onClick = {
-                        repo.renameCategory(workspaceId, cat.projectId, cat.id, newCatName) { ok, err ->
-                            snackMessage = if (ok) Localization.t("\"${cat.name}\" → \"$newCatName\" olarak güncellendi.", lang) else "${Localization.t("Hata:", lang)} $err"
+                        val trimmedCat = newCatName.trim()
+                        repo.renameCategory(workspaceId, cat.projectId, cat.id, trimmedCat) { ok, err ->
+                            snackMessage = if (ok) Localization.t("\"${cat.name}\" → \"$trimmedCat\" olarak güncellendi.", lang) else "${Localization.t("Hata:", lang)} $err"
                         }
                         categoryToRename = null
                     }
@@ -510,6 +537,7 @@ fun TasksScreen(
     // adlarına proje adı hiç karışmadığı için) dokunulmasına gerek yok.
     projectToRename?.let { proj ->
         var newProjName by remember(proj.id) { mutableStateOf(proj.name) }
+        val projNameTaken = isEntityNameTaken(newProjName, projectDocs.map { it.id to it.name }, exceptId = proj.id)
         AlertDialog(
             onDismissRequest = { projectToRename = null },
             title   = { Text(Localization.t("Projeyi Adlandır", lang)) },
@@ -518,13 +546,17 @@ fun TasksScreen(
                     value         = newProjName,
                     onValueChange = { newProjName = it },
                     label         = { Text(Localization.t("Yeni İsim", lang)) },
+                    isError       = projNameTaken,
+                    supportingText = if (projNameTaken) {
+                        { Text(Localization.t("Bu isimde bir proje zaten var.", lang)) }
+                    } else null,
                     singleLine    = true,
                     modifier      = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
                 TextButton(
-                    enabled = newProjName.isNotBlank() && newProjName.trim() != proj.name,
+                    enabled = newProjName.isNotBlank() && newProjName.trim() != proj.name && !projNameTaken,
                     onClick = {
                         val trimmedNew = newProjName.trim()
                         repo.renameProject(workspaceId, proj.id, trimmedNew) { ok, err ->
@@ -934,7 +966,9 @@ fun TasksScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding    = PaddingValues(vertical = 10.dp)
                     ) {
-                        items(filteredTasks, key = { it.id }) { task ->
+                        // Eski görevlerin kimliği başlıktı; farklı kategorilerde aynı başlık olabildiğinden
+                        // anahtar proje+kategori+kimlikten oluşur (aynı anahtar listeyi çökertir).
+                        items(filteredTasks, key = { "${it.projectId}/${it.categoryId}/${it.id}" }) { task ->
                             TaskCard(
                                 task        = task,
                                 currentUser = user,
@@ -2339,8 +2373,9 @@ private fun TaskSorunDialog(
 // ════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun AddProjectDialog(lang: String, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
+private fun AddProjectDialog(lang: String, isTaken: (String) -> Boolean, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
+    val taken = isTaken(name)
     AlertDialog(
         onDismissRequest = onDismiss,
         title            = { Text(Localization.t("Proje Ekle", lang), fontWeight = FontWeight.Bold) },
@@ -2349,14 +2384,18 @@ private fun AddProjectDialog(lang: String, onAdd: (String) -> Unit, onDismiss: (
                 value         = name,
                 onValueChange = { name = it },
                 label         = { Text(Localization.t("Proje Adı", lang)) },
+                isError       = taken,
+                supportingText = if (taken) {
+                    { Text(Localization.t("Bu isimde bir proje zaten var.", lang)) }
+                } else null,
                 singleLine    = true,
                 modifier      = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
             Button(
-                onClick  = { if (name.isNotBlank()) { onAdd(name.trim()); onDismiss() } },
-                enabled  = name.isNotBlank()
+                onClick  = { if (name.isNotBlank() && !taken) { onAdd(name.trim()); onDismiss() } },
+                enabled  = name.isNotBlank() && !taken
             ) { Text(Localization.t("Ekle", lang)) }
         },
         dismissButton = {
@@ -2366,8 +2405,9 @@ private fun AddProjectDialog(lang: String, onAdd: (String) -> Unit, onDismiss: (
 }
 
 @Composable
-private fun AddCategoryDialog(lang: String, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
+private fun AddCategoryDialog(lang: String, isTaken: (String) -> Boolean, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
+    val taken = isTaken(name)
     AlertDialog(
         onDismissRequest = onDismiss,
         title            = { Text(Localization.t("Kategori Ekle", lang), fontWeight = FontWeight.Bold) },
@@ -2376,14 +2416,18 @@ private fun AddCategoryDialog(lang: String, onAdd: (String) -> Unit, onDismiss: 
                 value         = name,
                 onValueChange = { name = it },
                 label         = { Text(Localization.t("Kategori Adı", lang)) },
+                isError       = taken,
+                supportingText = if (taken) {
+                    { Text(Localization.t("Bu isimde bir kategori zaten var.", lang)) }
+                } else null,
                 singleLine    = true,
                 modifier      = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
             Button(
-                onClick  = { if (name.isNotBlank()) { onAdd(name.trim()); onDismiss() } },
-                enabled  = name.isNotBlank()
+                onClick  = { if (name.isNotBlank() && !taken) { onAdd(name.trim()); onDismiss() } },
+                enabled  = name.isNotBlank() && !taken
             ) { Text(Localization.t("Ekle", lang)) }
         },
         dismissButton = {
@@ -2730,9 +2774,7 @@ private fun CreateTaskDialog(
                             )
                         }
                         val task = Task(
-                            // Boş bırakılır: saveTask, ID boşsa başlıktan üretir (id=başlık, sonra
-                            // hiç değişmez) — burada rastgele newTaskId() atanırsa bu mantık atlanır
-                            // ve görev kalıcı olarak sayısal (başlıksız) bir ID ile saklanır.
+                            // Boş bırakılır: saveTask yeni görev için Firestore'un rastgele kimliğini üretir.
                             id            = "",
                             title         = title.trim(),
                             categoryId    = catId,
