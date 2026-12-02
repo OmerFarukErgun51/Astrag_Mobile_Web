@@ -30,9 +30,12 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
   if (!plans.length) return;
   const workspace = event.workspaceName ? null : await db.doc(`Santiyeler/${event.siteId}`).get();
   const project = !event.projectName && event.projectId ? await db.doc(`Santiyeler/${event.siteId}/GorevKategorileri/${event.projectId}`).get() : null;
+  const taskCategory = !event.taskCategoryName && event.projectId && event.categoryId
+    ? await db.doc(`Santiyeler/${event.siteId}/GorevKategorileri/${event.projectId}/Kategoriler/${event.categoryId}`).get() : null;
   const displayName = (value, fallback) => typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim().slice(0, 160) : fallback;
   const workspaceName = displayName(event.workspaceName || workspace?.data()?.name, event.siteId);
   const projectName = displayName(event.projectName || project?.data()?.name, event.projectId || "");
+  const taskCategoryName = displayName(event.taskCategoryName || taskCategory?.data()?.name, event.categoryId || "");
   for (const plan of plans) {
     for (const recipient of plan.recipients) {
       const profile = await db.doc(`Kullanicilar/${recipient}`).get();
@@ -46,7 +49,7 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
           recipient, plan: { ...plan, recipients: [recipient] },
           event: { id: event.id, siteId: event.siteId, projectId: event.projectId || "", categoryId: event.categoryId || "",
             sourcePath: event.sourcePath || "", sourceStatus: event.sourceStatus || "", decisionAt: String(event.decisionAt || 0),
-            occurredAt: event.occurredAt || Date.now(), workspaceName, projectName },
+            occurredAt: event.occurredAt || Date.now(), workspaceName, projectName, taskCategoryName },
           expireAt: Timestamp.fromMillis(Date.now() + 86400_000)
         });
       });
@@ -76,7 +79,7 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
               category: plan.kind.startsWith("leave_") ? "leave" : "task", kind: plan.kind,
               referenceId: String(plan.referenceId || ""), projectId: event.projectId || "", categoryId: event.categoryId || "",
               title: plan.title, body: plan.body, urgent: String(plan.urgent), sentAt: String(event.occurredAt || Date.now()),
-              workspaceName, projectName, taskTitle: plan.taskTitle || "" };
+              workspaceName, projectName, taskCategoryName, taskTitle: plan.taskTitle || "" };
           await messaging.send(buildMessage(registration, payloadData, plan, Date.now()));
           await log.set({ state: "sent", sentAt: FieldValue.serverTimestamp(), leaseUntil: FieldValue.delete() }, { merge: true });
         } catch (error) {

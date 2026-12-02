@@ -106,13 +106,27 @@ test("notification timestamps preserve the event time instead of retry or login 
 test("display names and task context reach both the phone and pending queue", async () => {
   const f = fixture();
   f.args.event.projectId = "p";
+  f.args.event.categoryId = "c";
   f.args.plans[0].taskTitle = "Pano";
   f.rows.set("Santiyeler/a", { name: "Halkalı Metro" });
   f.rows.set("Santiyeler/a/GorevKategorileri/p", { name: "SCADA Otomasyon" });
+  f.rows.set("Santiyeler/a/GorevKategorileri/p/Kategoriler/c", { name: "Kablo çekimi" });
   await deliverPlans(f.args);
   assert.equal(f.sent[0].data.workspaceName, "Halkalı Metro");
   assert.equal(f.sent[0].data.projectName, "SCADA Otomasyon");
+  assert.equal(f.sent[0].data.taskCategoryName, "Kablo çekimi");
   assert.equal(f.sent[0].data.taskTitle, "Pano");
   const pending = [...f.rows.entries()].find(([path]) => path.startsWith("PushPending/"))[1];
   assert.equal(pending.event.projectName, "SCADA Otomasyon");
+  assert.equal(pending.event.taskCategoryName, "Kablo çekimi");
+});
+
+test("replayed notifications retain the category name and old queues resolve it from the category path", async () => {
+  for (const cached of [true, false]) {
+    const f = fixture();
+    Object.assign(f.args.event, { projectId: "p", categoryId: "c", ...(cached ? { taskCategoryName: "Kablo çekimi" } : {}) });
+    f.rows.set("Santiyeler/a/GorevKategorileri/p/Kategoriler/c", { name: "Kablo çekimi" });
+    await deliverPlans(f.args);
+    assert.equal(f.sent[0].data.taskCategoryName, "Kablo çekimi");
+  }
 });

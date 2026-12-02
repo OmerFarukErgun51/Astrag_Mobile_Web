@@ -15,11 +15,13 @@ fun phoneNotificationText(data: Map<String, String>): PhoneNotificationText {
     if (data["category"] == "task") {
         val project = data["projectName"]?.takeIf { it.isNotBlank() } ?: data["projectId"].orEmpty()
         if (project.isNotBlank()) lines += "Proje: $project"
-        val taskTitle = data["taskTitle"]?.takeIf { it.isNotBlank() }
-            ?: data["title"]?.takeIf { data["kind"] == "task_message" && it.startsWith("Görev mesajı · ") }?.removePrefix("Görev mesajı · ")
-        if (!taskTitle.isNullOrBlank()) lines += "Görev: $taskTitle"
+        val taskCategory = data["taskCategoryName"]?.takeIf { it.isNotBlank() }
+            ?: data["categoryId"]?.takeIf { it.isNotBlank() }
+        if (taskCategory != null) lines += "Görev: $taskCategory"
     }
-    if (data["kind"] != "task_message") data["title"]?.takeIf { it.isNotBlank() }?.let { lines += it }
+    if (data["kind"] != "task_message") data["title"]?.takeIf { it.isNotBlank() }?.let {
+        lines += if (data["category"] == "task") it.substringBefore(" · ") else it
+    }
     lines += data["body"]?.takeIf { it.isNotBlank() } ?: "Yeni bir güncelleme var."
     return PhoneNotificationText(if (workspace.isNotBlank()) "Şantiye: $workspace" else "AstraG", lines.joinToString("\n"))
 }

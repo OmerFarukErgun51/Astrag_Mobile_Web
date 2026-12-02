@@ -36,11 +36,27 @@ class PhoneNotificationTest {
 
     @Test fun notificationContentShowsSiteAboveProjectAndKeepsTheMessage() {
         val content = phoneNotificationText(payload + mapOf("kind" to "task_message", "workspaceName" to "Halkalı Metro",
-            "projectName" to "SCADA", "taskTitle" to "Pano", "body" to "Ali: Kontrol edin.", "title" to "Görev mesajı · Pano"))
+            "projectName" to "SCADA", "taskCategoryName" to "Kablo çekimi", "taskTitle" to "Pano", "body" to "Ali: Kontrol edin.", "title" to "Görev mesajı · Pano"))
         assertEquals("Şantiye: Halkalı Metro", content.title)
-        assertEquals("Proje: SCADA\nGörev: Pano\nAli: Kontrol edin.", content.body)
+        assertEquals("Proje: SCADA\nGörev: Kablo çekimi\nAli: Kontrol edin.", content.body)
         val leave = phoneNotificationText(payload + mapOf("category" to "leave", "kind" to "leave_decision", "title" to "İzin onaylandı", "body" to "Sonuç hazır."))
         assertEquals("İzin onaylandı\nSonuç hazır.", leave.body)
+    }
+
+    @Test fun problemAndResolutionShowCategoryWithoutRepeatingTheTaskTitle() {
+        for ((kind, title) in listOf("task_blocked" to "Görevde sorun", "task_resolved" to "Sorun çözüldü")) {
+            val content = phoneNotificationText(payload + mapOf("kind" to kind, "workspaceName" to "Halkalı Metro",
+                "projectName" to "T7", "taskCategoryName" to "Kablo çekimi", "taskTitle" to "halkalı",
+                "title" to "$title · halkalı", "body" to "Yasin Kır: Kontrol edin."))
+            assertEquals("Şantiye: Halkalı Metro", content.title)
+            assertEquals("Proje: T7\nGörev: Kablo çekimi\n$title\nYasin Kır: Kontrol edin.", content.body)
+        }
+    }
+
+    @Test fun olderPayloadUsesCategoryIdAndNeverSubstitutesTheTaskTitle() {
+        val content = phoneNotificationText(payload + mapOf("kind" to "task_message", "projectId" to "p", "categoryId" to "c",
+            "taskTitle" to "halkalı", "body" to "Yasin: Mesaj"))
+        assertEquals("Proje: p\nGörev: c\nYasin: Mesaj", content.body)
     }
 
     @Test fun repeatedTaskIdsAreResolvedWithinTheNotificationProjectAndCategory() {
