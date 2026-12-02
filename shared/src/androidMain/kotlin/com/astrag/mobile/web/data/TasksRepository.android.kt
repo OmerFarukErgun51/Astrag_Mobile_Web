@@ -401,7 +401,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                     .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 10, java.util.concurrent.TimeUnit.SECONDS)
                     .build()
                 androidx.work.WorkManager.getInstance(context)
-                    .enqueueUniqueWork("task_photo_${projectId}_${categoryId}_${taskId}_$subfolder", androidx.work.ExistingWorkPolicy.REPLACE, workRequest)
+                    .enqueueUniqueWork("task_photo_${workspaceId}_${projectId}_${categoryId}_${taskId}_$subfolder", androidx.work.ExistingWorkPolicy.REPLACE, workRequest)
             },
 
             deleteEvidencePhoto = { workspaceId, projectId, categoryId, taskId, subfolder, onDone ->

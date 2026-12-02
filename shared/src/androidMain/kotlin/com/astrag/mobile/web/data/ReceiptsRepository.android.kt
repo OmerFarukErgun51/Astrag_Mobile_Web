@@ -117,6 +117,20 @@ private fun parseReceipt(doc: DocumentSnapshot): Receipt? {
     )
 }
 
+/**
+ * Fiş fotoğraf yükleme işinin adı. Fiş numarası (FIS-00001) her şantiyede baştan başladığından
+ * ad şantiye kimliğini de içerir; aksi halde iki şantiyedeki aynı numaralı fişler birbirinin
+ * yüklemesini REPLACE ile iptal ediyordu.
+ */
+internal fun receiptSyncWorkName(workspaceId: String, receiptId: String): String = "sync_${workspaceId}_$receiptId"
+
+/** Yeni adlı işi ve güncellemeden önce kuyruğa girmiş olabilecek eski adlı işi iptal eder. */
+private fun cancelReceiptSync(context: android.content.Context, workspaceId: String, receiptId: String) {
+    val wm = androidx.work.WorkManager.getInstance(context)
+    wm.cancelUniqueWork(receiptSyncWorkName(workspaceId, receiptId))
+    wm.cancelUniqueWork("sync_$receiptId")
+}
+
 @Composable
 actual fun rememberReceiptsRepository(): ReceiptsRepository {
     val db = remember { FirebaseFirestore.getInstance() }
@@ -191,7 +205,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     .build()
 
                 workManager.enqueueUniqueWork(
-                    "sync_${receipt.id}",
+                    receiptSyncWorkName(workspaceId, receipt.id),
                     ExistingWorkPolicy.REPLACE,
                     workRequest
                 )
@@ -292,7 +306,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                                                 )
                                                 .build()
                                             androidx.work.WorkManager.getInstance(context)
-                                                .enqueueUniqueWork("sync_${r.id}", androidx.work.ExistingWorkPolicy.REPLACE, retryRequest)
+                                                .enqueueUniqueWork(receiptSyncWorkName(workspaceId, r.id), androidx.work.ExistingWorkPolicy.REPLACE, retryRequest)
                                         }
                                         // Onay bekleyen fiş "aynası" (BekleyenFisler) bazı eski/yarışlı
                                         // yazımlarda hiç oluşmamış olabilir (bkz. App.kt onUpdateReceipt —
@@ -355,8 +369,8 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 // olur — SONRA yükleme işi tamamlanıp dosyayı Storage'a YENİDEN oluşturur. Fiş zaten
                 // silindiği için bu dosyayı bir daha kimse silmez → kalıcı yetim dosya. Bu yüzden
                 // silmeden ÖNCE bekleyen/çalışan yükleme işi iptal edilir (ReceiptsRepository.android.kt
-                // saveReceipt'teki "sync_${receipt.id}" adıyla aynı iş).
-                androidx.work.WorkManager.getInstance(context).cancelUniqueWork("sync_$id")
+                // saveReceipt'teki receiptSyncWorkName adıyla aynı iş).
+                cancelReceiptSync(context, workspaceId, id)
 
                 // Firestore belgesini anında sil (yerel veritabanında hemen kaybolur, çevrimdışı-dostu!)
                 receiptDoc(db, workspaceId, category, monthFolder, id).delete()
@@ -402,7 +416,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     // Aynı yarış durumu tekli silmedeki gibi: her fiş için bekleyen/çalışan yükleme
                     // işi, Firestore/Storage silmelerinden ÖNCE iptal edilir (bkz. deleteReceipt).
                     receiptsToDelete.forEach { r ->
-                        androidx.work.WorkManager.getInstance(context).cancelUniqueWork("sync_${r.id}")
+                        cancelReceiptSync(context, workspaceId, r.id)
                     }
 
                     // Firestore WriteBatch en fazla 500 işlem alır — 500'lük gruplara böl.
