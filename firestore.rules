@@ -296,7 +296,7 @@ service cloud.firestore {
           && before.paid == false && after.paid == false));
     }
     function workerReceiptMirror(wsId, receiptId, data) {
-      let source = get(/databases/$(database)/documents/Santiyeler/$(wsId)/Fisler/$(data.category)/$(data.monthFolder)/$(receiptId)).data;
+      let source = getAfter(/databases/$(database)/documents/Santiyeler/$(wsId)/Fisler/$(data.category)/$(data.monthFolder)/$(receiptId)).data;
       return isWorkerRecord(source) && source.paid == false && data.paid == false
         && data.diff(source).affectedKeys().hasOnly(['monthFolder']);
     }
@@ -603,6 +603,7 @@ service cloud.firestore {
 
       // Ödenmemiş fişlerin ay-bağımsız aynası (Yönetim Paneli'nin "Onay Bekleyen" sayacı için).
       match /BekleyenFisler/{receiptId} {
+        allow get: if signedIn() && memberOf(wsId) && resource == null;
         allow read: if signedIn() && memberOf(wsId) && workerRecordReader(wsId, resource.data, 'uploaderEmail');
         allow create: if signedIn() && memberOf(wsId) && (isWorkerRecord(request.resource.data)
           ? workerReceiptMirror(wsId, receiptId, request.resource.data) : (

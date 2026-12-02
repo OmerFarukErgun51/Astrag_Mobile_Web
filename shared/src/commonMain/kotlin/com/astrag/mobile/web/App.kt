@@ -1047,12 +1047,13 @@ fun App() {
                             if (newFolder != selReceiptMonthFolder) {
                                 receipts = receipts.filterNot { it.id == u.id }
                             }
-                            // Eski konumun silinmesi (deleteReceipt) o kaydın "onay bekleyen" aynasını da
-                            // siler — saveReceipt'in AYNI aynayı yeni duruma göre yeniden yazması bununla
-                            // yarışırsa (sırasız tamamlanırsa) ayna boşta kalabilir. Bu yüzden silme işlemi
-                            // TAMAMLANMADAN saveReceipt tetiklenmez.
-                            receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", original.id, original.category, oldFolder ?: "", false) { _, _ ->
-                                receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { _, _ -> }
+                            val workspaceId = currentUser?.workspaceId ?: ""
+                            // Preserve the source receipt until its photo has been copied and authorized for deletion.
+                            val relocatingPhoto = u.photoPath == original.photoPath && u.photoPath.startsWith("http")
+                            receiptsRepo.saveReceipt(workspaceId, currentWorkspace?.name ?: workspaceId, u) { saved, _ ->
+                                if (saved && !relocatingPhoto) {
+                                    receiptsRepo.deleteReceipt(workspaceId, original.id, original.category, oldFolder ?: "", true) { _, _ -> }
+                                }
                             }
                         } else {
                             receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { _, _ -> }

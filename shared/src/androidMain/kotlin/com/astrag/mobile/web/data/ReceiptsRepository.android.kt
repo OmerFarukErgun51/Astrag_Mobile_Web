@@ -2,6 +2,12 @@ package com.astrag.mobile.web.data
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
+import com.google.firebase.storage.StorageException
 import androidx.compose.ui.platform.LocalContext
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -70,31 +76,35 @@ private fun receiptDoc(db: FirebaseFirestore, workspaceId: String, category: Str
 private fun pendingReceiptDoc(db: FirebaseFirestore, workspaceId: String, id: String) =
     db.collection(SANTIYELER).document(workspaceId).collection(BEKLEYEN_FISLER).document(id)
 
-/** receipt ödenmemişse ayna dokümanını yazar/günceller; ödenmişse (varsa) aynadan kaldırır. */
-private fun syncPendingReceiptMirror(db: FirebaseFirestore, workspaceId: String, receipt: Receipt, createdAtVal: Long) {
-    val mirrorRef = pendingReceiptDoc(db, workspaceId, receipt.id)
-    if (receipt.paid) {
-        mirrorRef.delete()
-    } else {
-        mirrorRef.set(
-            hashMapOf(
-                "id" to receipt.id,
-                "category" to receipt.category,
-                "date" to receipt.date,
-                "amount" to receipt.amount,
-                "uploadedBy" to receipt.uploadedBy,
-                "uploaderEmail" to receipt.uploaderEmail,
-                "uploaderRole" to receipt.uploaderRole,
-                "employeeId" to receipt.employeeId,
-                "employeeName" to receipt.employeeName,
-                "monthFolder" to receiptMonthFolder(receipt.date),
-                "vendor" to receipt.vendor,
-                "photoPath" to receipt.photoPath,
-                "paid" to false,
-                "createdAt" to createdAtVal
-            )
-        )
+// Storage must verify the receipt while its authoritative Firestore record still exists.
+private suspend fun removeReceipt(
+    context: android.content.Context, db: FirebaseFirestore, workspaceId: String,
+    id: String, category: String, monthFolder: String, deleteStorage: Boolean
+) {
+    val mirror = pendingReceiptDoc(db, workspaceId, id).get().await()
+    val relocated = mirror.exists() && (mirror.getString("category") != category
+        || mirror.getString("monthFolder") != monthFolder)
+    if (!relocated) {
+        withContext(Dispatchers.IO) {
+            WorkManager.getInstance(context).cancelUniqueWork("sync_$id").result.get()
+        }
     }
+    if (deleteStorage) {
+        try {
+            FirebaseStorage.getInstance().reference.child(receiptStoragePath(workspaceId, category, monthFolder, id))
+                .delete().await()
+        } catch (error: StorageException) {
+            if (error.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw error
+        }
+    }
+    // A relocation may already have updated this shared mirror to the new category/month.
+    val batch = db.batch()
+    batch.delete(receiptDoc(db, workspaceId, category, monthFolder, id))
+    if (mirror.exists() && mirror.getString("category") == category
+        && mirror.getString("monthFolder") == monthFolder) {
+        batch.delete(mirror.reference)
+    }
+    batch.commit().await()
 }
 
 private fun parseReceipt(doc: DocumentSnapshot): Receipt? {
@@ -121,6 +131,7 @@ private fun parseReceipt(doc: DocumentSnapshot): Receipt? {
 actual fun rememberReceiptsRepository(): ReceiptsRepository {
     val db = remember { FirebaseFirestore.getInstance() }
     val context = LocalContext.current.applicationContext
+    val deletionScope = rememberCoroutineScope()
 
     return remember(db, context) {
         // Seçili aya ait 4 kategori dinleyicisi; ay değişince eskiler kaldırılır.
@@ -171,42 +182,47 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 )
 
                 val docRef = receiptDoc(db, workspaceId, receipt.category, monthFolder, receipt.id)
-                docRef.set(data)
-                    .addOnSuccessListener { receiptErrorsMap.remove(receipt.id); syncPendingReceiptMirror(db, workspaceId, receipt, createdAtVal) }
-                    .addOnFailureListener { e -> receiptErrorsMap[receipt.id] = e.message ?: "Kaydedilemedi" }
-
-                // Arayüze anında yanıt vermek için onDone callback'ini hemen tetikliyoruz (offline-safe)
-                onDone(true, null)
-
-                if (receipt.photoPath.isNotBlank()) {
-                    val workManager = WorkManager.getInstance(context)
-                    val syncData = workDataOf(
-                        "id" to receipt.id,
-                        "workspaceId" to workspaceId,
-                        "workspaceName" to workspaceName,
-                        "category" to receipt.category,
-                        "date" to receipt.date,
-                        "photoPath" to receipt.photoPath
-                    )
-                    val constraints = Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-
-                    val workRequest = OneTimeWorkRequestBuilder<ReceiptSyncWorker>()
-                        .setInputData(syncData)
-                        .setConstraints(constraints)
-                        .setBackoffCriteria(
-                            androidx.work.BackoffPolicy.EXPONENTIAL,
-                            10,
-                            TimeUnit.SECONDS
+                val saveBatch = db.batch()
+                saveBatch.set(docRef, data)
+                val mirrorRef = pendingReceiptDoc(db, workspaceId, receipt.id)
+                if (receipt.paid) saveBatch.delete(mirrorRef)
+                else saveBatch.set(mirrorRef, data + ("monthFolder" to monthFolder))
+                saveBatch.commit().addOnSuccessListener {
+                    receiptErrorsMap.remove(receipt.id)
+                    onDone(true, null)
+                    if (receipt.photoPath.isNotBlank()) {
+                        val workManager = WorkManager.getInstance(context)
+                        val syncData = workDataOf(
+                            "id" to receipt.id,
+                            "workspaceId" to workspaceId,
+                            "workspaceName" to workspaceName,
+                            "category" to receipt.category,
+                            "date" to receipt.date,
+                            "photoPath" to receipt.photoPath
                         )
-                        .build()
+                        val constraints = Constraints.Builder()
+                            .setRequiredNetworkType(NetworkType.CONNECTED)
+                            .build()
 
-                    workManager.enqueueUniqueWork(
-                        "sync_${receipt.id}",
-                        ExistingWorkPolicy.REPLACE,
-                        workRequest
-                    )
+                        val workRequest = OneTimeWorkRequestBuilder<ReceiptSyncWorker>()
+                            .setInputData(syncData)
+                            .setConstraints(constraints)
+                            .setBackoffCriteria(
+                                androidx.work.BackoffPolicy.EXPONENTIAL,
+                                10,
+                                TimeUnit.SECONDS
+                            )
+                            .build()
+
+                        workManager.enqueueUniqueWork(
+                            "sync_${receipt.id}",
+                            ExistingWorkPolicy.REPLACE,
+                            workRequest
+                        )
+                    }
+                }.addOnFailureListener { error ->
+                    receiptErrorsMap[receipt.id] = error.message ?: "Kaydedilemedi"
+                    onDone(false, error.message)
                 }
             },
             observeReceiptsForMonth = { workspaceId, monthFolder, onReceipts ->
@@ -323,36 +339,13 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     }
             },
             deleteReceipt = { workspaceId, id, category, monthFolder, deleteStorage, onDone ->
-                // KÖK NEDEN: fotoğraf henüz Storage'a yüklenmemişken (saveReceipt'in kuyruğa aldığı
-                // WorkManager işi "sync_$id" hâlâ bekliyor/çalışıyorken) fiş silinirse, aşağıdaki
-                // Storage.delete() o an ORTADA OLMAYAN bir dosyayı silmeye çalışıp sessizce başarısız
-                // olur — SONRA yükleme işi tamamlanıp dosyayı Storage'a YENİDEN oluşturur. Fiş zaten
-                // silindiği için bu dosyayı bir daha kimse silmez → kalıcı yetim dosya. Bu yüzden
-                // silmeden ÖNCE bekleyen/çalışan yükleme işi iptal edilir (ReceiptsRepository.android.kt
-                // saveReceipt'teki "sync_${receipt.id}" adıyla aynı iş).
-                androidx.work.WorkManager.getInstance(context).cancelUniqueWork("sync_$id")
-
-                // Firestore belgesini anında sil (yerel veritabanında hemen kaybolur, çevrimdışı-dostu!)
-                receiptDoc(db, workspaceId, category, monthFolder, id).delete()
-                    .addOnCompleteListener { task ->
-                        if (task.isSuccessful) {
-                            onDone(true, null)
-                        } else {
-                            onDone(false, task.exception?.message)
-                        }
+                deletionScope.launch {
+                    try {
+                        removeReceipt(context, db, workspaceId, id, category, monthFolder, deleteStorage)
+                        onDone(true, null)
+                    } catch (error: Exception) {
+                        onDone(false, error.message)
                     }
-                pendingReceiptDoc(db, workspaceId, id).delete()
-
-                // Eğer deleteStorage true ise resmi Storage'dan da arka planda sil. Başarısız olursa
-                // artık ESKİDEN OLDUĞU GİBİ sessizce yutulmuyor — en azından logda görünür kalır
-                // (bu repo'da Crashlytics/merkezi hata raporlama yok, bkz. admin panel Faz 3 planı).
-                if (deleteStorage) {
-                    FirebaseStorage.getInstance().reference
-                        .child(receiptStoragePath(workspaceId, category, monthFolder, id))
-                        .delete()
-                        .addOnFailureListener { e ->
-                            android.util.Log.e("ReceiptsRepository", "Storage silme başarısız: $id (${e.message})", e)
-                        }
                 }
             },
             payReceipt = { workspaceId, id, category, monthFolder, onDone ->
@@ -370,43 +363,17 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 pendingReceiptDoc(db, workspaceId, id).delete()
             },
             deleteReceiptsBulk = { workspaceId, receiptsToDelete, onDone ->
-                if (receiptsToDelete.isEmpty()) {
-                    onDone(true, null)
-                } else {
-                    // Aynı yarış durumu tekli silmedeki gibi: her fiş için bekleyen/çalışan yükleme
-                    // işi, Firestore/Storage silmelerinden ÖNCE iptal edilir (bkz. deleteReceipt).
-                    receiptsToDelete.forEach { r ->
-                        androidx.work.WorkManager.getInstance(context).cancelUniqueWork("sync_${r.id}")
-                    }
-
-                    // Firestore WriteBatch en fazla 500 işlem alır — 500'lük gruplara böl.
-                    val chunks = receiptsToDelete.chunked(500)
-                    var remaining = chunks.size
-                    var anyFailure: String? = null
-                    chunks.forEach { chunk ->
-                        val batch = db.batch()
-                        chunk.forEach { r ->
-                            val monthFolder = receiptMonthFolder(r.date)
-                            batch.delete(receiptDoc(db, workspaceId, r.category, monthFolder, r.id))
-                            batch.delete(pendingReceiptDoc(db, workspaceId, r.id))
+                deletionScope.launch {
+                    var failure: String? = null
+                    for (receipt in receiptsToDelete) {
+                        try {
+                            removeReceipt(context, db, workspaceId, receipt.id, receipt.category,
+                                receiptMonthFolder(receipt.date), true)
+                        } catch (error: Exception) {
+                            failure = error.message ?: "Fiş silinemedi"
                         }
-                        batch.commit()
-                            .addOnCompleteListener { task ->
-                                if (!task.isSuccessful) anyFailure = task.exception?.message
-                                remaining -= 1
-                                if (remaining == 0) onDone(anyFailure == null, anyFailure)
-                            }
                     }
-                    // Storage fotoğrafları arka planda, tek tek silinir (client SDK toplu silme desteklemiyor).
-                    receiptsToDelete.forEach { r ->
-                        val monthFolder = receiptMonthFolder(r.date)
-                        FirebaseStorage.getInstance().reference
-                            .child(receiptStoragePath(workspaceId, r.category, monthFolder, r.id))
-                            .delete()
-                            .addOnFailureListener { e ->
-                                android.util.Log.e("ReceiptsRepository", "Storage toplu silme başarısız: ${r.id} (${e.message})", e)
-                            }
-                    }
+                    onDone(failure == null, failure)
                 }
             },
             fetchReceiptsForWorkspacesMonth = { workspaceIds, monthFolder, onResult ->
