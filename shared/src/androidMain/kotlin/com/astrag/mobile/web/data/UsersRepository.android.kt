@@ -135,9 +135,18 @@ actual fun rememberUsersRepository(): UsersRepository {
         UsersRepository(
             saveUser = { user, onDone ->
                 // Kayıt her zaman GLOBAL /Kullanıcılar altına yazılır (şantiye kopyası katılınca oluşur).
-                val data = userToData(user, FieldValue.serverTimestamp())
-                db.collection(KULLANICILAR).document(user.email.lowercase())
-                    .set(data, com.google.firebase.firestore.SetOptions.merge())
+                val ref = db.collection(KULLANICILAR).document(user.email.lowercase())
+                db.runTransaction { transaction ->
+                    if (transaction.get(ref).exists()) {
+                        transaction.update(ref, mapOf(
+                            "adSoyad" to "${user.name} ${user.surname}".trim(),
+                            "name" to user.name, "surname" to user.surname, "phone" to user.phone
+                        ))
+                    } else {
+                        transaction.set(ref, userToData(user, FieldValue.serverTimestamp()))
+                    }
+                    null
+                }
                     .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { e -> onDone(false, e.message) }
             },

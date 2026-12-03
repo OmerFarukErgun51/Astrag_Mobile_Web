@@ -581,14 +581,14 @@ fun App() {
                     // Girişte bulut doğrulaması: bellekteki liste bayat olabilir (ör. kendi hesabını
                     // silen kullanıcı). Kaydı gerçekten silinmişse eşleşme bulunmasın → onay bekler.
                     lookupUser = { email, onResult -> usersRepo.getUser(email, onResult) },
-                    onRegister = { user ->
-                        // Güvenlik: Tüm yeni kayıtlar daima role="" ve workspaceStatus="pending" olarak başlar.
-                        // Yetkilendirme şantiye yöneticisi veya sistem admini tarafından yapılır.
-                        val toSave = user.copy(role = "", workspaceStatus = "pending")
-                        usersRepo.saveUser(toSave) { _, _ -> }
-                        // Anında görünsün diye iyimser ekleme; dinleyici sonra buluttan senkronlar.
-                        registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + toSave
-                        currentUser = toSave
+                    onRegister = { user, onDone ->
+                        com.astrag.mobile.web.domain.submitRegistration(user, usersRepo.getUser, usersRepo.saveUser) { saved, error ->
+                            onDone(saved != null, error)
+                            if (saved != null) {
+                                registeredUsers = registeredUsers.filterNot { it.email.equals(saved.email, ignoreCase = true) } + saved
+                                currentUser = saved
+                            }
+                        }
                     },
                     onLoginSuccess = { user ->
                         // Firestore'daki gerçek durumu koru: pending ise onay ekranı görünür.
@@ -640,20 +640,16 @@ fun App() {
                         }
                     },
                     onJoinRequest = { code, onResult ->
-                        workspaceRepo.getWorkspaceByInviteCode(code) { ws, error ->
-                            if (ws != null) {
-                                usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "pending") { ok, _ ->
-                                    if (ok) {
-                                        logActivity("worker_new", "${currentUser!!.name} ${currentUser!!.surname} sisteme kaydoldu (onay bekliyor)", currentUser!!.email)
-                                        currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "pending")
-                                        onResult(true)
-                                    } else {
-                                        onResult(false)
-                                    }
-                                }
-                            } else {
-                                onResult(false)
+                        val applicant = currentUser!!
+                        com.astrag.mobile.web.domain.requestWorkspaceJoin(code, workspaceRepo.getWorkspaceByInviteCode,
+                            { ws, done -> usersRepo.updateUserWorkspace(applicant.email, ws.id, "pending", done) }
+                        ) { ws, error ->
+                            if (ws != null && currentUser?.email == applicant.email) {
+                                val membership = com.astrag.mobile.web.domain.addWorkspaceReference(applicant, ws.id, "pending")
+                                currentUser = applicant.copy(workspaceId = ws.id, workspaceStatus = "pending",
+                                    workspaceIds = membership.workspaceIds, approvedWorkspaceIds = membership.approvedWorkspaceIds)
                             }
+                            onResult(ws != null, error)
                         }
                     },
                     onLogout = { logout() }

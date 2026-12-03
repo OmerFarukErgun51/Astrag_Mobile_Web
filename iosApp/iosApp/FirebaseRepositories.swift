@@ -108,13 +108,26 @@ class FirebaseRepositories {
         return Shared.UsersRepository(
             saveUser: { [weak self] user, onDone in
                 guard let self = self else { return }
-                let data = self.userToData(user, isServerTimestamp: true)
-                self.db.collection(self.KULLANICILAR).document(user.email.lowercased()).setData(data, merge: true) { err in
-                    if let err = err {
-                        onDone(KotlinBoolean(value: false), err.localizedDescription)
-                    } else {
-                        onDone(KotlinBoolean(value: true), nil)
+                let ref = self.db.collection(self.KULLANICILAR).document(user.email.lowercased())
+                self.db.runTransaction({ transaction, errorPointer -> Any? in
+                    do {
+                        let existing = try transaction.getDocument(ref)
+                        if existing.exists {
+                            // Completing a partial registration must not reset identity, roles or timestamps.
+                            transaction.updateData([
+                                "adSoyad": "\(user.name) \(user.surname)".trimmingCharacters(in: .whitespacesAndNewlines),
+                                "name": user.name, "surname": user.surname, "phone": user.phone
+                            ], forDocument: ref)
+                        } else {
+                            transaction.setData(self.userToData(user, isServerTimestamp: true), forDocument: ref)
+                        }
+                        return nil
+                    } catch {
+                        errorPointer?.pointee = error as NSError
+                        return nil
                     }
+                }) { _, error in
+                    onDone(KotlinBoolean(value: error == nil), error?.localizedDescription)
                 }
             },
             observeUsers: { [weak self] workspaceId, onUsers in
@@ -171,7 +184,7 @@ class FirebaseRepositories {
             },
             getUser: { [weak self] email, onResult in
                 guard let self = self else { return }
-                self.db.collection(self.KULLANICILAR).document(email.lowercased()).getDocument { doc, err in
+                self.db.collection(self.KULLANICILAR).document(email.lowercased()).getDocument(source: .server) { doc, err in
                     if let err = err {
                         onResult(nil, err.localizedDescription)
                     } else if let doc = doc, doc.exists {
@@ -200,15 +213,42 @@ class FirebaseRepositories {
             updateUserWorkspace: { [weak self] email, workspaceId, status, onDone in
                 guard let self = self else { return }
                 let ref = self.db.collection(self.KULLANICILAR).document(email.lowercased())
-                ref.updateData([
-                    "workspaceId": workspaceId,
-                    "status": status
-                ]) { err in
-                    if let err = err {
-                        onDone(KotlinBoolean(value: false), err.localizedDescription)
-                    } else {
-                        onDone(KotlinBoolean(value: true), nil)
+                let joinedAt = Int64(Date().timeIntervalSince1970 * 1000)
+                self.db.runTransaction({ transaction, errorPointer -> Any? in
+                    do {
+                        let snapshot = try transaction.getDocument(ref)
+                        guard let user = self.docToUser(doc: snapshot), var profile = snapshot.data() else {
+                            throw NSError(domain: "AstraG", code: 404, userInfo: [NSLocalizedDescriptionKey: "Kullanıcı kaydı bulunamadı. Kaydınızı tamamlayıp tekrar deneyin."])
+                        }
+                        let membership = Shared.WorkspaceMembershipKt.addWorkspaceReference(user: user, workspaceId: workspaceId, status: status)
+                        var updates: [AnyHashable: Any] = [
+                            "workspaceId": membership.workspaceId, "status": status,
+                            "workspaceIds": membership.workspaceIds, "approvedWorkspaceIds": membership.approvedWorkspaceIds
+                        ]
+                        profile["workspaceId"] = membership.workspaceId
+                        profile["status"] = status
+                        profile["workspaceIds"] = membership.workspaceIds
+                        profile["approvedWorkspaceIds"] = membership.approvedWorkspaceIds
+                        let wasApproved = user.approvedWorkspaceIds.split(separator: ",").contains(Substring(workspaceId))
+                        if !workspaceId.isEmpty && (status == "pending" || (status == "approved" && !wasApproved)) {
+                            let key = status == "pending" ? "pendingSinceMillis" : "workspaceJoinedAt"
+                            var stamps = profile[key] as? [String: Any] ?? [:]
+                            stamps[workspaceId] = joinedAt
+                            profile[key] = stamps
+                            updates[FieldPath([key, workspaceId])] = joinedAt
+                        }
+                        transaction.updateData(updates, forDocument: ref)
+                        if !workspaceId.isEmpty {
+                            let mirror = self.db.collection(self.SANTIYELER).document(workspaceId).collection(self.KULLANICILAR).document(email.lowercased())
+                            transaction.setData(profile, forDocument: mirror)
+                        }
+                        return nil
+                    } catch {
+                        errorPointer?.pointee = error as NSError
+                        return nil
                     }
+                }) { _, error in
+                    onDone(KotlinBoolean(value: error == nil), error?.localizedDescription)
                 }
             },
             removeUserFromWorkspace: { [weak self] email, workspaceId, reason, onDone in
@@ -764,13 +804,14 @@ class FirebaseRepositories {
             },
             getWorkspaceByInviteCode: { [weak self] code, onResult in
                 guard let self = self else { return }
-                self.db.collection(self.SANTIYELER).whereField("inviteCode", isEqualTo: code).getDocuments { snapshot, err in
+                let normalized = Shared.AccountOnboardingKt.normalizeWorkspaceInviteCode(code: code)
+                self.db.collection(self.SANTIYELER).whereField("inviteCode", isEqualTo: normalized).getDocuments(source: .server) { snapshot, err in
                     if let err = err {
                         onResult(nil, err.localizedDescription)
                     } else if let doc = snapshot?.documents.first {
                         onResult(self.docToWorkspace(doc: doc), nil)
                     } else {
-                        onResult(nil, "Şantiye bulunamadı.")
+                        onResult(nil, nil)
                     }
                 }
             },

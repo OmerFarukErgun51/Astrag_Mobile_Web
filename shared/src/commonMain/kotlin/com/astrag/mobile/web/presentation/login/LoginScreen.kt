@@ -61,7 +61,7 @@ fun LoginScreen(
     // Girişte bulut doğrulaması (bayat listeye güvenme). onResult(user, error):
     // error==null&&user!=null → var; error==null&&user==null → yok; error!=null → okuma başarısız.
     lookupUser: (email: String, onResult: (User?, String?) -> Unit) -> Unit,
-    onRegister: (User) -> Unit,
+    onRegister: (User, (Boolean, String?) -> Unit) -> Unit,
     onLoginSuccess: (User) -> Unit
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
@@ -256,14 +256,12 @@ private fun GoogleButton(
                 lookupUser(authUser.email) { fresh, readError ->
                     isLoading = false
                     when {
-                        // Okuma başarısız (ör. çevrimdışı): bilinen listeye düş.
+                        // Bulut hatası kayıt yok demek değildir; eski hesapla veya boş kayıtla ilerleme.
                         readError != null -> {
-                            val match = registeredUsers.firstOrNull {
-                                it.email.equals(authUser.email, ignoreCase = true)
-                            }
-                            if (match != null) onLoginSuccess(match)
-                            else onNeedRegister(authUser.email, firstName, lastName)
+                            errorMessage = "Kullanıcı kaydı kontrol edilemedi. Tekrar deneyin. $readError"
                         }
+                        fresh != null && com.astrag.mobile.web.domain.needsRegistrationDetails(fresh) ->
+                            onNeedRegister(authUser.email, fresh.name.ifBlank { firstName }, fresh.surname.ifBlank { lastName })
                         // Bulutta kayıt var → giriş.
                         fresh != null -> onLoginSuccess(fresh)
                         // Bulutta kayıt yok (silinmiş/hiç yok) → kaydol (onay bekler).
@@ -313,13 +311,14 @@ private fun RegisterForm(
     initialEmail: String = "",
     initialFirstName: String = "",
     initialLastName: String = "",
-    onRegister: (User) -> Unit,
+    onRegister: (User, (Boolean, String?) -> Unit) -> Unit,
     onBackToLogin: () -> Unit
 ) {
     var firstName by remember { mutableStateOf(initialFirstName) }
     var lastName by remember { mutableStateOf(initialLastName) }
     var phone by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
     // E-posta Google'dan gelir ve DEĞİŞTİRİLEMEZ (güvenlik: kimse başkasının adresiyle kaydolamaz).
     val email = initialEmail
 
@@ -395,26 +394,33 @@ private fun RegisterForm(
                     phone.isBlank() -> errorMessage = "Telefon numarası zorunludur."
                     phone.length != 11 || !phone.startsWith("0") ->
                         errorMessage = "Geçerli bir telefon numarası girin (0 ile başlayan 11 haneli)."
-                    else -> onRegister(
-                        User(
-                            username = mail.substringBefore("@"),
-                            email = mail,
-                            name = firstName.trim(),
-                            surname = lastName.trim(),
-                            role = "", // rolü yönetici atayacak
-                            phone = phone.trim(),
-                            hireDate = "",
-                            shortId = generateShortId()
-                        )
-                    )
+                    else -> {
+                        isSaving = true
+                        onRegister(
+                            User(
+                                username = mail.substringBefore("@"),
+                                email = mail,
+                                name = firstName.trim(),
+                                surname = lastName.trim(),
+                                role = "", // rolü yönetici atayacak
+                                phone = phone.trim(),
+                                hireDate = "",
+                                shortId = generateShortId()
+                            )
+                        ) { success, error ->
+                            isSaving = false
+                            if (!success) errorMessage = error ?: "Kayıt kaydedilemedi. Tekrar deneyin."
+                        }
+                    }
                 }
             },
+            enabled = !isSaving,
             modifier = Modifier.fillMaxWidth().height(50.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("Kayıt Ol", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(if (isSaving) "Kaydediliyor…" else "Kayıt Ol", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
-        TextButton(onClick = onBackToLogin, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+        TextButton(onClick = onBackToLogin, enabled = !isSaving, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Girişe dön", color = AccentBlue)
         }
     }

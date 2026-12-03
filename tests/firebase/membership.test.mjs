@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, setLogLevel, updateDoc, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, runTransaction, setDoc, setLogLevel, updateDoc, writeBatch } from 'firebase/firestore';
 
 setLogLevel('silent');
 const projectId = 'demo-astrag-security';
@@ -60,6 +60,51 @@ beforeEach(async () => {
 test('new account can register with no approved memberships', async () => {
   const email = 'new@test.com';
   await assertSucceeds(setDoc(userRef(dbFor(email), email), profile(email)));
+});
+
+test('new iOS account can complete its profile and atomically submit a pending site membership', async () => {
+  const email = 'ios-new@test.com';
+  const db = dbFor(email);
+  await assertSucceeds(setDoc(userRef(db, email), { ...profile(email), shortId: 'ABC123', createdAt: 100 }));
+  // Profile completion preserves the identity and registration timestamp.
+  await assertSucceeds(updateDoc(userRef(db, email), { name: 'Yeni', surname: 'Kişi', phone: '05551234567', adSoyad: 'Yeni Kişi' }));
+  await assertSucceeds(runTransaction(db, async tx => {
+    const before = (await tx.get(userRef(db, email))).data();
+    const membership = { workspaceId: 'a', workspaceIds: 'a', approvedWorkspaceIds: '', status: 'pending', pendingSinceMillis: { a: 123 } };
+    tx.update(userRef(db, email), membership);
+    tx.set(mirrorRef(db, 'a', email), { ...before, ...membership });
+  }));
+  const global = (await getDoc(userRef(db, email))).data();
+  // Pending applicants may write their own consistent mirror, but cannot read site membership data yet.
+  await assertFails(getDoc(mirrorRef(db, 'a', email)));
+  let mirror;
+  await env.withSecurityRulesDisabled(async context => {
+    mirror = (await getDoc(mirrorRef(context.firestore(), 'a', email))).data();
+  });
+  if (global.pendingSinceMillis.a !== 123 || mirror.pendingSinceMillis.a !== 123 || global.createdAt !== 100 || global.role !== '') {
+    throw new Error('Pending membership must preserve identity and match its site mirror');
+  }
+  await assertFails(getDoc(doc(db, 'Santiyeler', 'a', 'Izinler', 'private')));
+});
+
+test('the old iOS active-site-only update is rejected rather than granting an incomplete membership', async () => {
+  const email = 'ios-new@test.com';
+  const db = dbFor(email);
+  await assertSucceeds(setDoc(userRef(db, email), profile(email)));
+  await assertFails(updateDoc(userRef(db, email), { workspaceId: 'a', status: 'pending' }));
+});
+
+test('a rejected mirror write rolls back the new iOS site application', async () => {
+  const email = 'ios-new@test.com';
+  const db = dbFor(email);
+  await assertSucceeds(setDoc(userRef(db, email), profile(email)));
+  await assertFails(runTransaction(db, async tx => {
+    const before = (await tx.get(userRef(db, email))).data();
+    const membership = { workspaceId: 'a', workspaceIds: 'a', status: 'pending', pendingSinceMillis: { a: 123 } };
+    tx.update(userRef(db, email), membership);
+    tx.set(mirrorRef(db, 'a', email), { ...before, ...membership, role: 'boss' });
+  }));
+  if ((await getDoc(userRef(db, email))).data().workspaceId !== '') throw new Error('Failed application was partially saved');
 });
 
 for (const patch of [

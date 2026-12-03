@@ -2,6 +2,7 @@ package com.astrag.mobile.web.presentation.auth
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 
 object IosAuthRegistry {
     var signIn: ((onResult: (AuthUser?, String?) -> Unit) -> Unit)? = null
@@ -14,15 +15,18 @@ object IosAuthRegistry {
 @Composable
 actual fun rememberGoogleAuthClient(
     onResult: (AuthUser?, String?) -> Unit
-): GoogleAuthClient = remember {
-    GoogleAuthClient(
-        signIn = {
-            val customSignIn = IosAuthRegistry.signIn
-            if (customSignIn != null) {
-                customSignIn(onResult)
-            } else {
-                onResult(null, "Google giriş bağlantısı hazır değil.")
+): GoogleAuthClient {
+    val currentOnResult = rememberUpdatedState(onResult)
+    return remember {
+        GoogleAuthClient(
+            signIn = {
+                val customSignIn = IosAuthRegistry.signIn
+                if (customSignIn != null) {
+                    customSignIn { user, error -> currentOnResult.value(user, error) }
+                } else {
+                    currentOnResult.value(null, "Google giriş bağlantısı hazır değil.")
+                }
             }
-        }
-    )
+        )
+    }
 }
