@@ -17,7 +17,7 @@ fun WorkspaceSetupScreen(
     workspaceCode: String?,
     onWorkspaceCreated: (String) -> Unit,
     onWorkspaceConfirmed: () -> Unit,
-    onJoinRequest: (String, (Boolean) -> Unit) -> Unit,
+    onJoinRequest: (String, (String?) -> Unit) -> Unit,
     onLogout: () -> Unit
 ) {
     var wsNameInput by remember { mutableStateOf("") }
@@ -132,11 +132,9 @@ fun WorkspaceSetupScreen(
                         onClick = {
                             if (codeInput.isNotEmpty() && !isSubmitting) {
                                 isSubmitting = true
-                                onJoinRequest(codeInput.trim().uppercase()) { success ->
+                                onJoinRequest(codeInput.trim().uppercase()) { error ->
                                     isSubmitting = false
-                                    if (!success) {
-                                        errorMsg = "Hata: Geçersiz davet kodu girdiniz!"
-                                    }
+                                    errorMsg = error.orEmpty()
                                 }
                             }
                         },

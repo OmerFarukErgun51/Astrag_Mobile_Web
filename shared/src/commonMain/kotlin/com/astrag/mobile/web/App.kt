@@ -577,7 +577,6 @@ fun App() {
                         CircularProgressIndicator()
                     }
                 } else LoginScreen(
-                    registeredUsers = registeredUsers,
                     // Girişte bulut doğrulaması: bellekteki liste bayat olabilir (ör. kendi hesabını
                     // silen kullanıcı). Kaydı gerçekten silinmişse eşleşme bulunmasın → onay bekler.
                     lookupUser = { email, onResult -> usersRepo.getUser(email, onResult) },
@@ -585,10 +584,14 @@ fun App() {
                         // Güvenlik: Tüm yeni kayıtlar daima role="" ve workspaceStatus="pending" olarak başlar.
                         // Yetkilendirme şantiye yöneticisi veya sistem admini tarafından yapılır.
                         val toSave = user.copy(role = "", workspaceStatus = "pending")
-                        usersRepo.saveUser(toSave) { _, _ -> }
-                        // Anında görünsün diye iyimser ekleme; dinleyici sonra buluttan senkronlar.
-                        registeredUsers = registeredUsers.filterNot { it.email.equals(user.email, ignoreCase = true) } + toSave
-                        currentUser = toSave
+                        usersRepo.saveUser(toSave) { ok, error ->
+                            if (ok) {
+                                registeredUsers = registeredUsers.filterNot { it.email.equals(toSave.email, ignoreCase = true) } + toSave
+                                currentUser = toSave
+                            } else {
+                                recordError = error ?: "Kullanıcı kaydı kaydedilemedi."
+                            }
+                        }
                     },
                     onLoginSuccess = { user ->
                         // Firestore'daki gerçek durumu koru: pending ise onay ekranı görünür.
@@ -640,19 +643,17 @@ fun App() {
                         }
                     },
                     onJoinRequest = { code, onResult ->
-                        workspaceRepo.getWorkspaceByInviteCode(code) { ws, error ->
-                            if (ws != null) {
-                                usersRepo.updateUserWorkspace(currentUser!!.email, ws.id, "pending") { ok, _ ->
-                                    if (ok) {
-                                        logActivity("worker_new", "${currentUser!!.name} ${currentUser!!.surname} sisteme kaydoldu (onay bekliyor)", currentUser!!.email)
-                                        currentUser = currentUser!!.copy(workspaceId = ws.id, workspaceStatus = "pending")
-                                        onResult(true)
-                                    } else {
-                                        onResult(false)
-                                    }
-                                }
+                        val applicant = currentUser!!
+                        workspaceRepo.getWorkspaceByInviteCode(code) { ws, lookupError ->
+                            if (ws == null) {
+                                onResult(lookupError ?: "Bu kodla eşleşen şantiye bulunamadı.")
                             } else {
-                                onResult(false)
+                                usersRepo.updateUserWorkspace(applicant.email, ws.id, "pending") { ok, error ->
+                                    if (ok && currentUser?.email == applicant.email) {
+                                        currentUser = applicant.copy(workspaceId = ws.id, workspaceStatus = "pending")
+                                    }
+                                    onResult(if (ok) null else error ?: "Şantiye başvurusu kaydedilemedi.")
+                                }
                             }
                         }
                     },
@@ -1005,10 +1006,10 @@ fun App() {
                         val wsId = currentUser?.workspaceId ?: ""
                         leavesRepo.getNextLeaveId(wsId) { newId ->
                             val req = raw.copy(id = newId)
-                            leavesRepo.saveLeave(wsId, req) { ok, _ ->
+                            leavesRepo.saveLeave(wsId, req) { ok, error ->
                                 if (ok) logActivity(if (req.employeeId.isBlank()) "leave_request" else "leave_approved",
                                     if (req.employeeId.isBlank()) "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti" else "${req.recordedByName}, ${req.workerName} için ${req.totalDays} günlük ${req.leaveType} kaydetti", leaveContactEmail(req))
-                                else recordError = "İzin kaydedilemedi. Bağlantınızı, işçi atamasını ve şantiye yetkinizi kontrol edin."
+                                else recordError = error ?: "İzin kaydedilemedi. Şantiye yetkinizi kontrol edin."
                             }
                         }
                     },
@@ -1054,7 +1055,9 @@ fun App() {
                         receiptsRepo.getNextReceiptId(wsId) { newId ->
                             val toSave = r.copy(id = newId)
                             receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
-                            receiptsRepo.saveReceipt(wsId, currentWorkspace?.name ?: wsId, toSave) { _, _ -> }
+                            receiptsRepo.saveReceipt(wsId, currentWorkspace?.name ?: wsId, toSave) { ok, error ->
+                                if (!ok) recordError = error ?: "Fiş kaydedilemedi."
+                            }
                         }
                     },
                     onUpdateReceipt = { u ->

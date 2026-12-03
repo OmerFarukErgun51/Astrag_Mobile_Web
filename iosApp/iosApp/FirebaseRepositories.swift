@@ -168,7 +168,7 @@ class FirebaseRepositories {
             },
             getUser: { [weak self] email, onResult in
                 guard let self = self else { return }
-                self.db.collection(self.KULLANICILAR).document(email.lowercased()).getDocument { doc, err in
+                self.db.collection(self.KULLANICILAR).document(email.lowercased()).getDocument(source: .server) { doc, err in
                     if let err = err {
                         onResult(nil, err.localizedDescription)
                     } else if let doc = doc, doc.exists {
@@ -192,15 +192,44 @@ class FirebaseRepositories {
             updateUserWorkspace: { [weak self] email, workspaceId, status, onDone in
                 guard let self = self else { return }
                 let ref = self.db.collection(self.KULLANICILAR).document(email.lowercased())
-                ref.updateData([
-                    "workspaceId": workspaceId,
-                    "status": status
-                ]) { err in
-                    if let err = err {
-                        onDone(KotlinBoolean(value: false), err.localizedDescription)
-                    } else {
-                        onDone(KotlinBoolean(value: true), nil)
+                let stamp = Int64(Date().timeIntervalSince1970 * 1000)
+                self.db.runTransaction({ transaction, errorPointer in
+                    do {
+                        let snapshot = try transaction.getDocument(ref)
+                        guard var profile = snapshot.data(), let user = self.docToUser(doc: snapshot) else {
+                            throw NSError(domain: "Firestore", code: 404, userInfo: [NSLocalizedDescriptionKey: "Kullanıcı bulunamadı."])
+                        }
+                        let membership = Shared.WorkspaceMembershipKt.addWorkspaceReference(
+                            user: user, workspaceId: workspaceId, status: status
+                        )
+                        let membershipFields = [
+                            "workspaceId": membership.workspaceId,
+                            "workspaceIds": membership.workspaceIds,
+                            "approvedWorkspaceIds": membership.approvedWorkspaceIds,
+                            "status": status
+                        ]
+                        var fields: [AnyHashable: Any] = membershipFields
+                        profile.merge(membershipFields) { _, current in current }
+                        let wasApproved = user.approvedWorkspaceIds.split(separator: ",").contains { String($0) == workspaceId }
+                        if !workspaceId.isEmpty && (status == "pending" || (status == "approved" && !wasApproved)) {
+                            let key = status == "pending" ? "pendingSinceMillis" : "workspaceJoinedAt"
+                            var stamps = profile[key] as? [String: NSNumber] ?? [:]
+                            stamps[workspaceId] = NSNumber(value: stamp)
+                            profile[key] = stamps
+                            fields[FieldPath([key, workspaceId])] = stamp
+                        }
+                        transaction.updateData(fields, forDocument: ref)
+                        if !workspaceId.isEmpty {
+                            let mirror = self.db.collection(self.SANTIYELER).document(workspaceId)
+                                .collection(self.KULLANICILAR).document(email.lowercased())
+                            transaction.setData(profile, forDocument: mirror)
+                        }
+                    } catch {
+                        errorPointer?.pointee = error as NSError
                     }
+                    return nil
+                }) { _, error in
+                    onDone(KotlinBoolean(value: error == nil), error?.localizedDescription)
                 }
             },
             removeUserFromWorkspace: { [weak self] email, workspaceId, reason, onDone in
@@ -748,7 +777,7 @@ class FirebaseRepositories {
             },
             getWorkspaceByInviteCode: { [weak self] code, onResult in
                 guard let self = self else { return }
-                self.db.collection(self.SANTIYELER).whereField("inviteCode", isEqualTo: code).getDocuments { snapshot, err in
+                self.db.collection(self.SANTIYELER).whereField("inviteCode", isEqualTo: code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()).getDocuments { snapshot, err in
                     if let err = err {
                         onResult(nil, err.localizedDescription)
                     } else if let doc = snapshot?.documents.first {
@@ -969,7 +998,7 @@ class FirebaseRepositories {
                 let data: [String: Any] = [
                     "id": leave.id,
                     "workerName": leave.workerName,
-                    "workerEmail": leave.workerEmail,
+                    "workerEmail": leave.workerEmail.lowercased(),
                     "employeeId": leave.employeeId,
                     "recordedByEmail": leave.recordedByEmail,
                     "recordedByName": leave.recordedByName,
@@ -979,7 +1008,7 @@ class FirebaseRepositories {
                     "reason": leave.reason,
                     "status": leave.status,
                     "leaveType": leave.leaveType,
-                    "totalDays": leave.totalDays,
+                    "totalDays": Int64(leave.totalDays),
                     "rejectionReason": leave.rejectionReason,
                     "decidedBy": leave.decidedBy,
                     "decidedByEmail": leave.decidedByEmail,
@@ -1096,7 +1125,7 @@ class FirebaseRepositories {
                     "date": receipt.date,
                     "amount": receipt.amount,
                     "uploadedBy": receipt.uploadedBy,
-                    "uploaderEmail": receipt.uploaderEmail,
+                    "uploaderEmail": receipt.uploaderEmail.lowercased(),
                     "uploaderRole": receipt.uploaderRole,
                     "employeeId": receipt.employeeId,
                     "employeeName": receipt.employeeName,
@@ -1126,8 +1155,9 @@ class FirebaseRepositories {
                     if let err = err {
                         onDone(KotlinBoolean(value: false), err.localizedDescription)
                     } else {
-                        onDone(KotlinBoolean(value: true), nil)
-                        self.syncReceiptPhoto(receipt.photoPath, receipt: monthRef, mirror: pendingRef, month: monthFolder)
+                        self.syncReceiptPhoto(receipt.photoPath, receipt: monthRef, mirror: pendingRef, month: monthFolder) { error in
+                            onDone(KotlinBoolean(value: error == nil), error)
+                        }
                     }
                 }
             },
@@ -2343,15 +2373,27 @@ class FirebaseRepositories {
         )
     }
 
-    private func syncReceiptPhoto(_ local: String, receipt: DocumentReference, mirror: DocumentReference, month: String) {
+    private func syncReceiptPhoto(
+        _ local: String, receipt: DocumentReference, mirror: DocumentReference, month: String,
+        completion: @escaping (String?) -> Void
+    ) {
         let localURL = URL(string: local)
-        guard !local.isEmpty, localURL?.scheme == nil || localURL?.isFileURL == true else { return }
-        uploadTaskPhoto(local, to: receipt.path + ".jpg") { url, _ in
-            guard let url = url else { return }
+        guard !local.isEmpty, localURL?.scheme == nil || localURL?.isFileURL == true else {
+            completion(nil)
+            return
+        }
+        uploadTaskPhoto(local, to: receipt.path + ".jpg") { url, error in
+            guard let url = url else {
+                completion(error ?? "Fiş fotoğrafı yüklenemedi.")
+                return
+            }
             self.db.runTransaction({ transaction, errorPointer in
                 do {
                     let actual = try transaction.getDocument(receipt).data()
-                    guard actual?["photoPath"] as? String == local, actual?["paid"] as? Bool != true else { return nil }
+                    guard actual?["photoPath"] as? String == local else {
+                        if actual?["photoPath"] as? String == url { return nil }
+                        throw NSError(domain: "Firestore", code: 409, userInfo: [NSLocalizedDescriptionKey: "Fiş yükleme sırasında değişti."])
+                    }
                     let pending = try transaction.getDocument(mirror).data()
                     transaction.updateData(["photoPath": url], forDocument: receipt)
                     if pending?["monthFolder"] as? String == month && pending?["photoPath"] as? String == local {
@@ -2362,7 +2404,7 @@ class FirebaseRepositories {
                     errorPointer?.pointee = error as NSError
                     return nil
                 }
-            }, completion: { _, _ in })
+            }, completion: { _, error in completion(error?.localizedDescription) })
         }
     }
 

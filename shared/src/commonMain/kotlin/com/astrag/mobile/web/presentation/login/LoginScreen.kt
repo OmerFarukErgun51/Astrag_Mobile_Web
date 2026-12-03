@@ -57,7 +57,6 @@ private fun generateShortId(): String {
 
 @Composable
 fun LoginScreen(
-    registeredUsers: List<User>,
     // Girişte bulut doğrulaması (bayat listeye güvenme). onResult(user, error):
     // error==null&&user!=null → var; error==null&&user==null → yok; error!=null → okuma başarısız.
     lookupUser: (email: String, onResult: (User?, String?) -> Unit) -> Unit,
@@ -139,7 +138,6 @@ fun LoginScreen(
                 )
             } else {
                 GoogleButton(
-                    registeredUsers = registeredUsers,
                     lookupUser = lookupUser,
                     onLoginSuccess = onLoginSuccess,
                     onNeedRegister = { email, firstName, lastName ->
@@ -234,7 +232,6 @@ private fun LoginBackdrop() {
 
 @Composable
 private fun GoogleButton(
-    registeredUsers: List<User>,
     lookupUser: (email: String, onResult: (User?, String?) -> Unit) -> Unit,
     onLoginSuccess: (User) -> Unit,
     onNeedRegister: (email: String, firstName: String, lastName: String) -> Unit
@@ -256,14 +253,7 @@ private fun GoogleButton(
                 lookupUser(authUser.email) { fresh, readError ->
                     isLoading = false
                     when {
-                        // Okuma başarısız (ör. çevrimdışı): bilinen listeye düş.
-                        readError != null -> {
-                            val match = registeredUsers.firstOrNull {
-                                it.email.equals(authUser.email, ignoreCase = true)
-                            }
-                            if (match != null) onLoginSuccess(match)
-                            else onNeedRegister(authUser.email, firstName, lastName)
-                        }
+                        readError != null -> errorMessage = readError
                         // Bulutta kayıt var → giriş.
                         fresh != null -> onLoginSuccess(fresh)
                         // Bulutta kayıt yok (silinmiş/hiç yok) → kaydol (onay bekler).
