@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "CanliAkis",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "targetEmail", "order": "ASCENDING" },
+        { "fieldPath": "dayKey", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "Personeller",
       "queryScope": "COLLECTION",
       "fields": [

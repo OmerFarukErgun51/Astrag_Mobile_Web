@@ -14,6 +14,7 @@ data class ReceiptsUiState(
     val selectedCategory: String = "fuel",
     val showChart: Boolean = false,
     val showPaid: Boolean = false,
+    val showAll: Boolean = true,
     val showScanDialog: Boolean = false,
     val showExportDialog: Boolean = false,
     val exportFormat: String? = null,
@@ -43,8 +44,15 @@ class ReceiptsViewModel(
 
     fun selectCategory(category: String) {
         _uiState.update { state ->
-            val updatedState = state.copy(selectedCategory = category)
+            val updatedState = state.copy(selectedCategory = category, showAll = false)
             updatedState.copy(filteredReceipts = filterReceiptsList(updatedState))
+        }
+    }
+
+    fun showAllReceipts() {
+        _uiState.update { state ->
+            val updated = state.copy(showAll = true)
+            updated.copy(filteredReceipts = filterReceiptsList(updated))
         }
     }
 
@@ -56,7 +64,7 @@ class ReceiptsViewModel(
 
     fun setShowPaid(show: Boolean) {
         _uiState.update { state ->
-            val updatedState = state.copy(showPaid = show)
+            val updatedState = state.copy(showPaid = show, showAll = false)
             updatedState.copy(filteredReceipts = filterReceiptsList(updatedState))
         }
     }
@@ -116,7 +124,7 @@ class ReceiptsViewModel(
 
     private fun filterReceiptsList(state: ReceiptsUiState): List<Receipt> {
         return state.receipts.filter { r ->
-            r.category == state.selectedCategory && r.paid == state.showPaid &&
+            (state.showAll || (r.category == state.selectedCategory && r.paid == state.showPaid)) &&
                     canSeeCrewReceipt(currentUser, r, crew) && (
                     state.searchQuery.isBlank() ||
                             r.vendor.contains(state.searchQuery, ignoreCase = true) ||

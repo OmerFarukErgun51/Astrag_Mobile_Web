@@ -3259,7 +3259,7 @@ private fun ProgressFeedDialog(
 
     // Gerçek zamanlı güncellemeleri dinle. task.status da anahtar: görev Aktif↔Tamamlanan
     // arası taşınınca konuşma yeni konumdan (doğru koleksiyon) yeniden dinlenir.
-    DisposableEffect(task.id, task.status) {
+    DisposableEffect(repo, workspaceId, projectId, categoryId, task.id, task.status) {
         val dispose = repo.observeProgressUpdates(workspaceId, projectId, categoryId, task.id, task.status) { list ->
             updates = list
         }
@@ -3304,11 +3304,13 @@ private fun ProgressFeedDialog(
                         timestamp = nowTs,
                         stamp = formatTimestamp(nowTs)
                     )
-                    repo.addProgressUpdate(workspaceId, projectId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, _ ->
+                    repo.addProgressUpdate(workspaceId, projectId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, error ->
                         isSending = false
+                        if (!ok) onSnack(error ?: "Görev fotoğrafı gönderilemedi.")
                     }
                 } else {
                     isSending = false
+                    onSnack(err ?: "Görev fotoğrafı yüklenemedi.")
                 }
             }
         }
@@ -3561,10 +3563,12 @@ private fun ProgressFeedDialog(
                                 timestamp = nowTs,
                                 stamp = formatTimestamp(nowTs)
                             )
-                            repo.addProgressUpdate(workspaceId, projectId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, _ ->
+                            repo.addProgressUpdate(workspaceId, projectId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, error ->
                                 isSending = false
                                 if (ok) {
                                     messageText = ""
+                                } else {
+                                    onSnack(error ?: "Görev mesajı gönderilemedi.")
                                 }
                             }
                         },

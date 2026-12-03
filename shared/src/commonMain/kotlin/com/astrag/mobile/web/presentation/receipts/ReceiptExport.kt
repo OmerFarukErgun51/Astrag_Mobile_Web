@@ -8,7 +8,7 @@ import com.astrag.mobile.web.domain.model.Receipt
  * Verilen dosya yolundaki fiş fotoğrafını Compose ImageBitmap olarak yükler.
  * Yol boşsa veya okunamazsa null döner. (Platforma özel: Android'de BitmapFactory + EXIF)
  */
-expect fun loadReceiptImage(path: String): ImageBitmap?
+expect suspend fun loadReceiptImage(path: String): ImageBitmap?
 
 /**
  * Fiş dışa aktarma denetleyicisi.

@@ -455,7 +455,7 @@ fun App() {
     }
 
     // Bu şantiyeye EN SON onaylandığı andan ÖNCEKİ verileri gizler (bkz. workspaceJoinCutoff) —
-    // bir çalışan atılıp tekrar katılınca, atılmadan önceki izin/fiş/görev geçmişi (kendi izni
+    // bir çalışan atılıp tekrar katılınca, atılmadan önceki izin/görev geçmişi (kendi izni
     // dahil) kendi ekranında görünmez; sistemde silinmez, eskiden beri üye olan diğer yetkililer
     // (kendi katılım tarihleri daha eski olduğu için) görmeye devam eder.
     val joinCutoffMillis = remember(currentUser?.workspaceId, currentUser?.role, currentUser?.workspaceJoinedAt) {
@@ -473,13 +473,14 @@ fun App() {
         }
     }
 
-    val receiptsFiltered = remember(receipts, registeredUsersFiltered, currentUser, joinCutoffMillis, notificationCrew) {
+    val receiptsFiltered = remember(receipts, registeredUsersFiltered, currentUser, notificationCrew) {
+        if (currentUser?.role in setOf("boss", "manager", "hr", "engineer")) return@remember receipts
         val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
         val curMail = currentUser?.email?.lowercase()
         receipts.filter { r ->
             val m = r.uploaderEmail.lowercase()
             val linkedVisible = r.employeeId.isNotBlank() && (currentUser?.role != "foreman" || notificationCrew.any { it.id == r.employeeId && isCurrentCrewMember(currentUser!!, it) })
-            (linkedVisible || (r.employeeId.isBlank() && (m in emails || (curMail != null && m == curMail)))) && r.createdAt >= joinCutoffMillis
+            (linkedVisible || (r.employeeId.isBlank() && (m in emails || (curMail != null && m == curMail))))
         }
     }
 
@@ -1001,10 +1002,10 @@ fun App() {
                         val wsId = currentUser?.workspaceId ?: ""
                         leavesRepo.getNextLeaveId(wsId) { newId ->
                             val req = raw.copy(id = newId)
-                            leavesRepo.saveLeave(wsId, req) { ok, _ ->
+                            leavesRepo.saveLeave(wsId, req) { ok, error ->
                                 if (ok) logActivity(if (req.employeeId.isBlank()) "leave_request" else "leave_approved",
                                     if (req.employeeId.isBlank()) "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti" else "${req.recordedByName}, ${req.workerName} için ${req.totalDays} günlük ${req.leaveType} kaydetti", leaveContactEmail(req))
-                                else recordError = "İzin kaydedilemedi. Bağlantınızı, işçi atamasını ve şantiye yetkinizi kontrol edin."
+                                else recordError = error ?: "İzin kaydedilemedi. Bağlantınızı, işçi atamasını ve şantiye yetkinizi kontrol edin."
                             }
                         }
                     },
@@ -1019,8 +1020,8 @@ fun App() {
                             rejectionReason = "",
                             decidedAt = if (workerLeave) nowMillis() else 0L
                         )
-                        leavesRepo.saveLeave(actor.workspaceId, updatedReq) { ok, _ ->
-                            if (!ok) recordError = "İzin güncellenemedi. İşçi atamasını ve karar yetkinizi kontrol edin."
+                        leavesRepo.saveLeave(actor.workspaceId, updatedReq) { ok, error ->
+                            if (!ok) recordError = error ?: "İzin güncellenemedi. İşçi atamasını ve karar yetkinizi kontrol edin."
                             else logActivity(if (workerLeave) "leave_approved" else "leave_request", "${req.workerName} için izin tarihleri güncellendi (${if (workerLeave) "Onaylandı" else "Onay Bekliyor"})", actor.email)
                         }
                     },
@@ -1036,8 +1037,8 @@ fun App() {
                             decidedByRole = deciderRole,
                             decidedAt = nowMillis()
                         )
-                        leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { ok, _ ->
-                            if (!ok) recordError = "İzin kararı kaydedilemedi. İşçi atamasını ve karar yetkinizi kontrol edin."
+                        leavesRepo.saveLeave(currentUser?.workspaceId ?: "", updatedReq) { ok, error ->
+                            if (!ok) recordError = error ?: "İzin kararı kaydedilemedi. İşçi atamasını ve karar yetkinizi kontrol edin."
                             else if (status == "approved") {
                                 logActivity("leave_approved", "$decider, ${req.workerName} adlı çalışanın iznini onayladı", deciderEmail)
                             } else {
@@ -1049,8 +1050,9 @@ fun App() {
                         val wsId = currentUser?.workspaceId ?: ""
                         receiptsRepo.getNextReceiptId(wsId) { newId ->
                             val toSave = r.copy(id = newId)
-                            receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
-                            receiptsRepo.saveReceipt(wsId, currentWorkspace?.name ?: wsId, toSave) { _, _ -> }
+                            receiptsRepo.saveReceipt(wsId, currentWorkspace?.name ?: wsId, toSave) { ok, error ->
+                                if (!ok) recordError = error ?: "Fiş kaydedilemedi."
+                            }
                         }
                     },
                     onUpdateReceipt = { u ->
@@ -1091,12 +1093,8 @@ fun App() {
                         logActivity("receipt", "${currentUser!!.name} ${toDelete.size} fişi toplu sildi", currentUser!!.email)
                     },
                     onFetchAllReceipts = { onResult ->
-                        // Aynı katılım-tarihi kesimi (joinCutoffMillis) burada da uygulanır — "Genel"
-                        // dışa aktarma, aylık görünümü besleyen receiptsFiltered'ı DEĞİL, doğrudan
-                        // Firestore'dan TÜM zamanların ham listesini çektiği için bu koruma olmadan
-                        // katılım tarihinden önceki fişler de dışa aktarılabiliyordu.
                         receiptsRepo.fetchAllReceiptsAllTime(currentUser?.workspaceId ?: "") { all ->
-                            onResult(all.filter { it.createdAt >= joinCutoffMillis })
+                            onResult(all)
                         }
                     },
                     onAddUserToWorkspace = { person, workspaceId, role, note ->

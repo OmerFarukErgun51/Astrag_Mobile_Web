@@ -120,13 +120,17 @@ fun ReceiptsScreen(
             // 3b. ARAMA + FİŞ LİSTESİ
             ReceiptsSearchBar(query = state.searchQuery, onQueryChange = { viewModel.updateSearchQuery(it) }, lang = lang)
 
+            OutlinedButton(onClick = viewModel::showAllReceipts, modifier = Modifier.fillMaxWidth()) {
+                Text(Localization.t(if (state.showAll) "Tüm Fişler Gösteriliyor" else "Tüm Fişleri Göster", lang))
+            }
+
             // Ödeme yetkisi olanlar için Ödenmemiş / Ödenenler geçişi
             if (canPay) {
                 PaidFilterToggle(showPaid = state.showPaid, lang = lang, onChange = { viewModel.setShowPaid(it) })
             }
 
             // "Ödenenler" listesinde, 1000+ fişi tek tek silmek yerine toplu silme butonu.
-            if (canPay && state.showPaid && state.filteredReceipts.isNotEmpty()) {
+            if (canPay && !state.showAll && state.showPaid && state.filteredReceipts.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = { showBulkDeleteConfirm = true },
@@ -144,7 +148,8 @@ fun ReceiptsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (state.showPaid) Localization.t("Bu kategoride ödenmiş fiş yok.", lang)
+                        text = if (state.showAll) Localization.t("Bu ay için fiş bulunamadı.", lang)
+                        else if (state.showPaid) Localization.t("Bu kategoride ödenmiş fiş yok.", lang)
                         else Localization.t("Seçili kategoriye ait fiş kaydı bulunmamaktadır.", lang),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp
                     )
@@ -161,7 +166,7 @@ fun ReceiptsScreen(
                             onClick = { viewModel.setSelectedReceipt(receipt) },
                             errorMessage = receiptErrors[receipt.id],
                             onTapError = { errorDetailFor = receiptErrors[receipt.id] },
-                            onDelete = if (state.showPaid && canPay) { { receiptPendingDelete = receipt } } else null
+                            onDelete = if (receipt.paid && canPay) { { receiptPendingDelete = receipt } } else null
                         )
                     }
                 }

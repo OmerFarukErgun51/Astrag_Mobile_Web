@@ -93,7 +93,7 @@ private fun docToTask(doc: DocumentSnapshot): Task? {
         projectId        = doc.getString("projectId")        ?: "",
         categoryId       = doc.getString("categoryId")       ?: "",
         category         = doc.getString("category")         ?: "",
-        description      = doc.getString("description")      ?: "",
+        description      = com.astrag.mobile.web.domain.model.taskDescriptionFromStorage(doc.getString("description").orEmpty()),
         location         = doc.getString("location")          ?: "",
         assigneeEmail    = doc.getString("assigneeEmail")    ?: "",
         assigneeName     = doc.getString("assigneeName")     ?: "",
@@ -422,33 +422,31 @@ actual fun rememberTasksRepository(): TasksRepository {
                 }
             },
 
-            // ── İlerleme Günlüğü: gerçek zamanlı dinle ─────────────────────────────────
-            // Konuşma, görevin BULUNDUĞU yerin içinde tutulur:
-            //   Aktif/{taskId}/Mesajlar/{msgId}       (görev aktifken)
-            //   Tamamlanan/{taskId}/Mesajlar/{msgId}  (görev tamamlanınca)
-            // Görev tamamlanıp taşındığında saveTask, mesajları da yeni yere taşır.
+            // Eski görev taşıma işlemlerinden kalmış mesajları da göster.
             observeProgressUpdates = { workspaceId, projectId, categoryId, taskId, taskStatus, onUpdate ->
-                val reg = taskMessagesRef(db, workspaceId, projectId, categoryId, taskId, taskStatus)
-                    .addSnapshotListener { snap, err ->
-                        if (err != null || snap == null) {
-                            onUpdate(emptyList())
-                            return@addSnapshotListener
+                val previousStatus = if (taskStatus == "completed") "active" else "completed"
+                val history = mutableMapOf<String, List<ProgressUpdate>>()
+                val registrations = listOf(previousStatus, taskStatus).map { status ->
+                    taskMessagesRef(db, workspaceId, projectId, categoryId, taskId, status)
+                        .addSnapshotListener { snapshot, error ->
+                            if (error != null || snapshot == null) return@addSnapshotListener
+                            history[status] = snapshot.documents.map { doc ->
+                                ProgressUpdate(
+                                    id          = doc.id,
+                                    authorEmail = doc.getString("authorEmail") ?: "",
+                                    authorName  = doc.getString("authorName")  ?: "",
+                                    text        = doc.getString("text")        ?: "",
+                                    photoUrl    = doc.getString("photoUrl")    ?: "",
+                                    timestamp   = doc.getLong("timestamp")     ?: 0L,
+                                    stamp       = doc.getString("stamp")       ?: "",
+                                    isPending   = doc.metadata.hasPendingWrites()
+                                )
+                            }
+                            val messages = history[previousStatus].orEmpty() + history[taskStatus].orEmpty()
+                            onUpdate(messages.associateBy { it.id }.values.sortedWith(compareBy({ it.timestamp }, { it.id })))
                         }
-                        val updates = snap.documents.mapNotNull { doc ->
-                            ProgressUpdate(
-                                id          = doc.id,
-                                authorEmail = doc.getString("authorEmail") ?: "",
-                                authorName  = doc.getString("authorName")  ?: "",
-                                text        = doc.getString("text")        ?: "",
-                                photoUrl    = doc.getString("photoUrl")    ?: "",
-                                timestamp   = doc.getLong("timestamp")     ?: 0L,
-                                stamp       = doc.getString("stamp")       ?: "",
-                                isPending   = doc.metadata.hasPendingWrites()
-                            )
-                        }.sortedBy { it.timestamp } // Composite index gereksinimini önlemek için yerelde sırala
-                        onUpdate(updates)
-                    }
-                ({ reg.remove() })
+                }
+                ({ registrations.forEach { it.remove() } })
             },
 
             // ── İlerleme Günlüğü: mesaj ekle ─────────────────────────────────────
@@ -494,9 +492,11 @@ actual fun rememberTasksRepository(): TasksRepository {
             clearTaskConversation = { workspaceId, projectId, categoryId, taskId, taskStatus, onDone ->
                 deletionScope.launch {
                     try {
-                        val msgs = taskMessagesRef(db, workspaceId, projectId, categoryId, taskId, taskStatus).get().await()
-                        msgs.documents.forEach { deleteStorageUrl(it.getString("photoUrl").orEmpty()) }
-                        deleteInChunks(db, msgs.documents.map { it.reference })
+                        val messages = listOf("active", "completed").flatMap { status ->
+                            taskMessagesRef(db, workspaceId, projectId, categoryId, taskId, status).get().await().documents
+                        }
+                        messages.map { it.getString("photoUrl").orEmpty() }.distinct().forEach { deleteStorageUrl(it) }
+                        deleteInChunks(db, messages.map { it.reference })
                         onDone(true, null)
                     } catch (e: Exception) {
                         onDone(false, e.message)
