@@ -28,6 +28,7 @@ function buildMessage(registration, payloadData, plan, nowMillis) {
 
 async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
   if (!plans.length) return;
+  const retryErrors = [];
   const workspace = event.workspaceName ? null : await db.doc(`Santiyeler/${event.siteId}`).get();
   const project = !event.projectName && event.projectId ? await db.doc(`Santiyeler/${event.siteId}/GorevKategorileri/${event.projectId}`).get() : null;
   const taskCategory = !event.taskCategoryName && event.projectId && event.categoryId
@@ -60,13 +61,19 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
         if (registration.enabled !== true || !["android", "ios"].includes(registration.platform) || typeof registration.token !== "string" || !registration.token) continue;
         const eventId = hash(`${event.id}|${plan.kind}|${recipient}|${device.id}`);
         const log = db.doc(`PushDeliveryLog/${eventId}`);
-        const claimed = await db.runTransaction(async tx => {
-          const existing = await tx.get(log);
-          if (existing.data()?.state === "sent" || existing.data()?.state === "discarded") return false;
-          if (existing.data()?.leaseUntil?.toMillis() > Date.now()) throw new Error("Push delivery is leased; retry later");
-          tx.set(log, { state: "sending", leaseUntil: Timestamp.fromMillis(Date.now() + 60_000), expireAt: Timestamp.fromMillis(Date.now() + 7 * 86400_000) });
-          return true;
-        });
+        let claimed;
+        try {
+          claimed = await db.runTransaction(async tx => {
+            const existing = await tx.get(log);
+            if (existing.data()?.state === "sent" || existing.data()?.state === "discarded") return false;
+            if (existing.data()?.leaseUntil?.toMillis() > Date.now()) throw new Error("Push delivery is leased; retry later");
+            tx.set(log, { state: "sending", leaseUntil: Timestamp.fromMillis(Date.now() + 60_000), expireAt: Timestamp.fromMillis(Date.now() + 7 * 86400_000) });
+            return true;
+          });
+        } catch (error) {
+          retryErrors.push(error);
+          continue;
+        }
         if (!claimed) continue;
         try {
           // Re-read the binding immediately before sending to avoid an old account/device match.
@@ -83,19 +90,26 @@ async function deliverPlans({ db, messaging, event, plans, onlyDeviceId }) {
           await messaging.send(buildMessage(registration, payloadData, plan, Date.now()));
           await log.set({ state: "sent", sentAt: FieldValue.serverTimestamp(), leaseUntil: FieldValue.delete() }, { merge: true });
         } catch (error) {
-          if (invalidTokenCodes.has(error.code)) {
-            await db.runTransaction(async tx => {
-              const fresh = await tx.get(device.ref);
-              if (fresh.data()?.token === registration.token) tx.update(device.ref, { enabled: false });
-            });
-            await log.set({ state: "discarded", leaseUntil: FieldValue.delete() }, { merge: true });
-          } else {
-            await log.set({ state: "retry", leaseUntil: FieldValue.delete() }, { merge: true });
-            throw error;
+          try {
+            if (invalidTokenCodes.has(error.code)) {
+              await db.runTransaction(async tx => {
+                const fresh = await tx.get(device.ref);
+                if (fresh.data()?.token === registration.token) tx.update(device.ref, { enabled: false });
+              });
+              await log.set({ state: "discarded", leaseUntil: FieldValue.delete() }, { merge: true });
+            } else {
+              await log.set({ state: "retry", leaseUntil: FieldValue.delete() }, { merge: true });
+            }
+          } catch (stateError) {
+            retryErrors.push(stateError);
           }
+          if (!invalidTokenCodes.has(error.code)) retryErrors.push(error);
         }
       }
     }
   }
+  // Retry failed targets after attempting the others. Successful per-device logs
+  // prevent retries from repeating a notification on a healthy phone.
+  if (retryErrors.length) throw retryErrors[0];
 }
 module.exports = { buildMessage, deliverPlans, hash, invalidTokenCodes };
