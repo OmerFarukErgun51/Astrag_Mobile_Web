@@ -577,7 +577,6 @@ fun App() {
                         CircularProgressIndicator()
                     }
                 } else LoginScreen(
-                    registeredUsers = registeredUsers,
                     // Girişte bulut doğrulaması: bellekteki liste bayat olabilir (ör. kendi hesabını
                     // silen kullanıcı). Kaydı gerçekten silinmişse eşleşme bulunmasın → onay bekler.
                     lookupUser = { email, onResult -> usersRepo.getUser(email, onResult) },
@@ -1001,10 +1000,10 @@ fun App() {
                         val wsId = currentUser?.workspaceId ?: ""
                         leavesRepo.getNextLeaveId(wsId) { newId ->
                             val req = raw.copy(id = newId)
-                            leavesRepo.saveLeave(wsId, req) { ok, _ ->
+                            leavesRepo.saveLeave(wsId, req) { ok, error ->
                                 if (ok) logActivity(if (req.employeeId.isBlank()) "leave_request" else "leave_approved",
                                     if (req.employeeId.isBlank()) "${req.workerName} ${req.totalDays} günlük ${req.leaveType} talep etti" else "${req.recordedByName}, ${req.workerName} için ${req.totalDays} günlük ${req.leaveType} kaydetti", leaveContactEmail(req))
-                                else recordError = "İzin kaydedilemedi. Bağlantınızı, işçi atamasını ve şantiye yetkinizi kontrol edin."
+                                else recordError = error ?: "İzin kaydedilemedi. Şantiye yetkinizi kontrol edin."
                             }
                         }
                     },
@@ -1050,7 +1049,9 @@ fun App() {
                         receiptsRepo.getNextReceiptId(wsId) { newId ->
                             val toSave = r.copy(id = newId)
                             receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
-                            receiptsRepo.saveReceipt(wsId, currentWorkspace?.name ?: wsId, toSave) { _, _ -> }
+                            receiptsRepo.saveReceipt(wsId, currentWorkspace?.name ?: wsId, toSave) { ok, error ->
+                                if (!ok) recordError = error ?: "Fiş kaydedilemedi."
+                            }
                         }
                     },
                     onUpdateReceipt = { u ->

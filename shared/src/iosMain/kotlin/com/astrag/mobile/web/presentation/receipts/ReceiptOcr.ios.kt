@@ -6,12 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import kotlinx.cinterop.ExperimentalForeignApi
-import platform.Foundation.NSDate
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.NSFileManager
-import platform.Foundation.timeIntervalSince1970
+import platform.Foundation.NSUUID
 import platform.UIKit.*
 import platform.Vision.VNImageRequestHandler
 import platform.Vision.VNRecognizeTextRequest
@@ -26,9 +25,10 @@ private fun getDocumentsDirectory(): String? {
 
 private fun saveImageToDisk(image: UIImage, prefix: String): String? {
     val documentsDir = getDocumentsDirectory() ?: return null
-    val imageData = UIImageJPEGRepresentation(image, 0.8) ?: return null
-    val timeStamp = NSDate().timeIntervalSince1970.toLong()
-    val fileName = "${prefix}_$timeStamp.jpg"
+    val imageData = sequenceOf(0.8, 0.6, 0.4, 0.2)
+        .mapNotNull { quality -> UIImageJPEGRepresentation(image, quality) }
+        .firstOrNull { it.length in 1uL until (10uL * 1024uL * 1024uL) } ?: return null
+    val fileName = "${prefix}_${NSUUID().UUIDString}.jpg"
     val filePath = "$documentsDir/$fileName"
     val fileManager = NSFileManager.defaultManager
     return if (fileManager.createFileAtPath(filePath, imageData, null)) filePath else null
