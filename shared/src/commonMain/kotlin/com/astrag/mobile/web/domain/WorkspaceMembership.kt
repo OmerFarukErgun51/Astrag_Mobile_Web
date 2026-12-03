@@ -69,7 +69,8 @@ fun banReasonFor(user: User, workspaceId: String): String? = user.bannedWorkspac
 
 /**
  * Kullanıcının aktif şantiyesine EN SON onaylandığı an (epoch ms) — bundan ÖNCEKİ verileri
- * (izin, fiş, görev, canlı akış) kendi görünümünden gizlemek için kullanılır. Bir çalışan
+ * (izin, görev, canlı akış) kendi görünümünden gizlemek için kullanılır. Fiş arşivinde yetkili
+ * rollerin geçmiş mali kayıtları okuyabilmesi ReceiptVisibility ile ayrıca belirlenir. Bir çalışan
  * şantiyeden atılıp tekrar katılınca bu değer YENİLENİR; böylece atılmadan önceki geçmişi
  * kendi ekranında görmez, ama diğer yetkililer (kendi eski katılım tarihleri daha eski
  * olduğu için) o veriyi görmeye devam eder. ROL AYRIMI YOK — Müdür dahil HERKES için

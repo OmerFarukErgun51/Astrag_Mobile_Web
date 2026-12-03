@@ -455,7 +455,7 @@ fun App() {
     }
 
     // Bu şantiyeye EN SON onaylandığı andan ÖNCEKİ verileri gizler (bkz. workspaceJoinCutoff) —
-    // bir çalışan atılıp tekrar katılınca, atılmadan önceki izin/fiş/görev geçmişi (kendi izni
+    // bir çalışan atılıp tekrar katılınca, atılmadan önceki izin/görev geçmişi (kendi izni
     // dahil) kendi ekranında görünmez; sistemde silinmez, eskiden beri üye olan diğer yetkililer
     // (kendi katılım tarihleri daha eski olduğu için) görmeye devam eder.
     val joinCutoffMillis = remember(currentUser?.workspaceId, currentUser?.role, currentUser?.workspaceJoinedAt) {
@@ -473,14 +473,8 @@ fun App() {
         }
     }
 
-    val receiptsFiltered = remember(receipts, registeredUsersFiltered, currentUser, joinCutoffMillis, notificationCrew) {
-        val emails = registeredUsersFiltered.map { it.email.lowercase() }.toSet()
-        val curMail = currentUser?.email?.lowercase()
-        receipts.filter { r ->
-            val m = r.uploaderEmail.lowercase()
-            val linkedVisible = r.employeeId.isNotBlank() && (currentUser?.role != "foreman" || notificationCrew.any { it.id == r.employeeId && isCurrentCrewMember(currentUser!!, it) })
-            (linkedVisible || (r.employeeId.isBlank() && (m in emails || (curMail != null && m == curMail)))) && r.createdAt >= joinCutoffMillis
-        }
+    val receiptsFiltered = remember(receipts, currentUser, notificationCrew) {
+        com.astrag.mobile.web.domain.visibleReceiptHistory(currentUser, receipts, notificationCrew)
     }
 
     // Görevler: aynı kesim kuralı — MainLayout'a bu filtrelenmiş liste geçilir (bkz. aşağıdaki
@@ -1092,12 +1086,10 @@ fun App() {
                         logActivity("receipt", "${currentUser!!.name} ${toDelete.size} fişi toplu sildi", currentUser!!.email)
                     },
                     onFetchAllReceipts = { onResult ->
-                        // Aynı katılım-tarihi kesimi (joinCutoffMillis) burada da uygulanır — "Genel"
-                        // dışa aktarma, aylık görünümü besleyen receiptsFiltered'ı DEĞİL, doğrudan
-                        // Firestore'dan TÜM zamanların ham listesini çektiği için bu koruma olmadan
-                        // katılım tarihinden önceki fişler de dışa aktarılabiliyordu.
-                        receiptsRepo.fetchAllReceiptsAllTime(currentUser?.workspaceId ?: "") { all ->
-                            onResult(all.filter { it.createdAt >= joinCutoffMillis })
+                        val viewer = currentUser
+                        receiptsRepo.fetchAllReceiptsAllTime(viewer?.workspaceId ?: "") { all ->
+                            val stillSameAccount = currentUser?.email == viewer?.email && currentUser?.workspaceId == viewer?.workspaceId
+                            onResult(if (stillSameAccount) com.astrag.mobile.web.domain.visibleReceiptHistory(currentUser, all, notificationCrew) else emptyList())
                         }
                     },
                     onAddUserToWorkspace = { person, workspaceId, role, note ->
