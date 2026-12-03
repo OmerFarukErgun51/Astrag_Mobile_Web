@@ -403,20 +403,16 @@ fun App() {
     var darkTheme by remember { mutableStateOf(localStore.loadDarkTheme()) }
     LaunchedEffect(darkTheme) { localStore.saveDarkTheme(darkTheme) }
 
-    var readNotificationIds by remember { mutableStateOf(setOf<String>()) }
-    var deletedNotificationIds by remember { mutableStateOf(setOf<String>()) }
-    var showNotifications by remember { mutableStateOf(false) }
-    // Bildirim okundu/silindi durumu HESABA ÖZELdir ve cihazda yerel olarak saklanır.
-    LaunchedEffect(currentUser?.email) {
-        val email = currentUser?.email ?: ""
-        if (email.isNotBlank()) {
-            readNotificationIds = localStore.loadReadNotifications(email)
-            deletedNotificationIds = localStore.loadDeletedNotifications(email)
-        } else {
-            readNotificationIds = emptySet()
-            deletedNotificationIds = emptySet()
-        }
+    val notificationAccount = currentUser?.email?.trim()?.lowercase().orEmpty()
+    val notificationHistory = remember(localStore, notificationAccount) {
+        com.astrag.mobile.web.domain.AccountNotificationHistory(notificationAccount,
+            localStore::loadReadNotifications, localStore::loadDeletedNotifications,
+            localStore::saveReadNotifications, localStore::saveDeletedNotifications)
     }
+    val notificationHistoryState by notificationHistory.state.collectAsState()
+    val readNotificationIds = notificationHistoryState.readIds
+    val deletedNotificationIds = notificationHistoryState.deletedIds
+    var showNotifications by remember { mutableStateOf(false) }
 
     // Bugünün yerel gün anahtarı ("yyyy-M-d"). currentDate() cihazın yerel tarihini verir.
     val todayKey = run { val (y, m, d) = currentDate(); "$y-$m-$d" }
@@ -1323,28 +1319,12 @@ fun App() {
                     adminActionError = adminActionError,
                     onDismissAdminActionError = { adminActionError = null },
                     readNotificationIds = readNotificationIds,
-                    onReadNotifications = { ids ->
-                        val updated = readNotificationIds + ids
-                        readNotificationIds = updated
-                        currentUser?.email?.let { email ->
-                            localStore.saveReadNotifications(email, updated)
-                        }
-                    },
+                    onReadNotifications = notificationHistory::markRead,
                     deletedNotificationIds = deletedNotificationIds,
                     onDeleteNotification = { id ->
-                        val updated = deletedNotificationIds + id
-                        deletedNotificationIds = updated
-                        currentUser?.email?.let { email ->
-                            localStore.saveDeletedNotifications(email, updated)
-                        }
+                        notificationHistory.delete(setOf(id))
                     },
-                    onClearAllNotifications = { ids ->
-                        val updated = deletedNotificationIds + ids
-                        deletedNotificationIds = updated
-                        currentUser?.email?.let { email ->
-                            localStore.saveDeletedNotifications(email, updated)
-                        }
-                    },
+                    onClearAllNotifications = notificationHistory::delete,
                     expenseYear = selReceiptYear,
                     expenseMonth = selReceiptMonth,
                     onExpenseMonthChange = { y, m -> selReceiptYear = y; selReceiptMonth = m },

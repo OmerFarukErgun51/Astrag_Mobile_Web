@@ -138,6 +138,10 @@ fun MainLayout(
     var activeAdminTab by remember { mutableStateOf(AdminTab.PERMISSIONS) }
     var isAdminMenuExpanded by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
+    val visibleUnreadIds = myNotifications.filter { !it.read }.map { it.id }.toSet()
+    LaunchedEffect(showNotifications, currentUser.email, visibleUnreadIds) {
+        if (showNotifications && visibleUnreadIds.isNotEmpty()) onReadNotifications(visibleUnreadIds)
+    }
     // Bildirim panelinden "bu görev cardına git" tıklamasıyla TasksScreen'e iletilecek hedef —
     // TasksScreen kendi içinde tükettiğinde onTargetTaskConsumed ile burası temizlenir.
     var pendingTaskDeepLinkId by remember { mutableStateOf<String?>(null) }

@@ -27,5 +27,6 @@ class AstragApplication : Application() {
 
         // Bildirim kanalını uygulama açılır açılmaz oluştur
         com.astrag.mobile.web.notifications.AstragNotificationHelper.createNotificationChannel(this)
+        com.astrag.mobile.web.data.PushDeviceManager.initialize(this)
     }
 }

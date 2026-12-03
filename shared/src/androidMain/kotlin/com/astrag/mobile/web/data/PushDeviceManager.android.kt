@@ -16,7 +16,19 @@ import java.util.UUID
 /** Private per-installation binding; tokens never go into globally readable profiles. */
 object PushDeviceManager {
     private const val PREFS = "astrag_push_device"
+    private var authListener: FirebaseAuth.AuthStateListener? = null
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    @Synchronized
+    fun initialize(context: Context) {
+        if (authListener != null) return
+        val app = context.applicationContext
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            val bound = activeEmail(app)
+            if (bound.isNotBlank() && bound.equals(auth.currentUser?.email, true)) refresh(app)
+        }
+        authListener = listener
+        FirebaseAuth.getInstance().addAuthStateListener(listener)
+    }
     fun activeEmail(context: Context): String = prefs(context).getString("email", "").orEmpty()
     fun bind(context: Context, email: String, onUnbound: () -> Unit = {}) {
         val app = context.applicationContext
