@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-03",
+  "project": "astrag-4768a",
+  "version": "projects/364606190020/sites/astrag-4768a/versions/66deffca73c08ea2",
+  "verification": [
+    {
+      "url": "https://astrag-4768a.web.app/privacy",
+      "status": 200,
+      "robots": "noindex, nofollow",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://astrag-4768a.web.app/support",
+      "status": 200,
+      "robots": "noindex, nofollow",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://astrag-4768a.web.app/",
+      "status": 200,
+      "robots": "noindex, nofollow",
+      "contentType": "text/html; charset=utf-8"
+    }
+  ],
+  "files": [
+    {
+      "path": "web/public/404.html",
+      "sha256": "1638fac5fac0073d2de40ec0bf6edc3cb7d66ca34b38df6b4b7978b9884f4207"
+    },
+    {
+      "path": "web/public/index.html",
+      "sha256": "5683ced674df90ed498140eefaa73e83bc4d3479c83bb44fbc0f01444932caac"
+    },
+    {
+      "path": "web/public/privacy.html",
+      "sha256": "f3ea504f1f40370324ecdb254f894e0d5680279f94ea636748431cda99e68141"
+    },
+    {
+      "path": "web/public/styles.css",
+      "sha256": "04fd6ad5d24ab1b00ca871af81111dd914e88ef1cb2e9561028cfb9b87e6637f"
+    },
+    {
+      "path": "web/public/support.html",
+      "sha256": "2430bbe421fe12954cf089d73d02b825d2595ee9b0252ed57192c7610268fd5b"
+    },
+    {
+      "path": "web/public/assets/astrag-icon.png",
+      "sha256": "b130c440e62ad5c8544e59270b54d93f79c096534d3b6d7dc46d97a0ece2e0e0"
+    }
+  ]
+}
