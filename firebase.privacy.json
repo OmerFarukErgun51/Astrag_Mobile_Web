@@ -1,0 +1,18 @@
+{
+  "hosting": {
+    "site": "astrag-4768a",
+    "public": "web/public",
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "ignore": ["**/.*", "**/node_modules/**"],
+    "headers": [{
+      "source": "**",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Cache-Control", "value": "public, max-age=300" }
+      ]
+    }]
+  }
+}
