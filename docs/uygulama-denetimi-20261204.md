@@ -69,7 +69,7 @@ Yeni Firestore kuralları bu denetimde canlıya yüklenmedi. Dolayısıyla yerel
 
 ## Main birleştirmesi
 
-Kullanıcının son talebiyle tek toplu commit, pushlanmadan ayrı ve açıklamalı konu commitlerine ayrıldı. Önce doğrulanmış birleşmiş dosya ağacı yerel `codex/backup-main-before-split-aa46d0a` dalında korundu; yalnız paylaşılmamış toplu commit yeniden düzenlendi. `6586747` ve `c348835` iOS commit'lerindeki değişiklikler de bu konu commitlerine dahil edildi; asıl iOS commit kimlikleri birleştirme kaydıyla main geçmişinde korunur.
+Kullanıcının son talebiyle değişiklikler ayrı ve açıklamalı konu commitlerine ayrıldı. Önce doğrulanmış birleşmiş dosya ağacı yerel `codex/backup-main-before-split-aa46d0a` dalında korundu. Ayrım sırasında yapılan son fetch, ilk toplu commit `aa46d0a`'nın GitHub'a da gönderildiğini gösterdi. Paylaşılmış commit geçmişten silinmedi; mevcut GitHub geçmişi açıklamalı yerel commitlerle birleştirildi. Force push gerekmez. `6586747` ve `c348835` iOS commit'lerindeki değişiklikler de konu commitlerine dahil edildi; asıl iOS commit kimlikleri main geçmişinde korunur.
 
 Fiş onayında başarı bekleme, tüm kategori/ödeme durumlarını gösterme, eski konuşma konumlarını okuma, iOS fotoğraf görüntüleme/dışa aktarma ve görev açıklaması düzeltmeleri korundu. Yereldeki hesap/şantiye kapsamı, geçmiş fiş görünürlüğü ve mesaj taslağı korumaları da korundu. Ayrılan commitlerin kaynak ağacı doğrulanmış yedekle karşılaştırıldı; kod değişmedi. Birleşmiş sürümde 147 host testi, Android debug derlemesi/lint ve 92 ilgili Firebase testi geçti. Sonuçlar `build/main-merge-verification.log` ve `build/main-merge-firebase.log` dosyalarındadır. Önceki APK ve telefon gözlemleri birleşmeden önceki denetim sürümüne aittir.
 
