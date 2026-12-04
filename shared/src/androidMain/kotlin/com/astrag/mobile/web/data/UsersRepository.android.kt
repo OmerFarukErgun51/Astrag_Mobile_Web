@@ -75,6 +75,7 @@ private fun docToUser(doc: DocumentSnapshot): User? {
         phone = doc.getString("phone") ?: "",
         hireDate = "",
         dailyWage = 0.0,
+        isActive = doc.getBoolean("isActive") ?: true,
         workspaceId = doc.getString("workspaceId") ?: "",
         workspaceStatus = doc.getString("status") ?: "",
         workspaceIds = doc.getString("workspaceIds") ?: "",
@@ -480,7 +481,8 @@ actual fun rememberUsersRepository(): UsersRepository {
                     // belirlenir. Yetki kuralı: yalnız ANA ADMİN (isPrimaryAdmin=true) yönetebilir ve
                     // ana adminin kendi bayrağı bu yolla kapatılamaz (aktör=ana admin, hedef≠ana admin).
                     val actorDoc = txn.get(db.collection(KULLANICILAR).document(adminEmail.lowercase()))
-                    val actorIsPrimary = actorDoc.getBoolean("isPrimaryAdmin") == true
+                    val actorIsPrimary = actorDoc.getBoolean("isPrimaryAdmin") == true &&
+                        actorDoc.getBoolean("isAdmin") == true && actorDoc.getBoolean("isActive") != false
                     val targetIsPrimary = doc.getBoolean("isPrimaryAdmin") == true
                     if (!(actorIsPrimary && !targetIsPrimary)) {
                         throw com.google.firebase.firestore.FirebaseFirestoreException(
@@ -490,6 +492,12 @@ actual fun rememberUsersRepository(): UsersRepository {
                     }
 
                     val oldValue = doc.getBoolean("isAdmin") ?: false
+                    if (isAdminValue && !com.astrag.mobile.web.domain.canGiveAdminTo(doc.getString("role").orEmpty())) {
+                        throw com.google.firebase.firestore.FirebaseFirestoreException(
+                            "Admin yetkisi için önce geçerli bir yönetim rolü atayın.",
+                            com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+                        )
+                    }
                     txn.update(docRef, mapOf("isAdmin" to isAdminValue))
                     txn.set(auditRef, hashMapOf(
                         "adminEmail" to adminEmail.lowercase(),
@@ -542,20 +550,21 @@ actual fun rememberUsersRepository(): UsersRepository {
                 )
                 // merge: yalnız bakım alanlarını yazar; primaryAdminEmail/previousPrimaryAdminEmail
                 // gibi diğer ayar alanları KORUNUR (aksi halde bakım aç/kapa ana admin bilgisini silerdi).
-                db.collection("SistemAyarlari").document("bakimModu").set(data, com.google.firebase.firestore.SetOptions.merge())
-                    .addOnSuccessListener {
-                        val logRef = db.collection(ADMIN_AUDIT_LOG).document()
-                        val logData = hashMapOf(
-                            "adminEmail" to adminEmail.lowercase(),
-                            "targetEmail" to "system",
-                            "action" to (if (aktif) "maintenance_enable" else "maintenance_disable"),
-                            "oldValue" to (!aktif).toString(),
-                            "newValue" to aktif.toString(),
-                            "timestamp" to FieldValue.serverTimestamp()
-                        )
-                        db.collection(ADMIN_AUDIT_LOG).document(logRef.id).set(logData)
-                            .addOnCompleteListener { onDone(true, null) }
-                    }
+                val logRef = db.collection(ADMIN_AUDIT_LOG).document()
+                val settingsRef = db.collection("SistemAyarlari").document("bakimModu")
+                db.runTransaction { transaction ->
+                    val before = transaction.get(settingsRef)
+                    val logData = hashMapOf(
+                        "adminEmail" to adminEmail.lowercase(), "targetEmail" to "system",
+                        "action" to (if (aktif) "maintenance_enable" else "maintenance_disable"),
+                        "oldValue" to (before.getBoolean("aktif") ?: false).toString(),
+                        "newValue" to aktif.toString(), "timestamp" to FieldValue.serverTimestamp()
+                    )
+                    transaction.set(settingsRef, data, com.google.firebase.firestore.SetOptions.merge())
+                    transaction.set(logRef, logData)
+                    null
+                }
+                    .addOnSuccessListener { onDone(true, null) }
                     .addOnFailureListener { err -> onDone(false, err.message) }
             },
             observeAnnouncements = { onUpdate ->

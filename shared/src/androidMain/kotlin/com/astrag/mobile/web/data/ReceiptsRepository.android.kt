@@ -168,6 +168,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                 }
             },
             saveReceipt = { workspaceId, workspaceName, receipt, onDone ->
+                val ownerUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
                 val monthFolder = receiptMonthFolder(receipt.date)
                 val isLocal = receipt.photoPath.isNotBlank() &&
                         !receipt.photoPath.startsWith("http://") &&
@@ -202,6 +203,7 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                     if (receipt.photoPath.isNotBlank()) {
                         val workManager = WorkManager.getInstance(context)
                         val syncData = workDataOf(
+                            "ownerUid" to ownerUid,
                             "id" to receipt.id,
                             "workspaceId" to workspaceId,
                             "workspaceName" to workspaceName,
@@ -273,8 +275,10 @@ actual fun rememberReceiptsRepository(): ReceiptsRepository {
                                         // cihazda yoksa (ör. başka bir kullanıcı bu ekranı açtıysa) no-op.
                                         val isLocalUnsynced = r.photoPath.isNotBlank() &&
                                             !r.photoPath.startsWith("http://") && !r.photoPath.startsWith("https://")
-                                        if (isLocalUnsynced && File(r.photoPath).exists()) {
+                                        val ownUpload = r.uploaderEmail.equals(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email, ignoreCase = true)
+                                        if (isLocalUnsynced && ownUpload && File(r.photoPath).exists()) {
                                             val retryData = androidx.work.workDataOf(
+                                                "ownerUid" to com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid.orEmpty(),
                                                 "id" to r.id,
                                                 "workspaceId" to workspaceId,
                                                 "workspaceName" to workspaceId,
@@ -508,15 +512,7 @@ private fun compressImageToBytes(filePath: String): ByteArray? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(filePath, options)
         
-        val maxDim = 1200 // Max width or height (plenty for a receipt)
-        var sampleSize = 1
-        if (options.outHeight > maxDim || options.outWidth > maxDim) {
-            val halfHeight = options.outHeight / 2
-            val halfWidth = options.outWidth / 2
-            while ((halfHeight / sampleSize) >= maxDim && (halfWidth / sampleSize) >= maxDim) {
-                sampleSize *= 2
-            }
-        }
+        val sampleSize = com.astrag.mobile.web.domain.photoDecodeSampleSize(options.outWidth, options.outHeight)
         
         // 2. Decode with inSampleSize
         val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }

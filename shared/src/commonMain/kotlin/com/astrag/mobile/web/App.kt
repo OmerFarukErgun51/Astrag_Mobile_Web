@@ -365,6 +365,10 @@ fun App() {
     LaunchedEffect(registeredUsers, currentUser?.email) {
         val cu = currentUser ?: return@LaunchedEffect
         val fresh = registeredUsers.firstOrNull { it.email.equals(cu.email, ignoreCase = true) } ?: return@LaunchedEffect
+        if (!fresh.isActive) {
+            logout()
+            return@LaunchedEffect
+        }
         // Şantiye üyeliği (approvedWorkspaceIds/workspaceIds) de senkronlanır → yeni kurulan/katılınan
         // şantiye listede HEMEN görünür (aksi halde filtre eski üyeliğe göre dışlıyordu).
         // workspaceJoinedAt/bannedWorkspaces da senkronlanmalı — aksi halde şantiyeye yeni eklenen
@@ -1035,18 +1039,21 @@ fun App() {
                         }
                     },
                     onAddReceipt = { r ->
-                        val wsId = currentUser?.workspaceId ?: ""
+                        val actor = currentUser!!
+                        val wsId = actor.workspaceId
+                        val wsName = currentWorkspace?.name ?: wsId
                         receiptsRepo.getNextReceiptId(wsId) { newId ->
-                            val toSave = r.copy(id = newId)
-                            receipts = (listOf(toSave) + receipts).distinctBy { it.id }.sortedByDescending { it.date }
-                            receiptsRepo.saveReceipt(wsId, currentWorkspace?.name ?: wsId, toSave) { ok, error ->
-                                if (!ok) recordError = error ?: "Fiş kaydedilemedi."
+                            if (currentUser?.email == actor.email && currentUser?.workspaceId == wsId) {
+                                val toSave = r.copy(id = newId)
+                                receiptsRepo.saveReceipt(wsId, wsName, toSave) { ok, error ->
+                                    if (!ok && currentUser?.email == actor.email && currentUser?.workspaceId == wsId)
+                                        recordError = error ?: "Fiş kaydedilemedi."
+                                }
                             }
                         }
                     },
                     onUpdateReceipt = { u ->
                         val original = receipts.firstOrNull { it.id == u.id }
-                        receipts = receipts.map { if (it.id == u.id) u else it }
                         val oldFolder = original?.let { receiptMonthFolder(it.date) }
                         val newFolder = receiptMonthFolder(u.date)
                         if (original != null && (original.category != u.category || oldFolder != newFolder)) {
@@ -1056,30 +1063,46 @@ fun App() {
                             val workspaceId = currentUser?.workspaceId ?: ""
                             // Preserve the source receipt until its photo has been copied and authorized for deletion.
                             val relocatingPhoto = u.photoPath == original.photoPath && u.photoPath.startsWith("http")
-                            receiptsRepo.saveReceipt(workspaceId, currentWorkspace?.name ?: workspaceId, u) { saved, _ ->
+                            receiptsRepo.saveReceipt(workspaceId, currentWorkspace?.name ?: workspaceId, u) { saved, error ->
+                                if (!saved) recordError = error ?: "Fiş güncellenemedi."
                                 if (saved && !relocatingPhoto) {
-                                    receiptsRepo.deleteReceipt(workspaceId, original.id, original.category, oldFolder ?: "", true) { _, _ -> }
+                                    receiptsRepo.deleteReceipt(workspaceId, original.id, original.category, oldFolder ?: "", true) { deleted, deleteError ->
+                                        if (!deleted) recordError = deleteError ?: "Fiş yeni konuma kaydedildi; eski kayıt kaldırılamadı."
+                                    }
                                 }
                             }
                         } else {
-                            receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { _, _ -> }
+                            receiptsRepo.saveReceipt(currentUser?.workspaceId ?: "", currentWorkspace?.name ?: currentUser?.workspaceId ?: "", u) { ok, error ->
+                                if (!ok) recordError = error ?: "Fiş güncellenemedi."
+                            }
                         }
                     },
                     onDeleteReceipt = { r ->
-                        receipts = receipts.filterNot { it.id == r.id }
-                        receiptsRepo.deleteReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date), true) { _, _ -> }
-                        logActivity("receipt", "${currentUser!!.name} bir fişi sildi (${formatTl(r.amount)} TL)", currentUser!!.email)
+                        val actor = currentUser!!
+                        receiptsRepo.deleteReceipt(actor.workspaceId, r.id, r.category, receiptMonthFolder(r.date), true) { ok, error ->
+                            if (currentUser?.email == actor.email && currentUser?.workspaceId == actor.workspaceId) {
+                                if (!ok) recordError = error ?: "Fiş silinemedi."
+                                else logActivity("receipt", "${actor.name} bir fişi sildi (${formatTl(r.amount)} TL)", actor.email)
+                            }
+                        }
                     },
                     onPayReceipt = { r ->
-                        receipts = receipts.map { if (it.id == r.id) it.copy(paid = true) else it }
-                        receiptsRepo.payReceipt(currentUser?.workspaceId ?: "", r.id, r.category, receiptMonthFolder(r.date)) { _, _ -> }
-                        logActivity("receipt", "${currentUser!!.name} bir fişi ödedi (${formatTl(r.amount)} TL)", currentUser!!.email)
+                        val actor = currentUser!!
+                        receiptsRepo.payReceipt(actor.workspaceId, r.id, r.category, receiptMonthFolder(r.date)) { ok, error ->
+                            if (currentUser?.email == actor.email && currentUser?.workspaceId == actor.workspaceId) {
+                                if (!ok) recordError = error ?: "Fişin ödeme durumu kaydedilemedi."
+                                else logActivity("receipt", "${actor.name} bir fişi ödedi (${formatTl(r.amount)} TL)", actor.email)
+                            }
+                        }
                     },
                     onBulkDeleteReceipts = { toDelete ->
-                        val ids = toDelete.map { it.id }.toSet()
-                        receipts = receipts.filterNot { it.id in ids }
-                        receiptsRepo.deleteReceiptsBulk(currentUser?.workspaceId ?: "", toDelete) { _, _ -> }
-                        logActivity("receipt", "${currentUser!!.name} ${toDelete.size} fişi toplu sildi", currentUser!!.email)
+                        val actor = currentUser!!
+                        receiptsRepo.deleteReceiptsBulk(actor.workspaceId, toDelete) { ok, error ->
+                            if (currentUser?.email == actor.email && currentUser?.workspaceId == actor.workspaceId) {
+                                if (!ok) recordError = error ?: "Bazı fişler silinemedi. Listeyi kontrol edin."
+                                else logActivity("receipt", "${actor.name} ${toDelete.size} fişi toplu sildi", actor.email)
+                            }
+                        }
                     },
                     onFetchAllReceipts = { onResult ->
                         val viewer = currentUser

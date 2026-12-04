@@ -22,6 +22,9 @@ firestore-debug.log
 ui-debug.log
 functions/.env
 functions/.env.*
+.firebase/
+/tmp/
+/output/
 .superpowers/
 
 # Antigravity yol-gösterici dokümanlar — GitHub'a gitmesin (README hariç)

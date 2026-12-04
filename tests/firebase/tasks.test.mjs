@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, setLogLevel, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc, setLogLevel, updateDoc, writeBatch } from 'firebase/firestore';
 
 setLogLevel('silent');
 const projectId = 'demo-astrag-security';
@@ -230,5 +230,26 @@ test('move metadata cannot suppress a new message or change a copied author or t
   const db = dbFor('engineer@test.com');
   await assertFails(setDoc(msgRef(db, 'Aktif', 'forged'), { ...message, authorEmail: 'engineer@test.com', _movedFrom: 'Tamamlanan' }));
   await assertFails(setDoc(msgRef(db, 'Tamamlanan', 'm1'), { ...message, text: 'Forged', _movedFrom: 'Aktif' }));
+});
+
+test('a delayed photo transaction publishes to a moved conversation without recreating its old message', async () => {
+  const original = '/device/queued.jpg';
+  const photo = { ...message, photoUrl: original };
+  await seed(task(), { photo });
+  await assertSucceeds(completeBatch(dbFor('engineer@test.com'), task(), { photo }));
+  const db = dbFor(message.authorEmail);
+  const active = msgRef(db, 'Aktif', 'photo');
+  const completed = msgRef(db, 'Tamamlanan', 'photo');
+  await assertSucceeds(runTransaction(db, async transaction => {
+    const old = await transaction.get(active);
+    const moved = await transaction.get(completed);
+    const oldParent = await transaction.get(taskRef(db, 'Aktif'));
+    const newParent = await transaction.get(taskRef(db, 'Tamamlanan'));
+    const saved = old.exists() && oldParent.exists() && !oldParent.data().moveTarget ? old :
+      moved.exists() && newParent.exists() && !newParent.data().moveTarget ? moved : null;
+    if (saved?.data().photoUrl === original) transaction.update(saved.ref, { photoUrl: 'https://example.invalid/photo.jpg' });
+  }));
+  assert.equal((await getDoc(active)).exists(), false);
+  assert.equal((await getDoc(completed)).data().photoUrl, 'https://example.invalid/photo.jpg');
 });
 

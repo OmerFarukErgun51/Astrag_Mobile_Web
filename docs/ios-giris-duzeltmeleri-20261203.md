@@ -20,6 +20,8 @@
 
 Windows'taki testler Swift/Xcode derlemesini veya fiziksel iPhone girişini doğrulamaz. Uzak masaüstü penceresi iki denemede `failed to activate captured window` hatası verdi. Canlı Firebase okuması da CLI oturumu doğrulanamadığı için tamamlanamadı. Kullanıcının denediği e-posta/kodun canlı durumu henüz doğrulanmadı.
 
+Sonraki kontrolde Firebase CLI oturumunun geçerli olduğu doğrulandı; önceki okuma aracının hesap bilgilerini yanlış aktarması düzeltildi. Canlı iOS Firebase ve bildirim durumu [3 Aralık yeniden kontrolünde](ios-gecis-plani.md#7-ios-firebase-yeniden-kontrolü--3-aralık-2026) kayıtlıdır. Bu kontrol, kullanıcının giriş/davet hatasını cihaz üzerinde doğrulamış sayılmaz.
+
 Mac'te bu commitleri içeren projede önce simülatör/cihaz derlemesi yapılmalı, ardından yeni TestFlight build'i (mevcut `1.0 (2)` yerine artan build numarası) yüklenmeli. Mevcut TestFlight paketi bu kaynak değişikliklerini içermez.
 
 Fiziksel kontrol: yeni Google hesabı → ad/soyad/telefon kaydı → kayıt başarılı olduktan sonra güncel davet kodu → onay bekleme → yetkili tarafından onay → uygulamaya erişim. Eksik eski profil, yeniden açma, ağ kapalıyken kayıt/davet, başka hesapla giriş ve onaylı hesapla giriş de kontrol edilmeli.

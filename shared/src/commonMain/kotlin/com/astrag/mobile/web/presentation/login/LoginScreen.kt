@@ -27,6 +27,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import com.astrag.mobile.web.domain.PRIVACY_POLICY_URL
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -63,6 +65,7 @@ fun LoginScreen(
     onRegister: (User, (Boolean, String?) -> Unit) -> Unit,
     onLoginSuccess: (User) -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     var isRegisterMode by remember { mutableStateOf(false) }
     // Google ile giriş yapıldı ama kayıt bulunamadıysa, kayıt formunu bu bilgilerle önden doldur.
     var prefillEmail by remember { mutableStateOf("") }
@@ -150,6 +153,9 @@ fun LoginScreen(
             }
 
             Spacer(modifier = Modifier.height(28.dp))
+            TextButton(onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) }) {
+                Text("Gizlilik Politikası", color = InkSoft)
+            }
             Text(
                 text = "Metro projelerinde elektrik & fiber altyapı",
                 fontSize = 11.sp,
@@ -256,6 +262,9 @@ private fun GoogleButton(
                         // Bulut hatası kayıt yok demek değildir; eski hesapla veya boş kayıtla ilerleme.
                         readError != null -> {
                             errorMessage = "Kullanıcı kaydı kontrol edilemedi. Tekrar deneyin. $readError"
+                        }
+                        fresh != null && !fresh.isActive -> {
+                            errorMessage = "Hesabınız devre dışı. Yöneticinizle iletişime geçin."
                         }
                         fresh != null && com.astrag.mobile.web.domain.needsRegistrationDetails(fresh) ->
                             onNeedRegister(authUser.email, fresh.name.ifBlank { firstName }, fresh.surname.ifBlank { lastName })

@@ -370,6 +370,7 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── Kanıt fotoğrafı yükle (offline-güvenli kuyruk) ─────────────────
             uploadEvidencePhoto = { workspaceId, workspaceName, projectId, categoryId, taskId, taskStatus, localPath, subfolder, onDone ->
+                val ownerUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
                 val file = File(localPath)
                 if (!file.exists()) {
                     onDone(null, "Fotoğraf dosyası bulunamadı: $localPath")
@@ -386,6 +387,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                 val storagePath = "$SANTIYELER/$workspaceId/$GOREV_KANITI/$subfolder/$projectId/$categoryId/$taskId.jpg"
 
                 val syncData = androidx.work.workDataOf(
+                    "ownerUid" to ownerUid,
                     "localPath" to localPath,
                     "storagePath" to storagePath,
                     "workspaceId" to workspaceId,
@@ -506,6 +508,7 @@ actual fun rememberTasksRepository(): TasksRepository {
 
             // ── İlerleme fotoğrafı yükle (offline-güvenli kuyruk) ────────────────
             uploadProgressPhoto = { workspaceId, workspaceName, projectId, categoryId, taskId, taskStatus, messageId, localPath, onDone ->
+                val ownerUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
                 val file = File(localPath)
                 if (!file.exists()) { onDone(null, "Dosya bulunamadı"); return@TasksRepository }
 
@@ -517,6 +520,7 @@ actual fun rememberTasksRepository(): TasksRepository {
                 val storagePath = "$SANTIYELER/$workspaceId/$GOREV_KANITI/ilerlemeler/$projectId/$categoryId/$taskId/$fileName"
 
                 val syncData = androidx.work.workDataOf(
+                    "ownerUid" to ownerUid,
                     "localPath" to localPath,
                     "storagePath" to storagePath,
                     "workspaceId" to workspaceId,
@@ -973,15 +977,7 @@ private fun compressImageToBytes(filePath: String): ByteArray? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(filePath, options)
 
-        val maxDim = 1200 // Maksimum genişlik veya yükseklik (görev kanıtı için oldukça yeterli)
-        var sampleSize = 1
-        if (options.outHeight > maxDim || options.outWidth > maxDim) {
-            val halfHeight = options.outHeight / 2
-            val halfWidth = options.outWidth / 2
-            while ((halfHeight / sampleSize) >= maxDim && (halfWidth / sampleSize) >= maxDim) {
-                sampleSize *= 2
-            }
-        }
+        val sampleSize = com.astrag.mobile.web.domain.photoDecodeSampleSize(options.outWidth, options.outHeight)
 
         // 2. Örneklenmiş boyutta deşifre et
         val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }

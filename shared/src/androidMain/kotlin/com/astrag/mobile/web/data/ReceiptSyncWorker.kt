@@ -17,12 +17,15 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.tasks.await
 import com.astrag.mobile.web.presentation.receipts.receiptMonthFolder
+import com.astrag.mobile.web.domain.canPublishQueuedPhoto
+import com.astrag.mobile.web.domain.queuedPhotoAccountMatches
 
 // Fiş/görev fotoğrafları JPEG olarak sıkıştırılıp yüklenir. Storage kuralı contentType'ın resim
 // olmasını şart koştuğundan (image/ ön eki) yüklemede bu metadata verilmeli; aksi halde Firebase
 // application/octet-stream atar ve yükleme reddedilir.
 // Preserve object ownership on retries and replacements by an authorized manager.
-internal suspend fun StorageReference.uploadOwnedJpeg(bytes: ByteArray) {
+internal suspend fun StorageReference.uploadOwnedJpeg(bytes: ByteArray, expectedUid: String? = null) {
+    check(queuedPhotoAccountMatches(expectedUid, FirebaseAuth.getInstance().currentUser?.uid))
     val caller = FirebaseAuth.getInstance().currentUser?.email?.lowercase()
         ?: error("Fotoğraf yüklemek için oturum açın.")
     val owner = try {
@@ -33,7 +36,12 @@ internal suspend fun StorageReference.uploadOwnedJpeg(bytes: ByteArray) {
     }
     val uploadMetadata = StorageMetadata.Builder().setContentType("image/jpeg")
         .setCustomMetadata("uploadedBy", owner).build()
-    putBytes(bytes, uploadMetadata).await()
+    check(queuedPhotoAccountMatches(expectedUid, FirebaseAuth.getInstance().currentUser?.uid))
+    val upload = putBytes(bytes, uploadMetadata)
+    try { upload.await() } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        upload.cancel()
+        throw cancelled
+    }
 }
 
 class ReceiptSyncWorker(
@@ -50,6 +58,8 @@ class ReceiptSyncWorker(
         val category = inputData.getString("category") ?: return Result.failure()
         val date = inputData.getString("date") ?: return Result.failure()
         val photoPath = inputData.getString("photoPath") ?: return Result.failure()
+        val ownerUid = inputData.getString("ownerUid")
+        if (!queuedPhotoAccountMatches(ownerUid, FirebaseAuth.getInstance().currentUser?.uid)) return Result.retry()
 
         if (photoPath.isBlank()) {
             return Result.success()
@@ -78,20 +88,13 @@ class ReceiptSyncWorker(
                 val storageRef = FirebaseStorage.getInstance().reference.child(expectedStoragePath)
                 // Storage kuralları contentType'ın image/* olmasını şart koşar; metadata verilmezse
                 // Firebase varsayılan olarak application/octet-stream atar ve yükleme reddedilir.
-                storageRef.uploadOwnedJpeg(imageBytes)
+                storageRef.uploadOwnedJpeg(imageBytes, ownerUid)
                 val downloadUrl = storageRef.downloadUrl.await().toString()
                 
                 // 3. Firestore'daki yeni dokümanın photoPath alanını yeni URL ile güncelle
                 val db = FirebaseFirestore.getInstance()
-                db.collection("Santiyeler")
-                    .document(workspaceId)
-                    .collection("Fisler")
-                    .document(category.ifBlank { "diger" })
-                    .collection(monthFolder)
-                    .document(id)
-                    .update("photoPath", downloadUrl)
-                    .await()
-                syncPendingMirrorPhoto(db, workspaceId, id, downloadUrl)
+                val published = publishPhoto(db, workspaceId, category, monthFolder, id, photoPath, downloadUrl)
+                if (!published) return Result.success()
                 
                 // 4. Eski Storage dosyasını sil
                 val oldPathEncoded = photoPath.substringAfter("/o/").substringBefore("?")
@@ -123,22 +126,14 @@ class ReceiptSyncWorker(
             
             // 2. Firebase Storage'a yükle
             val storageRef = FirebaseStorage.getInstance().reference.child(expectedStoragePath)
-            storageRef.uploadOwnedJpeg(compressedBytes)
+            storageRef.uploadOwnedJpeg(compressedBytes, ownerUid)
             
             // 3. İndirme URL'sini al
             val downloadUrl = storageRef.downloadUrl.await().toString()
             
             // 4. Firestore dokümanındaki yerel yolu internet linkiyle güncelle
             val db = FirebaseFirestore.getInstance()
-            db.collection("Santiyeler")
-                .document(workspaceId)
-                .collection("Fisler")
-                .document(category.ifBlank { "diger" })
-                .collection(monthFolder)
-                .document(id)
-                .update("photoPath", downloadUrl)
-                .await()
-            syncPendingMirrorPhoto(db, workspaceId, id, downloadUrl)
+            publishPhoto(db, workspaceId, category, monthFolder, id, photoPath, downloadUrl)
 
             return Result.success()
         } catch (e: Exception) {
@@ -150,15 +145,31 @@ class ReceiptSyncWorker(
     /**
      * Ödenmemiş fişin "Bekleyen Fişler" aynası da yeni fotoğraf adresini taşısın; aksi halde
      * ayna cihazdaki yerel dosya yolunda kalıyor ve onay ekranında fotoğraf açılmıyordu.
-     * Ayna yoksa (fiş ödenmiş/silinmiş) dokunulmaz; hata yüklemeyi başarısız saymaz.
+     * Ödeme, silme veya fotoğraf değişimi araya girdiyse eski iş yeni kaydı değiştiremez.
+     * Fiş ile mevcut aynası aynı transaction içinde güncellenir; hata yeniden denenir.
      */
-    private suspend fun syncPendingMirrorPhoto(db: FirebaseFirestore, workspaceId: String, id: String, url: String) {
-        try {
-            val mirror = db.collection("Santiyeler").document(workspaceId).collection("BekleyenFisler").document(id)
-            if (mirror.get().await().exists()) mirror.update("photoPath", url).await()
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+    private suspend fun publishPhoto(
+        db: FirebaseFirestore, workspaceId: String, category: String, month: String,
+        id: String, original: String, url: String
+    ): Boolean {
+        val receipt = db.collection("Santiyeler").document(workspaceId).collection("Fisler")
+            .document(category.ifBlank { "diger" }).collection(month).document(id)
+        val mirror = db.collection("Santiyeler").document(workspaceId).collection("BekleyenFisler").document(id)
+        return db.runTransaction { transaction ->
+            check(queuedPhotoAccountMatches(inputData.getString("ownerUid"), FirebaseAuth.getInstance().currentUser?.uid))
+            val saved = transaction.get(receipt)
+            if (!canPublishQueuedPhoto(saved.getString("photoPath"), original, saved.getBoolean("paid") == true)) {
+                false
+            } else {
+                val pending = transaction.get(mirror)
+                transaction.update(receipt, "photoPath", url)
+                if (pending.getString("monthFolder") == month &&
+                    canPublishQueuedPhoto(pending.getString("photoPath"), original, pending.getBoolean("paid") == true)) {
+                    transaction.update(mirror, "photoPath", url)
+                }
+                true
+            }
+        }.await()
     }
 
     private suspend fun downloadUrlBytes(url: String): ByteArray {
@@ -175,15 +186,7 @@ class ReceiptSyncWorker(
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(filePath, options)
             
-            val maxDim = 1200
-            var sampleSize = 1
-            if (options.outHeight > maxDim || options.outWidth > maxDim) {
-                val halfHeight = options.outHeight / 2
-                val halfWidth = options.outWidth / 2
-                while ((halfHeight / sampleSize) >= maxDim && (halfWidth / sampleSize) >= maxDim) {
-                    sampleSize *= 2
-                }
-            }
+            val sampleSize = com.astrag.mobile.web.domain.photoDecodeSampleSize(options.outWidth, options.outHeight)
             
             val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val bitmap = BitmapFactory.decodeFile(filePath, decodeOptions) ?: return null

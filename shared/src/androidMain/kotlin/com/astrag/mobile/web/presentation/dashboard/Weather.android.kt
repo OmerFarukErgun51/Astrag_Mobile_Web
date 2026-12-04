@@ -128,7 +128,7 @@ private suspend fun fetchWeather(context: Context, onResult: (WeatherInfo?) -> U
             WeatherInfo(
                 city = reverseGeocodeCity(context, lat, lon),
                 temperatureC = temp,
-                description = weatherCodeToTr(code)
+                description = weatherCodeDescription(code)
             )
         } catch (e: Exception) {
             null
@@ -210,19 +210,4 @@ private fun reverseGeocodeCity(context: Context, lat: Double, lon: Double): Stri
     } catch (e: Exception) {
         "Konumunuz"
     }
-}
-
-/** WMO hava durumu kodunu Türkçe açıklama + emojiye çevirir. */
-private fun weatherCodeToTr(code: Int): String = when (code) {
-    0 -> "☀️ Açık"
-    1, 2 -> "🌤️ Az bulutlu"
-    3 -> "☁️ Bulutlu"
-    45, 48 -> "🌫️ Sisli"
-    in 51..57 -> "🌦️ Çisenti"
-    in 61..67 -> "🌧️ Yağmurlu"
-    in 71..77 -> "❄️ Karlı"
-    in 80..82 -> "🌧️ Sağanak"
-    in 85..86 -> "🌨️ Kar sağanağı"
-    in 95..99 -> "⛈️ Gök gürültülü"
-    else -> "🌡️ Güncel"
 }
