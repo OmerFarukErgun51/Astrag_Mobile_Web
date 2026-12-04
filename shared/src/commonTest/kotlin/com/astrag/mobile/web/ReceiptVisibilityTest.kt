@@ -66,4 +66,24 @@ class ReceiptVisibilityTest {
         model.setShowPaid(false)
         assertEquals(listOf(transport), model.uiState.value.filteredReceipts)
     }
+
+    @Test fun allReceiptCategoriesAndPaymentStatesStillRespectTheForemansCrew() {
+        val actor = viewer("foreman")
+        val crew = listOf(
+            Employee("own-worker", "Ali", "Yılmaz", workspaceId = "a", foremanEmail = actor.email),
+            Employee("other-worker", "Veli", "Yılmaz", workspaceId = "a", foremanEmail = "other@test.com")
+        )
+        val meal = july.copy(id = "own-meal", category = "meal", employeeId = "own-worker", createdAt = augustJoin)
+        val paidFuel = meal.copy(id = "own-paid-fuel", category = "fuel", paid = true)
+        val foreign = meal.copy(id = "foreign", employeeId = "other-worker")
+        val model = ReceiptsViewModel(actor)
+        model.updateReceipts(listOf(meal, paidFuel, foreign), crew)
+        assertEquals(setOf(meal.id, paidFuel.id), model.uiState.value.filteredReceipts.map { it.id }.toSet())
+        model.selectCategory("meal")
+        assertEquals(listOf(meal), model.uiState.value.filteredReceipts)
+        model.setShowPaid(true)
+        assertTrue(model.uiState.value.filteredReceipts.isEmpty())
+        model.showAllReceipts()
+        assertEquals(setOf(meal.id, paidFuel.id), model.uiState.value.filteredReceipts.map { it.id }.toSet())
+    }
 }

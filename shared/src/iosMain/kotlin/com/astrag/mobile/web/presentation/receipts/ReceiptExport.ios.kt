@@ -4,8 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.astrag.mobile.web.presentation.export.IosExport
 import androidx.compose.ui.graphics.ImageBitmap
+import com.astrag.mobile.web.presentation.loadIosPhoto
 
-actual fun loadReceiptImage(path: String): ImageBitmap? = null
+actual suspend fun loadReceiptImage(path: String): ImageBitmap? = loadIosPhoto(path)
 
 @Composable
 actual fun rememberReceiptExporter(

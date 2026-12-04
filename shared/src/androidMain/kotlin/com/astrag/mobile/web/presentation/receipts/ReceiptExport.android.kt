@@ -40,7 +40,7 @@ private const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spr
 private fun receiptExportFileLabel(categoryLabel: String): String =
     if (categoryLabel == "Genel") "Fiş_Genel" else "${categoryLabel}_Fiş"
 
-actual fun loadReceiptImage(path: String): ImageBitmap? {
+actual suspend fun loadReceiptImage(path: String): ImageBitmap? {
     if (path.isBlank()) return null
     return decodeUprightBitmap(path, 2)?.asImageBitmap()
 }

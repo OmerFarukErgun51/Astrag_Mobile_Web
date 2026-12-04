@@ -128,7 +128,8 @@ fun ReceiptDetailDialog(
                             .background(Color(0xFFEDEDED), RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(Localization.t("Bu fiş için fotoğraf bulunmuyor.", lang), fontSize = 13.sp, color = Color.Gray)
+                        val message = if (receipt.photoPath.isBlank()) "Bu fiş için fotoğraf bulunmuyor." else "Fotoğraf önizlemesi kullanılamıyor."
+                        Text(Localization.t(message, lang), fontSize = 13.sp, color = Color.Gray)
                     }
                 }
 
