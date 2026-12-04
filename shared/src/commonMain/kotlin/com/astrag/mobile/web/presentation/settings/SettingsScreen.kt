@@ -16,6 +16,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import com.astrag.mobile.web.domain.PRIVACY_POLICY_URL
+import com.astrag.mobile.web.domain.SUPPORT_URL
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +43,7 @@ fun SettingsScreen(
     onDeleteAccount: (onResult: (Boolean, String?) -> Unit) -> Unit
 ) {
     val viewModel = rememberSettingsViewModel()
+    val uriHandler = LocalUriHandler.current
     val state by viewModel.uiState.collectAsState()
     Column(
         modifier = Modifier
@@ -57,6 +61,14 @@ fun SettingsScreen(
         )
 
         // 1. DİL SEÇİM KARTI
+        Row {
+            TextButton(onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) }) {
+                Text(if (currentLanguage == "en") "Privacy Policy" else "Gizlilik Politikası")
+            }
+            TextButton(onClick = { uriHandler.openUri(SUPPORT_URL) }) {
+                Text(if (currentLanguage == "en") "Support" else "Destek")
+            }
+        }
         AppCard(
             modifier = Modifier.fillMaxWidth()
         ) {
