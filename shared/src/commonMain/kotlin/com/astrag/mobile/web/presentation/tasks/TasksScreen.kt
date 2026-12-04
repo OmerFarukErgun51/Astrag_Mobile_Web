@@ -63,6 +63,7 @@ import com.astrag.mobile.web.presentation.dashboard.components.nowMillis
 import com.astrag.mobile.web.presentation.navigation.Localization
 import com.astrag.mobile.web.domain.isEntityNameTaken
 import com.astrag.mobile.web.domain.canApproveTask
+import com.astrag.mobile.web.domain.messageDraftAfterSend
 import com.astrag.mobile.web.presentation.receipts.rememberReceiptScanner
 import com.astrag.mobile.web.presentation.receipts.rememberCameraLauncher
 import com.astrag.mobile.web.presentation.receipts.ReceiptDatePickerDialog
@@ -3245,7 +3246,7 @@ private fun ProgressFeedDialog(
     onDismiss: () -> Unit,
     onSnack: (String) -> Unit
 ) {
-    var messageText by remember { mutableStateOf("") }
+    var messageText by remember(workspaceId, projectId, categoryId, task.id, currentUser.email) { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
     var isUploadingPhoto by remember { mutableStateOf(false) }
 
@@ -3259,7 +3260,7 @@ private fun ProgressFeedDialog(
 
     // Gerçek zamanlı güncellemeleri dinle. task.status da anahtar: görev Aktif↔Tamamlanan
     // arası taşınınca konuşma yeni konumdan (doğru koleksiyon) yeniden dinlenir.
-    DisposableEffect(task.id, task.status) {
+    DisposableEffect(repo, workspaceId, projectId, categoryId, task.id, task.status, currentUser.email) {
         val dispose = repo.observeProgressUpdates(workspaceId, projectId, categoryId, task.id, task.status) { list ->
             updates = list
         }
@@ -3276,7 +3277,9 @@ private fun ProgressFeedDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     onClick = {
                         showClearConvoConfirm = false
-                        repo.clearTaskConversation(workspaceId, projectId, categoryId, task.id, task.status) { _, _ -> }
+                        repo.clearTaskConversation(workspaceId, projectId, categoryId, task.id, task.status) { ok, error ->
+                            if (!ok) onSnack(error ?: Localization.t("Konuşma silinemedi. Tekrar deneyin.", lang))
+                        }
                     }
                 ) { Text(Localization.t("Sil", lang)) }
             },
@@ -3304,11 +3307,13 @@ private fun ProgressFeedDialog(
                         timestamp = nowTs,
                         stamp = formatTimestamp(nowTs)
                     )
-                    repo.addProgressUpdate(workspaceId, projectId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, _ ->
+                    repo.addProgressUpdate(workspaceId, projectId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, error ->
                         isSending = false
+                        if (!ok) onSnack(error ?: Localization.t("Fotoğraf mesajı gönderilemedi. Tekrar deneyin.", lang))
                     }
                 } else {
                     isSending = false
+                    onSnack(err ?: Localization.t("Fotoğraf yüklenemedi. Tekrar deneyin.", lang))
                 }
             }
         }
@@ -3547,7 +3552,8 @@ private fun ProgressFeedDialog(
 
                     TextButton(
                         onClick = {
-                            val txt = messageText.trim()
+                            val submittedDraft = messageText
+                            val txt = submittedDraft.trim()
                             if (txt.isBlank()) return@TextButton
 
                             isSending = true
@@ -3561,11 +3567,10 @@ private fun ProgressFeedDialog(
                                 timestamp = nowTs,
                                 stamp = formatTimestamp(nowTs)
                             )
-                            repo.addProgressUpdate(workspaceId, projectId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, _ ->
+                            repo.addProgressUpdate(workspaceId, projectId, categoryId, task.id, task.status, newMsg, currentUser.role) { ok, error ->
                                 isSending = false
-                                if (ok) {
-                                    messageText = ""
-                                }
+                                messageText = messageDraftAfterSend(messageText, submittedDraft, ok)
+                                if (!ok) onSnack(error ?: Localization.t("Mesaj gönderilemedi. Tekrar deneyin.", lang))
                             }
                         },
                         enabled = messageText.isNotBlank() && !isSending && !isUploadingPhoto
