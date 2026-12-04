@@ -9,6 +9,20 @@ data class WeatherInfo(
     val description: String // emoji + kısa açıklama, ör. "☀️ Açık"
 )
 
+fun weatherCodeDescription(code: Int): String = when (code) {
+    0 -> "☀️ Açık"
+    1, 2 -> "🌤️ Az bulutlu"
+    3 -> "☁️ Bulutlu"
+    45, 48 -> "🌫️ Sisli"
+    in 51..57 -> "🌦️ Çisenti"
+    in 61..67 -> "🌧️ Yağmurlu"
+    in 71..77 -> "❄️ Karlı"
+    in 80..82 -> "🌧️ Sağanak"
+    in 85..86 -> "🌨️ Kar sağanağı"
+    in 95..99 -> "⛈️ Gök gürültülü"
+    else -> "🌡️ Güncel"
+}
+
 /**
  * Konum iznini ister, cihazın konumunu alır ve o anki hava durumunu getirir
  * (Open-Meteo — ücretsiz, API anahtarı gerektirmez). translateText'teki gibi expect/actual.

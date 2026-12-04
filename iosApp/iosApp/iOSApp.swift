@@ -15,6 +15,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         FirebaseApp.configure()
         FirebaseRepositories.shared.initialize()
         IosReportExporter.install()
+        IosWeatherService.install()
         UNUserNotificationCenter.current().delegate = self
         Messaging.messaging().delegate = IosPushDevice.shared
         return true
