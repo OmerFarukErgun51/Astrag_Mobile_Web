@@ -18,7 +18,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		73811736D329FF22BAA34555 /* AstragUygulama.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AstragUygulama.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		73811736D329FF22BAA34555 /* AstraG.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AstraG.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F7F4335A9FA704A52EB0C58D /* GoogleService-Info.plist */ = {isa = PBXFileReference; explicitFileType = text.plist; lastKnownFileType = text.plist; name = "GoogleService-Info.plist"; path = "iosApp/GoogleService-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -71,7 +71,7 @@
 		97E0D5BF10BB1001663A071E /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				73811736D329FF22BAA34555 /* AstragUygulama.app */,
+				73811736D329FF22BAA34555 /* AstraG.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -116,7 +116,7 @@
 				A70400000000000000000003 /* GoogleSignIn */,
 			);
 			productName = iosApp;
-			productReference = 73811736D329FF22BAA34555 /* AstragUygulama.app */;
+			productReference = 73811736D329FF22BAA34555 /* AstraG.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
