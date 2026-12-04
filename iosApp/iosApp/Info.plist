@@ -4,6 +4,8 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>CFBundleDisplayName</key>
+	<string>AstraG</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -15,9 +17,9 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Görev kanıtı ve fiş fotoğraflarını çekmek için kamera kullanılır.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Kamera kullanılamadığında görev ve fiş fotoğraflarını arşivinizden seçmek için fotoğraf erişimi kullanılır.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Bulunduğunuz yerin güncel hava durumunu göstermek için konumunuz kullanılır.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Kamera kullanılamadığında görev ve fiş fotoğraflarını arşivinizden seçmek için fotoğraf erişimi kullanılır.</string>
 </dict>
 </plist>
