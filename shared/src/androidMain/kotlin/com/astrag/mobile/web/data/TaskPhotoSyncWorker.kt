@@ -8,7 +8,10 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
+import com.astrag.mobile.web.domain.canPublishQueuedPhoto
+import com.astrag.mobile.web.domain.queuedPhotoAccountMatches
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -53,6 +56,8 @@ class TaskPhotoSyncWorker(
         val taskId       = inputData.getString("taskId")       ?: return Result.failure()
         val messageId    = inputData.getString("messageId") // yalnız ilerleme fotoğraflarında dolu
         val targetField  = inputData.getString("targetField")  ?: return Result.failure()
+        val ownerUid = inputData.getString("ownerUid")
+        if (!queuedPhotoAccountMatches(ownerUid, FirebaseAuth.getInstance().currentUser?.uid)) return Result.retry()
 
         val file = File(localPath)
         if (!file.exists()) {
@@ -78,28 +83,46 @@ class TaskPhotoSyncWorker(
             val activeDoc = candidateDoc(AKTIF_GOVERLER)
             val completedDoc = candidateDoc(TAMAMLANAN_GOVERLER)
 
-            val activeExists = activeDoc.get().await().exists()
+            val activeExists = activeDoc.get(Source.SERVER).await().exists()
             val targetDoc = if (activeExists) {
                 activeDoc
             } else {
-                val completedExists = completedDoc.get().await().exists()
+                val completedExists = completedDoc.get(Source.SERVER).await().exists()
                 if (completedExists) completedDoc else null
             }
 
             if (targetDoc == null) {
                 // Görev/mesaj iş beklerken tamamen silinmiş — hayalet doküman oluşturmadan çık.
-                return Result.success()
+                // The message batch may still be on its way to Firestore when work starts.
+                return if (runAttemptCount < 5) Result.retry() else Result.failure()
             }
 
             val compressedBytes = compressPhotoBytes(localPath) ?: file.readBytes()
             val storageRef = FirebaseStorage.getInstance().reference.child(storagePath)
             // Storage kuralı contentType image/* şart koşar (bkz. jpegMetadata) — metadata'sız
             // putBytes application/octet-stream olarak yüklenir ve reddedilir.
-            storageRef.uploadOwnedJpeg(compressedBytes)
+            storageRef.uploadOwnedJpeg(compressedBytes, ownerUid)
             val downloadUrl = storageRef.downloadUrl.await().toString()
 
-            targetDoc.set(mapOf(targetField to downloadUrl), SetOptions.merge())
-                .await()
+            // Re-read in a transaction: upload time can include a move, deletion or replacement.
+            // update (never merge-set) prevents a deleted task/message from being recreated.
+            val publishedOrObsolete = db.runTransaction { transaction ->
+                check(queuedPhotoAccountMatches(ownerUid, FirebaseAuth.getInstance().currentUser?.uid))
+                val active = transaction.get(activeDoc)
+                val completed = transaction.get(completedDoc)
+                val activeParent = if (messageId != null) transaction.get(activeDoc.parent.parent!!) else active
+                val completedParent = if (messageId != null) transaction.get(completedDoc.parent.parent!!) else completed
+                val current = when {
+                    active.exists() && activeParent.exists() && activeParent.getString("moveTarget").isNullOrBlank() -> active
+                    completed.exists() && completedParent.exists() && completedParent.getString("moveTarget").isNullOrBlank() -> completed
+                    else -> null
+                }
+                if (canPublishQueuedPhoto(current?.getString(targetField), localPath)) {
+                    transaction.update(current!!.reference, targetField, downloadUrl)
+                }
+                current != null
+            }.await()
+            if (!publishedOrObsolete) return if (runAttemptCount < 5) Result.retry() else Result.failure()
 
             // Yerel geçici dosya BİLEREK silinmiyor: TaskNetworkImage'ın yerel-dosya yedeği,
             // gerçek URL bir sebeple (ör. eski bir saveTask/addProgressUpdate çağrısı) tekrar
@@ -119,15 +142,7 @@ class TaskPhotoSyncWorker(
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(filePath, options)
 
-            val maxDim = 1200
-            var sampleSize = 1
-            if (options.outHeight > maxDim || options.outWidth > maxDim) {
-                val halfHeight = options.outHeight / 2
-                val halfWidth = options.outWidth / 2
-                while ((halfHeight / sampleSize) >= maxDim && (halfWidth / sampleSize) >= maxDim) {
-                    sampleSize *= 2
-                }
-            }
+            val sampleSize = com.astrag.mobile.web.domain.photoDecodeSampleSize(options.outWidth, options.outHeight)
 
             val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val bitmap = BitmapFactory.decodeFile(filePath, decodeOptions) ?: return null

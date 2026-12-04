@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
 import { clearStorage } from './helpers.mjs';
 
@@ -429,3 +429,26 @@ test('foreman finance reads require an owned record or a currently assigned empl
   await assertSucceeds(getDoc(crewLeaveRef(dbFor('other-foreman@test.com'))));
 });
 const leavesForManager = () => collection(dbFor('manager@test.com'), 'Santiyeler', 'a', 'Izinler');
+
+test('queued worker receipt photo and existing pending mirror can be published in one transaction', async () => {
+  const db = dbFor('foreman@test.com');
+  const receipt = workerReceipt('foreman@test.com', { photoPath: '/device/queued.jpg' });
+  const create = writeBatch(db);
+  create.set(crewReceiptRef(db), receipt);
+  create.set(crewMirrorRef(db), { ...receipt, monthFolder: 'Kasim_2026' });
+  await assertSucceeds(create.commit());
+  const url = 'https://example.invalid/receipt.jpg';
+  await assertSucceeds(runTransaction(db, async transaction => {
+    const saved = await transaction.get(crewReceiptRef(db));
+    const pending = await transaction.get(crewMirrorRef(db));
+    if (saved.data().photoPath === receipt.photoPath && !saved.data().paid) {
+      transaction.update(crewReceiptRef(db), { photoPath: url });
+      if (pending.data()?.monthFolder === 'Kasim_2026' && pending.data()?.photoPath === receipt.photoPath) {
+        transaction.update(crewMirrorRef(db), { photoPath: url });
+      }
+    }
+  }));
+  for (const ref of [crewReceiptRef(db), crewMirrorRef(db)]) {
+    if ((await getDoc(ref)).data().photoPath !== url) throw new Error('Photo publication was not atomic');
+  }
+});
