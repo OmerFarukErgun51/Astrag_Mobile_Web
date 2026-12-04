@@ -15,7 +15,7 @@ enum IosReportExporter {
             let rows = tasks.enumerated().map { index, task in
                 let created = task.createdAt > 0
                     ? formatter.string(from: Date(timeIntervalSince1970: Double(task.createdAt) / 1000)) : "-"
-                return [String(index + 1), task.title, task.description, task.assigneeName,
+                return [String(index + 1), task.title, task.description_, task.assigneeName,
                         task.projectName.isEmpty ? task.category : task.projectName, task.category,
                         created, task.startedAt.isEmpty ? "-" : task.startedAt,
                         task.completedAt.isEmpty ? "-" : task.completedAt].map(Cell.text)

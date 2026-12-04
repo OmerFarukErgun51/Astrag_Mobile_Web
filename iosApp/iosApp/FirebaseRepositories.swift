@@ -1683,20 +1683,32 @@ class FirebaseRepositories {
             },
             observeProgressUpdates: { [weak self] workspaceId, projectId, categoryId, taskId, taskStatus, onUpdate in
                 guard let self = self else { return { Shared.KotlinUnit() } }
-                let coll = taskStatus == "completed" ? self.TAMAMLANAN_GOREVLER : self.AKTIF_GOREVLER
-                let listener = self.db.collection(self.SANTIYELER).document(workspaceId)
+                let current = taskStatus == "completed" ? self.TAMAMLANAN_GOREVLER : self.AKTIF_GOREVLER
+                let previous = taskStatus == "completed" ? self.AKTIF_GOREVLER : self.TAMAMLANAN_GOREVLER
+                let category = self.db.collection(self.SANTIYELER).document(workspaceId)
                     .collection(self.GOREV_KATEGORILERI).document(projectId)
                     .collection("Kategoriler").document(categoryId)
-                    .collection(coll).document(taskId).collection(self.MESAJLAR)
-                    .addSnapshotListener { snapshot, error in
-                        guard let documents = snapshot?.documents else {
-                            onUpdate([])
-                            return
+                var history: [String: [Shared.ProgressUpdate]] = [:]
+                let listeners = [previous, current].map { collection in
+                    category.collection(collection).document(taskId).collection(self.MESAJLAR)
+                        .addSnapshotListener { snapshot, error in
+                            if let error = error {
+                                NSLog("Task conversation listener failed: %@", error.localizedDescription)
+                                return
+                            }
+                            guard let documents = snapshot?.documents else { return }
+                            history[collection] = documents.compactMap { self.docToProgressUpdate(doc: $0) }
+                            var messages: [String: Shared.ProgressUpdate] = [:]
+                            for message in (history[previous] ?? []) + (history[current] ?? []) {
+                                messages[message.id] = message
+                            }
+                            onUpdate(messages.values.sorted {
+                                ($0.timestamp, $0.id) < ($1.timestamp, $1.id)
+                            })
                         }
-                        onUpdate(documents.compactMap { self.docToProgressUpdate(doc: $0) })
-                    }
+                }
                 return {
-                    listener.remove()
+                    listeners.forEach { $0.remove() }
                     return Shared.KotlinUnit()
                 }
             },
@@ -1740,11 +1752,14 @@ class FirebaseRepositories {
             },
             clearTaskConversation: { [weak self] workspace, project, category, task, status, onDone in
                 guard let self = self else { return }
-                let collection = status == "completed" ? self.TAMAMLANAN_GOREVLER : self.AKTIF_GOREVLER
-                let ref = self.db.collection(self.SANTIYELER).document(workspace)
+                let categoryRef = self.db.collection(self.SANTIYELER).document(workspace)
                     .collection(self.GOREV_KATEGORILERI).document(project)
-                    .collection("Kategoriler").document(category).collection(collection).document(task)
-                self.performTaskWrite(onDone) { try await self.deleteMessages(from: ref) }
+                    .collection("Kategoriler").document(category)
+                self.performTaskWrite(onDone) {
+                    for collection in [self.AKTIF_GOREVLER, self.TAMAMLANAN_GOREVLER] {
+                        try await self.deleteMessages(from: categoryRef.collection(collection).document(task))
+                    }
+                }
             },
             uploadProgressPhoto: { workspace, _, project, category, task, _, message, localPath, onDone in
                 self.uploadTaskPhoto(localPath, to: "\(self.SANTIYELER)/\(workspace)/GörevKanıtı/ilerlemeler/\(project)/\(category)/\(task)/\(message).jpg") {
@@ -2249,7 +2264,7 @@ class FirebaseRepositories {
         let projectId = data["projectId"] as? String ?? ""
         let categoryId = data["categoryId"] as? String ?? ""
         let category = data["category"] as? String ?? ""
-        let description = data["description"] as? String ?? ""
+        let description = Shared.TaskDescriptionKt.taskDescriptionFromStorage(value: data["description"] as? String ?? "")
         let location = data["location"] as? String ?? ""
         let assigneeEmail = data["assigneeEmail"] as? String ?? ""
         let assigneeName = data["assigneeName"] as? String ?? ""
@@ -2374,7 +2389,7 @@ class FirebaseRepositories {
             "projectId": task.projectId,
             "categoryId": task.categoryId,
             "category": task.category,
-            "description": task.description,
+            "description": task.description_,
             "location": task.location,
             "assigneeEmail": task.assigneeEmail,
             "assigneeName": task.assigneeName,
