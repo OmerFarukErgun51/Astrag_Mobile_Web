@@ -60,6 +60,11 @@ class AdminPermissionsTest {
         assertTrue(canGiveAdminTo("boss"))
     }
 
+    @Test
+    fun canGiveAdminTo_unassignedAndUnknownRoles_returnFalse() {
+        for (role in listOf("", "unknown", "admin", "Engineer", " engineer ")) assertFalse(canGiveAdminTo(role))
+    }
+
     // isMaintenanceEffectivelyActive(active, untilMillis, nowMillis): bitiş zamanı geçince
     // bakım, Firestore bayrağı hâlâ true olsa bile istemci tarafında pasif sayılmalı.
 

@@ -257,6 +257,9 @@ private fun GoogleButton(
                         readError != null -> {
                             errorMessage = "Kullanıcı kaydı kontrol edilemedi. Tekrar deneyin. $readError"
                         }
+                        fresh != null && !fresh.isActive -> {
+                            errorMessage = "Hesabınız devre dışı. Yöneticinizle iletişime geçin."
+                        }
                         fresh != null && com.astrag.mobile.web.domain.needsRegistrationDetails(fresh) ->
                             onNeedRegister(authUser.email, fresh.name.ifBlank { firstName }, fresh.surname.ifBlank { lastName })
                         // Bulutta kayıt var → giriş.

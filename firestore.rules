@@ -36,21 +36,26 @@ service cloud.firestore {
     function userDoc(email) { return /databases/$(database)/documents/Kullanicilar/$(email); }
 
     function myRole() {
-      return exists(userDoc(myEmail()))
-        ? get(userDoc(myEmail())).data.get('role', '')
+      let path = userDoc(myEmail());
+      let user = get(path).data;
+      return exists(path) && user.get('isActive', true) == true
+        ? user.get('role', '')
         : '';
     }
 
     function amAdmin() {
-      return exists(userDoc(myEmail()))
-        && get(userDoc(myEmail())).data.get('isAdmin', false) == true;
+      let path = userDoc(myEmail());
+      let user = get(path).data;
+      return exists(path) && user.get('isAdmin', false) == true
+        && user.get('isActive', true) == true
+        && user.get('role', '') in ['boss', 'manager', 'hr', 'engineer'];
     }
 
     // ANA ADMİN: isPrimaryAdmin=true olan kullanıcı. Admin verme/alma ve ana adminlik devri
     // (isPrimaryAdmin değişimi) yalnız ana admine açıktır. İlk ana admin Firebase Console'dan
     // elle atanır (konsol yazımları kuralları bypass eder).
     function amPrimaryAdmin() {
-      return exists(userDoc(myEmail()))
+      return amAdmin()
         && get(userDoc(myEmail())).data.get('isPrimaryAdmin', false) == true;
     }
 
@@ -68,7 +73,7 @@ service cloud.firestore {
     function memberOf(wsId) {
       let user = get(userDoc(myEmail())).data;
       let role = user.get('role', '');
-      return role != 'worker' && (role == 'boss'
+      return user.get('isActive', true) == true && role != 'worker' && (role == 'boss'
         || wsId in user.get('approvedWorkspaceIds', '').split(','));
     }
 
@@ -103,8 +108,9 @@ service cloud.firestore {
     }
 
     function canManageMembership(wsId) {
-      return wsId != '' && (amAdmin() || myRole() == 'boss'
-        || (canManageWorkersRole(myRole()) && (memberOf(wsId) || amWorkspaceCreator(wsId))));
+      let role = myRole();
+      return wsId != '' && (amAdmin() || role == 'boss'
+        || (canManageWorkersRole(role) && (memberOf(wsId) || amWorkspaceCreator(wsId))));
     }
 
     // Her yazım en fazla bir şantiyeden yetki alır/verir. Başka şantiyelerin onayı korunur.
@@ -146,7 +152,7 @@ service cloud.firestore {
       let role = caller.get('role', '');
       let sites = identitySites(before).concat(identitySites(after));
       let outside = sites.removeAll(ids(caller, 'approvedWorkspaceIds'));
-      return canManageWorkersRole(role) && rank(role) > rank(before.get('role', ''))
+      return caller.get('isActive', true) == true && canManageWorkersRole(role) && rank(role) > rank(before.get('role', ''))
         && rank(after.get('role', '')) < rank(role)
         && (((role == 'boss' || (sites.size() > 0 && (outside.size() == 0
           || (outside.toSet().size() == 1 && amWorkspaceCreator(outside[0]))))) && authorizedMembershipChange(before, after))
@@ -462,7 +468,7 @@ service cloud.firestore {
     // ---- Sistem Ayarları: /SistemAyarlari/bakimModu ----
     match /SistemAyarlari/bakimModu {
       allow read: if true;
-      allow write: if signedIn() && amAdmin();
+      allow write: if signedIn() && amPrimaryAdmin();
     }
 
     // ---- Sistem Duyuruları: /SistemDuyurulari/{id} ----
@@ -513,9 +519,9 @@ service cloud.firestore {
         (email != myEmail() && managedIdentityUpdate(resource.data, request.resource.data))
       ) && request.resource.data.get('previousEmails', []) == resource.data.get('previousEmails', [])
         && (request.resource.data.get('role', '') != 'worker'
-        || resource.data.get('role', '') == 'worker') && !(
-        request.resource.data.get('isAdmin', false) == true
-        && request.resource.data.get('role', '') in ['foreman', 'worker']
+        || resource.data.get('role', '') == 'worker') && (
+        request.resource.data.get('isAdmin', false) != true
+        || request.resource.data.get('role', '') in ['boss', 'manager', 'hr', 'engineer']
       ) && (
         // isAdmin değişimi: ya değişmiyor, ya da ANA ADMİN başkasının dokümanında değiştiriyor.
         request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false)

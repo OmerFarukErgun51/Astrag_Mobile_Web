@@ -22,7 +22,7 @@ fun canRevokeAdminOf(actorEmail: String, targetEmail: String, primaryAdminEmail:
  * Formen ve İşçi rollerine admin yetkisi verilemez.
  */
 fun canGiveAdminTo(role: String): Boolean =
-    role != "foreman" && role != "worker"
+    role in setOf("boss", "manager", "hr", "engineer")
 
 /**
  * Bakım modu bir bitiş zamanıyla (epoch ms) açılmışsa, o an geçince bakım fiilen sona

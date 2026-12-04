@@ -365,6 +365,10 @@ fun App() {
     LaunchedEffect(registeredUsers, currentUser?.email) {
         val cu = currentUser ?: return@LaunchedEffect
         val fresh = registeredUsers.firstOrNull { it.email.equals(cu.email, ignoreCase = true) } ?: return@LaunchedEffect
+        if (!fresh.isActive) {
+            logout()
+            return@LaunchedEffect
+        }
         // Şantiye üyeliği (approvedWorkspaceIds/workspaceIds) de senkronlanır → yeni kurulan/katılınan
         // şantiye listede HEMEN görünür (aksi halde filtre eski üyeliğe göre dışlıyordu).
         // workspaceJoinedAt/bannedWorkspaces da senkronlanmalı — aksi halde şantiyeye yeni eklenen

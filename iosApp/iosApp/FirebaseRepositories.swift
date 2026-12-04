@@ -418,26 +418,23 @@ class FirebaseRepositories {
                         return nil
                     }
                     
-                    var defaultAdminDoc: DocumentSnapshot? = nil
+                    let actorSnapshot: DocumentSnapshot
                     do {
-                        defaultAdminDoc = try transaction.getDocument(self.db.collection(self.KULLANICILAR).document("omer.f.ergun51@gmail.com"))
-                    } catch {}
-                    
-                    var primaryAdmin = "omer.f.ergun51@gmail.com"
-                    if let defaultAdminDoc = defaultAdminDoc, defaultAdminDoc.exists, let defaultAdminData = defaultAdminDoc.data(), defaultAdminData["isAdmin"] as? Bool == true {
-                        primaryAdmin = "omer.f.ergun51@gmail.com"
-                    } else {
-                        let settingsRef = self.db.collection("SistemAyarlari").document("bakimModu")
-                        do {
-                            let settingsDoc = try transaction.getDocument(settingsRef)
-                            if settingsDoc.exists, let settingsData = settingsDoc.data(), let pri = settingsData["primaryAdminEmail"] as? String {
-                                primaryAdmin = pri
-                            }
-                        } catch {}
+                        actorSnapshot = try transaction.getDocument(self.db.collection(self.KULLANICILAR).document(adminEmail.lowercased()))
+                    } catch {
+                        errorPointer?.pointee = error as NSError
+                        return nil
                     }
-                    
-                    if !Shared.AdminPermissionsKt.canRevokeAdminOf(actorEmail: adminEmail, targetEmail: email, primaryAdminEmail: primaryAdmin) {
+                    let actor = actorSnapshot.data() ?? [:]
+                    let target = docSnapshot.data() ?? [:]
+                    guard actor["isPrimaryAdmin"] as? Bool == true, actor["isAdmin"] as? Bool == true,
+                          actor["isActive"] as? Bool != false, target["isPrimaryAdmin"] as? Bool != true,
+                          adminEmail.lowercased() != email.lowercased() else {
                         errorPointer?.pointee = NSError(domain: "Firestore", code: 403, userInfo: [NSLocalizedDescriptionKey: "Yalnızca birincil admin yetkileri yönetebilir ve kendi admin yetkiniz kapatılamaz"])
+                        return nil
+                    }
+                    if isAdminBool && !Shared.AdminPermissionsKt.canGiveAdminTo(role: target["role"] as? String ?? "") {
+                        errorPointer?.pointee = NSError(domain: "Firestore", code: 403, userInfo: [NSLocalizedDescriptionKey: "Admin yetkisi için önce geçerli bir yönetim rolü atayın."])
                         return nil
                     }
                     
@@ -512,23 +509,28 @@ class FirebaseRepositories {
                     "updatedBy": adminEmail.lowercased(),
                     "updatedAt": FieldValue.serverTimestamp()
                 ]
-                self.db.collection("SistemAyarlari").document("bakimModu").setData(data) { err in
-                    if let err = err {
-                        onDone(KotlinBoolean(value: false), err.localizedDescription)
-                        return
-                    }
-                    let logRef = self.db.collection(self.ADMIN_AUDIT_LOG).document()
-                    let logData: [String: Any] = [
+                let settingsRef = self.db.collection("SistemAyarlari").document("bakimModu")
+                let logRef = self.db.collection(self.ADMIN_AUDIT_LOG).document()
+                self.db.runTransaction({ transaction, errorPointer -> Any? in
+                    do {
+                        let before = try transaction.getDocument(settingsRef)
+                        let logData: [String: Any] = [
                         "adminEmail": adminEmail.lowercased(),
                         "targetEmail": "system",
                         "action": aktifBool ? "maintenance_enable" : "maintenance_disable",
-                        "oldValue": String(!aktifBool),
+                        "oldValue": String(before.data()?["aktif"] as? Bool ?? false),
                         "newValue": String(aktifBool),
                         "timestamp": FieldValue.serverTimestamp()
                     ]
-                    self.db.collection(self.ADMIN_AUDIT_LOG).document(logRef.documentID).setData(logData) { logErr in
-                        onDone(KotlinBoolean(value: true), nil)
+                        transaction.setData(data, forDocument: settingsRef, merge: true)
+                        transaction.setData(logData, forDocument: logRef)
+                        return nil
+                    } catch {
+                        errorPointer?.pointee = error as NSError
+                        return nil
                     }
+                }) { _, error in
+                    onDone(KotlinBoolean(value: error == nil), error?.localizedDescription)
                 }
             },
             observeAnnouncements: { [weak self] onUpdate in
@@ -1989,7 +1991,7 @@ class FirebaseRepositories {
             usedLeaveDays: 0,
             dailyWage: 0.0,
             profilePictureUrl: "",
-            isActive: true,
+            isActive: data["isActive"] as? Bool ?? true,
             workspaceId: workspaceId,
             workspaceStatus: status,
             workspaceIds: workspaceIds,
