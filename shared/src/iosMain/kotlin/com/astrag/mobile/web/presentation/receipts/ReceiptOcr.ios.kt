@@ -4,6 +4,8 @@ package com.astrag.mobile.web.presentation.receipts
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import com.astrag.mobile.web.presentation.dashboard.components.currentDate
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSDocumentDirectory
@@ -68,23 +70,24 @@ private class ImagePickerDelegate(
 actual fun rememberReceiptScanner(
     onResult: (ReceiptOcrResult?) -> Unit
 ): () -> Unit {
+    val currentOnResult by rememberUpdatedState(onResult)
     val delegate = remember {
         ImagePickerDelegate { image ->
             if (image == null) {
-                onResult(null)
+                currentOnResult(null)
                 return@ImagePickerDelegate
             }
             
             val savedPath = saveImageToDisk(image, "receipt")
             val cgImage = image.CGImage
             if (cgImage == null) {
-                onResult(ReceiptOcrResult(vendor = null, date = null, amount = null, rawText = "", imagePath = savedPath))
+                currentOnResult(ReceiptOcrResult(vendor = null, date = null, amount = null, rawText = "", imagePath = savedPath))
                 return@ImagePickerDelegate
             }
             
             val request = VNRecognizeTextRequest { request, error ->
                 if (error != null) {
-                    onResult(ReceiptOcrResult(vendor = null, date = null, amount = null, rawText = "", imagePath = savedPath))
+                    currentOnResult(ReceiptOcrResult(vendor = null, date = null, amount = null, rawText = "", imagePath = savedPath))
                     return@VNRecognizeTextRequest
                 }
                 
@@ -95,7 +98,7 @@ actual fun rememberReceiptScanner(
                 }?.joinToString("\n") ?: ""
                 
                 val ocrResult = parseReceiptText(recognizedText, currentDate().first)
-                onResult(ocrResult.copy(imagePath = savedPath))
+                currentOnResult(ocrResult.copy(imagePath = savedPath))
             }.apply {
                 recognitionLanguages = listOf("tr-TR", "en-US")
             }
@@ -104,7 +107,7 @@ actual fun rememberReceiptScanner(
                 val handler = VNImageRequestHandler(cGImage = cgImage, options = emptyMap<Any?, Any?>())
                 handler.performRequests(listOf(request), error = null)
             } catch (e: Exception) {
-                onResult(ReceiptOcrResult(vendor = null, date = null, amount = null, rawText = "", imagePath = savedPath))
+                currentOnResult(ReceiptOcrResult(vendor = null, date = null, amount = null, rawText = "", imagePath = savedPath))
             }
         }
     }
@@ -126,14 +129,15 @@ actual fun rememberReceiptScanner(
 actual fun rememberCameraLauncher(
     onResult: (String?) -> Unit
 ): () -> Unit {
+    val currentOnResult by rememberUpdatedState(onResult)
     val delegate = remember {
         ImagePickerDelegate { image ->
             if (image == null) {
-                onResult(null)
+                currentOnResult(null)
                 return@ImagePickerDelegate
             }
             val savedPath = saveImageToDisk(image, "photo")
-            onResult(savedPath)
+            currentOnResult(savedPath)
         }
     }
     
